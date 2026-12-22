@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "path": "skills",
+      "include_only": [
+        "analytics-data-analysis",
+        "docx",
+        "internal-comms",
+        "pdf",
+        "pptx",
+        "technical-writing",
+        "xlsx"
+      ]
+    }
+  ]
+}
