@@ -111,4 +111,5 @@ pwsh -NoProfile -File ./use-skills.ps1 -Preset embedded -Target "<Path/To/Projec
 - [use-skills.ps1](./use-skills.ps1) — Cross-compatible Windows PowerShell 5.1 / PowerShell 7+ installer supporting `-Preset`, `-Skills`, `-Target`, `-Global`, `-Link`, `-Force`, `-SkipGitExclude`, `-Preview` (`-WhatIf`), `-List` (quote-stripped summaries), source/destination validation, `ShouldProcess`, same-volume SHA-256 staged copies, automatic rollback on `-Force` overwrite failure, and worktree-safe Git Local Isolation (`git rev-parse --git-path info/exclude` appending `/.agent/`, `/.agents/`, `/AGENTS.md`, `/PROJECT_STATE.md`, `/progress.md`, `/skills-lock.json`, `/use-skills.ps1`, verified via `git check-ignore` + `git status`).
 - [DISTILLED_INSIGHTS.md](./DISTILLED_INSIGHTS.md) — Engineering rationale documenting the workflow lessons and multi-skill routing patterns distilled into this 23-skill V4.1 library (`16` managed + `7` verified third-party).
 #   n e w v e r s i o n  
+ #   n e w v e r s i o n  
  
