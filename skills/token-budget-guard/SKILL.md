@@ -1,40 +1,31 @@
 ---
 name: token-budget-guard
-description: >-
-  Minimize LLM token waste and context bloat on Windows PowerShell 5.1 via
-  targeted file reads, 4-point first-pass log triage, targeted build-summary
-  inspection, observation masking, and tight-budget output discipline. Use when
-  searching repositories, diagnosing verbose build or training logs, managing long
-  sessions, or obeying strict quota/line limits. Do NOT use for GPU VRAM tuning,
-  quantization, or deleting project files.
+description: Use for tight-quota summaries, noisy build/test logs, large-repo or repeated reads, or compact handoffs to cut tokens without losing errors, formulas, or checks. Prefer direct reads on small tasks. Not for editing skill metadata.
 ---
 
-# Token Budget & Context Engineering Guard
+# Token Budget Guard — Adaptive Context Optimization (V5 RC3)
 
-Optimize **total tokens-to-verified-result**: cut raw tool noise aggressively, inspect exact build/log summaries without blind directory sweeps, and honor tight-quota or line-limit requests without dropping safety or fact checks.
+Minimize **total tokens-to-verified-result**. Every extra tool call replays context—**batch independent reads into one command** and default to `DIRECT`.
 
-## Windows PowerShell 5.1 Token-Safe Equivalents
+**Do NOT** read `./scripts/context_opt.py`, [protocols](./references/token-optimization-protocols.md), or [playbook](./references/powershell51-context-playbook.md) to check flags; all syntax is below.
 
-Never run bash `&&`, `||`, `head -n`, `tail -n`, or `grep` in Windows PowerShell 5.1—failed shell syntax wastes an entire retry turn of context.
+## 1. Adaptive Mode Gate (Empirical Break-Even)
 
-| Intent | Token-Safe Windows PowerShell 5.1 Pattern |
-| :--- | :--- |
-| **Chain commands** | `cmd1; if ($LASTEXITCODE -eq 0) { cmd2 }` |
-| **4-point log triage** | `Get-Content -LiteralPath $log -Tail 30`; `Select-String -LiteralPath $log -Pattern "Error\|Fatal\|Exception\|FAIL" -Context 1,3 \| Select-Object -First 15` |
-| **Targeted search** | `rg -n --max-count 10 "pattern" -g "!{.git,.venv,db,incremental_db,work,outputs}"` |
-| **JSON projection** | `(Get-Content -LiteralPath $p -Raw \| ConvertFrom-Json).items \| Select-Object -First 5` |
-| **Mask noisy build** | `vsim -c -do run.do *> "$env:TEMP\run.log"; "Exit:$LASTEXITCODE"; Select-String -LiteralPath "$env:TEMP\run.log" -Pattern "Error\|Fatal\|FAIL" -Context 1,2` |
+Thresholds calibrated offline in `rc3_threshold_sweep.json` (compact stdout + 260 B CLI overhead, 100% signal retention):
 
-See [powershell51-context-playbook.md](./references/powershell51-context-playbook.md) for PS 5.1 directory-walk filters, targeted build-summary reads, and scratchpad offloading recipes.
+| Mode | When to Use | Exact Command (Zero `--help` Probing) |
+|---|---|---|
+| **DIRECT** *(default)* | Files/logs `< 50` lines or `< 2.3 KB`, known line/pattern, repos `< 60` clean (`< 20` cluttered) or 1st-turn clean listing | Native `Select-String`, `Get-Content -TotalCount/-Tail`, or top-level dir filter excluding `.git,.venv,__pycache__,node_modules,build,outputs,db,work` |
+| **COMPACT** | Symbols/outline (`>= 50`L / `2.3 KB`) or compact handoff | `python -B .agents/skills/token-budget-guard/scripts/context_opt.py symbols --file <p> [--symbol <n>] --format compact` or `handoff-pack --input <j> --format compact` |
+| **COMPRESSED** | Noisy build/test/sim logs (`>= 50`L / `2.3 KB`) | `python -B .agents/skills/token-budget-guard/scripts/context_opt.py compress-log --file <p> --profile auto\|pytest\|gcc\|modelsim\|generic --exit-code $LASTEXITCODE --format compact` |
+| **INCREMENTAL** | **Repeated** reads (`turn >= 2`) w/ ledger (`>= 50`L file; `>= 60` clean or `>= 20`+clutter repo files) | `read-guard --file <p> --ledger "$env:TEMP\rg.json" [--start S --end E] --format compact` or `repo-delta --root <d> --ledger "$env:TEMP\rd.json" --format compact` |
+| **RAW** | Research, LaTeX equations, DOIs/BibTeX, math derivations, explicit depth/verbatim requests | Read directly verbatim; **never** compress or truncate |
 
-## Core Context-Engineering Rules
+- **No extra `recommend` call** for obvious cases.
+- **No blind `--full`:** `INSUFFICIENT_EVIDENCE` means noise was omitted without `--raw-out`; rerun `--full` (or `--raw-out "$env:TEMP\raw.log"`) **only** when needed evidence is missing or requested.
 
-1. **4-Point First-Pass Log Triage:** Inspect `(1) exit code ($LASTEXITCODE)`, `(2) first error (-Context 1,3)`, `(3) log tail (-Tail 30)`, and `(4) summary metrics/checkpoint index` before reading bulk logs.
-2. **Targeted Build/Output Reads Allowed (Ban Recursive Sweeps Only):** Never recursively grep or dump binaries inside `.venv/`, `outputs/`, `db/`, `work/`, `Debug/`, or `Release/`, **but do read targeted diagnostic files inside them** (`outputs/<run>/metrics.csv`, `quartus/output_files/*.sta.summary`, `Debug/*.map` filtered symbols, `results/sim.log` tail).
-3. **Observation Masking & Minimal Skill Activation:** Redirect verbose compiler/training stdout (> 60 lines) to a scratch log and keep only exit codes, metrics, and error lines. Load **only** Primary + required Supporting skill(s) for a task (never load all 23 skills by default); use read-only subagent delegation only when wide surveys would bloat context.
-4. **Tight-Quota & Line-Cap Obedience:** On `"quick export / low token"` or explicit line limits (e.g., `<= 2 lines`), prioritize a correct deliverable, distinguish `"built"` from `"verified on hardware"`, and flag unchecked scope concisely without padding or skipping fact verification.
-5. **Windows Pre-Flight & Third-Party Tool Adaptation:** Before executing `docx`/`pdf`/`pptx`/`xlsx`/LaTeX workflows, probe local CLIs (`Get-Command`) and Python/Node modules (`importlib.util.find_spec` via here-string), translate POSIX Bash commands (`&&`, `rm -f`, `zip -d`, `grep`) to PowerShell 5.1 or Python `zipfile`, avoid hard-coded personal paths, and never report output files complete without disk verification.
+## 2. Non-Negotiable Quality & Privacy Gate
 
-## Verification Gate
-
-Verify `$LASTEXITCODE` and first-error diagnostics remain preserved, zero raw binary/build-tree dumps entered context, and temporary logs live cleanly under `$env:TEMP` or scratch.
+1. **Never skip checks:** Never omit tests, security/privacy checks, errors, warnings, or real exit codes (`$LASTEXITCODE`).
+2. **Never degrade math/research:** Keep equations, derivations, DOIs, BibTeX, caveats, and detailed explanations verbatim.
+3. **Privacy & PS 5.1 hygiene:** Use `;` (never `&&`/`||`). Keep v2 hash-only ledgers (zero `snapshot_lines`); never overwrite `--file` with `--raw-out`; never leak legacy snapshots. **Best-effort redaction (`strict` default) applies to BOTH JSON and compact**; `--redaction-mode diagnostic` or `--raw-source` (unredacted `read-guard`/`symbols` only, cannot combine with `--redaction-mode`) are explicit opt-ins. `--path-mode relative` (default) hides usernames/external dirs (`basename`/`absolute` opt-in). Separate `chars/4` heuristics from runtime JSONL (`input`, `cached`, `uncached = input - cached`, `output`).

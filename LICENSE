@@ -1,0 +1,52 @@
+Licensing Scope Notice — Personal AI Skills Library V5.0-RC3
+================================================================
+
+This repository contains components under distinct license scopes.
+No single license is asserted over third-party or unverified-license material.
+
+1. First-Party Components (26 custom skills, installer scripts, manifests,
+   tests, documentation, and examples — labeled `MIT-Custom` in manifests):
+
+   MIT License
+
+   Copyright (c) 2026 The Personal AI Skills Library Contributors
+
+   Permission is hereby granted, free of charge, to any person obtaining a copy
+   of this software and associated documentation files (the "Software"), to deal
+   in the Software without restriction, including without limitation the rights
+   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+   copies of the Software, and to permit persons to whom the Software is
+   furnished to do so, subject to the following conditions:
+
+   The above copyright notice and this permission notice shall be included in all
+   copies or substantial portions of the Software.
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+   SOFTWARE.
+
+   NOTE FOR REPOSITORY OWNER: Before publishing publicly on GitHub, replace
+   "The Personal AI Skills Library Contributors" above if you prefer your
+   chosen public copyright holder name.
+
+2. Third-Party Bundled Skills (7 skills):
+   - `skills/docx/`, `skills/pdf/`, `skills/pptx/`, `skills/xlsx/`,
+     `skills/internal-comms/` (from `anthropics/skills`, commit `c82f95bc9d`)
+   - `skills/analytics-data-analysis/`, `skills/technical-writing/`
+     (from `Mindrally/skills`, commit `7682ca7771`)
+
+   These directories remain strictly governed by their respective upstream
+   **Apache License 2.0** terms. All 7 bundled third-party skill directories
+   include their upstream `LICENSE.txt` copy (for the 2 `Mindrally/skills`
+   directories, copied verbatim from the upstream root `LICENSE`). See
+   `THIRD_PARTY_NOTICES.md` for full attribution and §4(b) modification notices.
+
+3. Excluded / Unverified-License External Repositories:
+   No code, prose, or binaries from repositories lacking a verified formal
+   license (or under GPL/BUSL/ELv2/Dual-Use/Non-Commercial/Proprietary terms)
+   are distributed in this release. See `THIRD_PARTY_NOTICES.md` and
+   `docs/UPSTREAM_AUDIT_SUMMARY.md`.

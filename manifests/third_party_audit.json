@@ -1,0 +1,441 @@
+{
+  "method": "Compared all regular files with clean pinned local checkouts and the M3 materialization report before patching. Rechecked after patching. Tree SHA-256 input is sorted UTF-8 relative/path:lowercase_file_sha256 followed by LF per file. Script inventory covers .py and .js. Dependencies include workflow-specific tools. Temp findings are static source matches, not dependency or runtime coverage. The upstream_sha256 and patched_sha256 fields refer to scripts/office/soffice.py. The docx accept_changes_* fields cover scripts/accept_changes.py separately.",
+  "skills": [
+    {
+      "skill_name": "docx",
+      "upstream_repo": "https://github.com/anthropics/skills.git",
+      "upstream_commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "upstream_path": "skills/docx",
+      "license": "Apache-2.0",
+      "license_path": "skills/docx/LICENSE.txt",
+      "license_sha256": "49bbe9114e49214df2ccc324cb3ac8d1d1aa1c3a0947f94c286765e86647b32e",
+      "upstream_tree_sha256": "b123c3a93df2744db3c620a7ff4288b18d1b67d800fc6b17623587336ffb59c2",
+      "candidate_tree_sha256": "aaf765d0d72351462ad8896a451c71f20e0853ec526fa29adbc842ccf1b7bc29",
+      "file_count": 61,
+      "scripts": [
+        "scripts/__init__.py",
+        "scripts/accept_changes.py",
+        "scripts/comment.py",
+        "scripts/merge_runs.py",
+        "scripts/office/helpers/__init__.py",
+        "scripts/office/helpers/pptx_chart.py",
+        "scripts/office/helpers/pptx_slide.py",
+        "scripts/office/helpers/pptx_theme.py",
+        "scripts/office/soffice.py",
+        "scripts/office/validate.py",
+        "scripts/office/validators/__init__.py",
+        "scripts/office/validators/base.py",
+        "scripts/office/validators/docx.py",
+        "scripts/office/validators/pptx.py",
+        "scripts/office/validators/redlining.py"
+      ],
+      "dependencies": [
+        "Python 3.10+",
+        "defusedxml",
+        "lxml",
+        "LibreOffice (soffice)",
+        "gcc and libdl (conditional Linux socket shim)",
+        "Node.js / docx",
+        "pandoc",
+        "Poppler"
+      ],
+      "compatibility": {
+        "codex": "COMPATIBLE",
+        "antigravity": "COMPATIBLE",
+        "basis": "Static SKILL.md frontmatter and layout check. Agent discovery and external tools not run."
+      },
+      "temp_file_audit": {
+        "summary": "Private mkdtemp directory for C and SO, guarded by PID and cleaned on failed compilation or normal exit. Other office helpers use TemporaryDirectory or mkstemp. Abrupt process termination may leave a private directory. Each accept_changes.py call initializes a private LibreOffice profile and writes its own Basic macro. Both soffice commands use the same per-call file URI. TemporaryDirectory attempts cleanup on success, errors and timeouts. Locked files can survive cleanup. Subprocess tests use mocks because soffice is unavailable on this host.",
+        "script_findings": {
+          "scripts/accept_changes.py": [
+            "119: with tempfile.TemporaryDirectory(prefix=\"lo_accept_changes_\", ignore_cleanup_errors=True) as profile_dir:"
+          ],
+          "scripts/comment.py": [
+            "342: with tempfile.TemporaryDirectory() as tmp:"
+          ],
+          "scripts/merge_runs.py": [
+            "294: with tempfile.TemporaryDirectory() as tmp:"
+          ],
+          "scripts/office/helpers/__init__.py": [
+            "106: fd, tmp_name = tempfile.mkstemp(",
+            "107: prefix=out_path.name + \".\", suffix=\".tmp\", dir=out_path.parent"
+          ],
+          "scripts/office/soffice.py": [
+            "51: tempfile.TemporaryDirectory(prefix=\"lo_profile_\", ignore_cleanup_errors=True)",
+            "56: tempfile.TemporaryDirectory(prefix=\"lo_input_\", ignore_cleanup_errors=True)",
+            "176: # mkdtemp creates a private directory (0700 on POSIX). Publish the",
+            "178: directory = Path(tempfile.mkdtemp(prefix=\"lo_socket_shim_\"))"
+          ],
+          "scripts/office/validate.py": [
+            "116: with tempfile.TemporaryDirectory() as scratch:",
+            "132: temp_dir_ctx = tempfile.TemporaryDirectory()"
+          ],
+          "scripts/office/validators/base.py": [
+            "835: with tempfile.TemporaryDirectory() as temp_dir:"
+          ],
+          "scripts/office/validators/docx.py": [
+            "194: with tempfile.TemporaryDirectory() as temp_dir:"
+          ],
+          "scripts/office/validators/pptx.py": [
+            "218: with tempfile.TemporaryDirectory() as temp_dir:"
+          ],
+          "scripts/office/validators/redlining.py": [
+            "72: with tempfile.TemporaryDirectory() as temp_dir:"
+          ]
+        }
+      },
+      "status": "PATCHED",
+      "changed_files": [
+        "scripts/accept_changes.py",
+        "scripts/office/soffice.py"
+      ],
+      "upstream_sha256": "4c7552b67f201639be3a4460a9dc6e3e1962f3b94a373232e0c7b89b6a97127d",
+      "patched_sha256": "bc068f8db3c96d9b288837a0755784b25c9a80ad25d05a764f280e7e3bbde210",
+      "patch": "patches/soffice_hardening.patch",
+      "patched_source_tree_sha256": "aaf765d0d72351462ad8896a451c71f20e0853ec526fa29adbc842ccf1b7bc29",
+      "accept_changes_upstream_sha256": "4996798dfae55153079fd03b7c3b2fd7e9f4466a10c8101e7592d72d68b059fb",
+      "accept_changes_patched_sha256": "d6ef8f5db6d57b46bce1f8057177511cae374c58290001765c7cba50df3e0846",
+      "accept_changes_patch": "patches/accept_changes_hardening.patch",
+      "release_tree_sha256": "17ffa2ce7bc819cf4aa44a933a54143ac97eafb4af22534186ab4069cc6b19e2",
+      "release_file_count": 61,
+      "release_patch_note": "accept_changes.py updated in Round 2 (F-07 staged atomic replace) and Round 3 (R3-04 no-op mtime/SHA-256 check + OOXML tracked-change postcondition validation); patched_sha256=4cff3cad7dc52614b36fe7a7435ee640697d50b650ca8f0334a71c8dff3b2af3"
+    },
+    {
+      "skill_name": "pdf",
+      "upstream_repo": "https://github.com/anthropics/skills.git",
+      "upstream_commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "upstream_path": "skills/pdf",
+      "license": "Apache-2.0",
+      "license_path": "skills/pdf/LICENSE.txt",
+      "license_sha256": "49bbe9114e49214df2ccc324cb3ac8d1d1aa1c3a0947f94c286765e86647b32e",
+      "upstream_tree_sha256": "646f132d5bf3e957f0c76958ba767d49e1937750c1e8ab716feed7f51e77657f",
+      "candidate_tree_sha256": "646f132d5bf3e957f0c76958ba767d49e1937750c1e8ab716feed7f51e77657f",
+      "file_count": 12,
+      "scripts": [
+        "scripts/check_bounding_boxes.py",
+        "scripts/check_fillable_fields.py",
+        "scripts/convert_pdf_to_images.py",
+        "scripts/create_validation_image.py",
+        "scripts/extract_form_field_info.py",
+        "scripts/extract_form_structure.py",
+        "scripts/fill_fillable_fields.py",
+        "scripts/fill_pdf_form_with_annotations.py"
+      ],
+      "dependencies": [
+        "Python",
+        "pypdf",
+        "pdfplumber",
+        "pdf2image",
+        "Pillow",
+        "Poppler",
+        "reportlab",
+        "qpdf",
+        "pytesseract / Tesseract"
+      ],
+      "compatibility": {
+        "codex": "COMPATIBLE",
+        "antigravity": "COMPATIBLE",
+        "basis": "Static SKILL.md frontmatter and layout check. Agent discovery and external tools not run."
+      },
+      "temp_file_audit": {
+        "summary": "No explicit temporary file creation found in the bundled PDF scripts. Dependencies were not scanned.",
+        "script_findings": {}
+      },
+      "status": "VERIFIED_UNMODIFIED",
+      "changed_files": [],
+      "release_tree_sha256": "646f132d5bf3e957f0c76958ba767d49e1937750c1e8ab716feed7f51e77657f",
+      "release_file_count": 12
+    },
+    {
+      "skill_name": "pptx",
+      "upstream_repo": "https://github.com/anthropics/skills.git",
+      "upstream_commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "upstream_path": "skills/pptx",
+      "license": "Apache-2.0",
+      "license_path": "skills/pptx/LICENSE.txt",
+      "license_sha256": "49bbe9114e49214df2ccc324cb3ac8d1d1aa1c3a0947f94c286765e86647b32e",
+      "upstream_tree_sha256": "5f7e2ec83a6a33b56c5960f5bc6267395bb57438564aca75c808194eb812767c",
+      "candidate_tree_sha256": "0a9e21e697a894825d815a3552fe1f50c32aff820f39c5c0417ecec6b91dfd64",
+      "file_count": 58,
+      "scripts": [
+        "scripts/__init__.py",
+        "scripts/add_slide.py",
+        "scripts/apply_theme.js",
+        "scripts/clean.py",
+        "scripts/office/helpers/__init__.py",
+        "scripts/office/helpers/pptx_chart.py",
+        "scripts/office/helpers/pptx_slide.py",
+        "scripts/office/helpers/pptx_theme.py",
+        "scripts/office/soffice.py",
+        "scripts/office/validate.py",
+        "scripts/office/validators/__init__.py",
+        "scripts/office/validators/base.py",
+        "scripts/office/validators/docx.py",
+        "scripts/office/validators/pptx.py",
+        "scripts/office/validators/redlining.py",
+        "scripts/slide_text.py",
+        "scripts/thumbnail.py"
+      ],
+      "dependencies": [
+        "Python 3.10+",
+        "defusedxml",
+        "lxml",
+        "LibreOffice (soffice)",
+        "gcc and libdl (conditional Linux socket shim)",
+        "Pillow",
+        "Poppler",
+        "Node.js / pptxgenjs / jszip",
+        "sharp",
+        "React"
+      ],
+      "compatibility": {
+        "codex": "COMPATIBLE",
+        "antigravity": "COMPATIBLE",
+        "basis": "Static SKILL.md frontmatter and layout check. Agent discovery and external tools not run."
+      },
+      "temp_file_audit": {
+        "summary": "Private mkdtemp directory for C and SO, guarded by PID and cleaned on failed compilation or normal exit. Other office helpers use TemporaryDirectory or mkstemp. Abrupt process termination may leave a private directory.",
+        "script_findings": {
+          "scripts/add_slide.py": [
+            "415: with tempfile.TemporaryDirectory() as tmp:"
+          ],
+          "scripts/office/helpers/__init__.py": [
+            "106: fd, tmp_name = tempfile.mkstemp(",
+            "107: prefix=out_path.name + \".\", suffix=\".tmp\", dir=out_path.parent"
+          ],
+          "scripts/office/soffice.py": [
+            "51: tempfile.TemporaryDirectory(prefix=\"lo_profile_\", ignore_cleanup_errors=True)",
+            "56: tempfile.TemporaryDirectory(prefix=\"lo_input_\", ignore_cleanup_errors=True)",
+            "176: # mkdtemp creates a private directory (0700 on POSIX). Publish the",
+            "178: directory = Path(tempfile.mkdtemp(prefix=\"lo_socket_shim_\"))"
+          ],
+          "scripts/office/validate.py": [
+            "116: with tempfile.TemporaryDirectory() as scratch:",
+            "132: temp_dir_ctx = tempfile.TemporaryDirectory()"
+          ],
+          "scripts/office/validators/base.py": [
+            "835: with tempfile.TemporaryDirectory() as temp_dir:"
+          ],
+          "scripts/office/validators/docx.py": [
+            "194: with tempfile.TemporaryDirectory() as temp_dir:"
+          ],
+          "scripts/office/validators/pptx.py": [
+            "218: with tempfile.TemporaryDirectory() as temp_dir:"
+          ],
+          "scripts/office/validators/redlining.py": [
+            "72: with tempfile.TemporaryDirectory() as temp_dir:"
+          ],
+          "scripts/thumbnail.py": [
+            "78: with tempfile.TemporaryDirectory() as temp_dir:"
+          ]
+        }
+      },
+      "status": "PATCHED",
+      "changed_files": [
+        "scripts/office/soffice.py"
+      ],
+      "upstream_sha256": "4c7552b67f201639be3a4460a9dc6e3e1962f3b94a373232e0c7b89b6a97127d",
+      "patched_sha256": "bc068f8db3c96d9b288837a0755784b25c9a80ad25d05a764f280e7e3bbde210",
+      "patch": "patches/soffice_hardening.patch",
+      "patched_source_tree_sha256": "0a9e21e697a894825d815a3552fe1f50c32aff820f39c5c0417ecec6b91dfd64",
+      "release_tree_sha256": "0a9e21e697a894825d815a3552fe1f50c32aff820f39c5c0417ecec6b91dfd64",
+      "release_file_count": 58
+    },
+    {
+      "skill_name": "xlsx",
+      "upstream_repo": "https://github.com/anthropics/skills.git",
+      "upstream_commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "upstream_path": "skills/xlsx",
+      "license": "Apache-2.0",
+      "license_path": "skills/xlsx/LICENSE.txt",
+      "license_sha256": "49bbe9114e49214df2ccc324cb3ac8d1d1aa1c3a0947f94c286765e86647b32e",
+      "upstream_tree_sha256": "6cb6330cc6440589ed2633836233be1eb6772993ac934ad752594d0636306d6f",
+      "candidate_tree_sha256": "b31b3a96a65c0170a012f019f954855a963f8103baa290cf0d35fbc849b67d3a",
+      "file_count": 53,
+      "scripts": [
+        "scripts/office/helpers/__init__.py",
+        "scripts/office/helpers/pptx_chart.py",
+        "scripts/office/helpers/pptx_slide.py",
+        "scripts/office/helpers/pptx_theme.py",
+        "scripts/office/soffice.py",
+        "scripts/office/validate.py",
+        "scripts/office/validators/__init__.py",
+        "scripts/office/validators/base.py",
+        "scripts/office/validators/docx.py",
+        "scripts/office/validators/pptx.py",
+        "scripts/office/validators/redlining.py",
+        "scripts/recalc.py"
+      ],
+      "dependencies": [
+        "Python 3.10+",
+        "defusedxml",
+        "lxml",
+        "LibreOffice (soffice)",
+        "gcc and libdl (conditional Linux socket shim)",
+        "openpyxl",
+        "pandas",
+        "markitdown"
+      ],
+      "compatibility": {
+        "codex": "COMPATIBLE",
+        "antigravity": "COMPATIBLE",
+        "basis": "Static SKILL.md frontmatter and layout check. Agent discovery and external tools not run."
+      },
+      "temp_file_audit": {
+        "summary": "Private mkdtemp directory for C and SO, guarded by PID and cleaned on failed compilation or normal exit. Other office helpers use TemporaryDirectory or mkstemp. Abrupt process termination may leave a private directory.",
+        "script_findings": {
+          "scripts/office/helpers/__init__.py": [
+            "106: fd, tmp_name = tempfile.mkstemp(",
+            "107: prefix=out_path.name + \".\", suffix=\".tmp\", dir=out_path.parent"
+          ],
+          "scripts/office/soffice.py": [
+            "51: tempfile.TemporaryDirectory(prefix=\"lo_profile_\", ignore_cleanup_errors=True)",
+            "56: tempfile.TemporaryDirectory(prefix=\"lo_input_\", ignore_cleanup_errors=True)",
+            "176: # mkdtemp creates a private directory (0700 on POSIX). Publish the",
+            "178: directory = Path(tempfile.mkdtemp(prefix=\"lo_socket_shim_\"))"
+          ],
+          "scripts/office/validate.py": [
+            "116: with tempfile.TemporaryDirectory() as scratch:",
+            "132: temp_dir_ctx = tempfile.TemporaryDirectory()"
+          ],
+          "scripts/office/validators/base.py": [
+            "835: with tempfile.TemporaryDirectory() as temp_dir:"
+          ],
+          "scripts/office/validators/docx.py": [
+            "194: with tempfile.TemporaryDirectory() as temp_dir:"
+          ],
+          "scripts/office/validators/pptx.py": [
+            "218: with tempfile.TemporaryDirectory() as temp_dir:"
+          ],
+          "scripts/office/validators/redlining.py": [
+            "72: with tempfile.TemporaryDirectory() as temp_dir:"
+          ],
+          "scripts/recalc.py": [
+            "160: with tempfile.TemporaryDirectory(prefix=\"recalc-lo-\", ignore_cleanup_errors=True) as work:",
+            "807: handle, new_path = tempfile.mkstemp("
+          ]
+        }
+      },
+      "status": "PATCHED",
+      "changed_files": [
+        "scripts/office/soffice.py"
+      ],
+      "upstream_sha256": "4c7552b67f201639be3a4460a9dc6e3e1962f3b94a373232e0c7b89b6a97127d",
+      "patched_sha256": "bc068f8db3c96d9b288837a0755784b25c9a80ad25d05a764f280e7e3bbde210",
+      "patch": "patches/soffice_hardening.patch",
+      "patched_source_tree_sha256": "b31b3a96a65c0170a012f019f954855a963f8103baa290cf0d35fbc849b67d3a",
+      "release_tree_sha256": "b31b3a96a65c0170a012f019f954855a963f8103baa290cf0d35fbc849b67d3a",
+      "release_file_count": 53
+    },
+    {
+      "skill_name": "internal-comms",
+      "upstream_repo": "https://github.com/anthropics/skills.git",
+      "upstream_commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "upstream_path": "skills/internal-comms",
+      "license": "Apache-2.0",
+      "license_path": "skills/internal-comms/LICENSE.txt",
+      "license_sha256": "52b223c318576d65c32f70cb745f31352730e9f4c2c2c2570a66ce700f4f5a64",
+      "upstream_tree_sha256": "2fcfe767db39a41beb4cae6b705ef000d91167936de270d35f2c84ae5564867e",
+      "candidate_tree_sha256": "2fcfe767db39a41beb4cae6b705ef000d91167936de270d35f2c84ae5564867e",
+      "file_count": 6,
+      "scripts": [],
+      "dependencies": [
+        "Optional user-authorized communication and calendar sources for examples"
+      ],
+      "compatibility": {
+        "codex": "COMPATIBLE",
+        "antigravity": "COMPATIBLE",
+        "basis": "Static SKILL.md frontmatter and layout check. Agent discovery and external tools not run."
+      },
+      "temp_file_audit": {
+        "summary": "No executable scripts.",
+        "script_findings": {}
+      },
+      "status": "VERIFIED_UNMODIFIED",
+      "changed_files": [],
+      "release_tree_sha256": "2fcfe767db39a41beb4cae6b705ef000d91167936de270d35f2c84ae5564867e",
+      "release_file_count": 6
+    },
+    {
+      "skill_name": "analytics-data-analysis",
+      "upstream_repo": "https://github.com/Mindrally/skills.git",
+      "upstream_commit": "7682ca77710e0971eab4e0ae5dddfa281aea0ba5",
+      "upstream_path": "analytics-data-analysis",
+      "license": "Apache-2.0",
+      "license_path": "LICENSE",
+      "license_sha256": "1eb85fc97224598dad1852b5d6483bbcf0aa8608790dcc657a5a2a761ae9c8c6",
+      "upstream_tree_sha256": "a987091c8423e51638f02e54600bf1a1ed84c6d8f2ecc91bd66be830756eed79",
+      "candidate_tree_sha256": "a987091c8423e51638f02e54600bf1a1ed84c6d8f2ecc91bd66be830756eed79",
+      "file_count": 1,
+      "scripts": [],
+      "dependencies": [
+        "Python",
+        "pandas",
+        "numpy",
+        "matplotlib",
+        "seaborn",
+        "Jupyter",
+        "scikit-learn",
+        "scipy",
+        "plotly",
+        "statsmodels"
+      ],
+      "compatibility": {
+        "codex": "COMPATIBLE",
+        "antigravity": "COMPATIBLE",
+        "basis": "Static SKILL.md frontmatter and layout check. Agent discovery and external tools not run."
+      },
+      "temp_file_audit": {
+        "summary": "No executable scripts.",
+        "script_findings": {}
+      },
+      "status": "VERIFIED_UNMODIFIED",
+      "changed_files": [],
+      "release_tree_sha256": "c04edeceddd98c5f22575528df4a71bafb395460ecffb3b5f544d4eafe43dd66",
+      "release_file_count": 2,
+      "added_files": [
+        {
+          "path": "LICENSE.txt",
+          "sha256": "1eb85fc97224598dad1852b5d6483bbcf0aa8608790dcc657a5a2a761ae9c8c6",
+          "source": "Mindrally/skills root LICENSE (Apache-2.0 §4(a) standalone bundling, Round 2 F-16)"
+        }
+      ]
+    },
+    {
+      "skill_name": "technical-writing",
+      "upstream_repo": "https://github.com/Mindrally/skills.git",
+      "upstream_commit": "7682ca77710e0971eab4e0ae5dddfa281aea0ba5",
+      "upstream_path": "technical-writing",
+      "license": "Apache-2.0",
+      "license_path": "LICENSE",
+      "license_sha256": "1eb85fc97224598dad1852b5d6483bbcf0aa8608790dcc657a5a2a761ae9c8c6",
+      "upstream_tree_sha256": "6b8e238c8913168a2103be050fecd48cf1eef15cb91a99d83b3e06fd9973aee9",
+      "candidate_tree_sha256": "6b8e238c8913168a2103be050fecd48cf1eef15cb91a99d83b3e06fd9973aee9",
+      "file_count": 1,
+      "scripts": [],
+      "dependencies": [],
+      "compatibility": {
+        "codex": "COMPATIBLE",
+        "antigravity": "COMPATIBLE",
+        "basis": "Static SKILL.md frontmatter and layout check. Agent discovery and external tools not run."
+      },
+      "temp_file_audit": {
+        "summary": "No executable scripts.",
+        "script_findings": {}
+      },
+      "status": "VERIFIED_UNMODIFIED",
+      "changed_files": [],
+      "release_tree_sha256": "2e112b0bd86777be5da0d33b5f94d46af88638291d93e4a8b5b68517a774e3f1",
+      "release_file_count": 2,
+      "added_files": [
+        {
+          "path": "LICENSE.txt",
+          "sha256": "1eb85fc97224598dad1852b5d6483bbcf0aa8608790dcc657a5a2a761ae9c8c6",
+          "source": "Mindrally/skills root LICENSE (Apache-2.0 §4(a) standalone bundling, Round 2 F-16)"
+        }
+      ]
+    }
+  ],
+  "recheck_note": "Tree hashes, file counts and changed files exclude __pycache__ directories and .pyc files. The docx tree hash includes the UI-01 patch. The skills-manifest.json rebuild is tracked separately.",
+  "release_recheck_note": "Round 2 & Round 3 updates: release_tree_sha256 tracked for all 7 skills while preserving upstream_tree_sha256 and candidate_tree_sha256. Mindrally skills bundle Apache-2.0 LICENSE.txt (F-16); docx accept_changes.py stages output safely (F-07) and verifies no-op/OOXML postconditions (R3-04)."
+}

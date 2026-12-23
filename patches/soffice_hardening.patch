@@ -1,0 +1,288 @@
+--- a/skills/docx/scripts/office/soffice.py
++++ b/skills/docx/scripts/office/soffice.py
+@@ -17,6 +17,8 @@
+ 
+ from __future__ import annotations
+ 
++# Modified for V5.0: isolate the compiled shim by process.
++import atexit
+ import contextlib
+ import os
+ import re
+@@ -24,6 +26,7 @@
+ import socket
+ import subprocess
+ import tempfile
++import threading
+ import zipfile
+ from collections.abc import Iterable
+ from pathlib import Path
+@@ -55,9 +58,29 @@
+             args = [_without_outside_links(str(a), copies / str(i)) for i, a in enumerate(args)]
+         return subprocess.run(["soffice"] + args, env=get_soffice_env(), **kwargs)
+ 
+-
+-
+-_SHIM_SO = Path(tempfile.gettempdir()) / "lo_socket_shim.so"
++_SHIM_DIR: Path | None = None
++_SHIM_SO: Path | None = None
++_SHIM_PID: int | None = None
++_SHIM_LOCK = threading.Lock()
++
++
++def _reset_after_fork() -> None:
++    # A fork can inherit a lock held by a thread that no longer exists.
++    global _SHIM_LOCK, _SHIM_PID, _SHIM_SO, _SHIM_DIR
++    _SHIM_LOCK = threading.Lock()
++    _SHIM_PID = _SHIM_SO = _SHIM_DIR = None
++
++
++if hasattr(os, "register_at_fork"):
++    os.register_at_fork(after_in_child=_reset_after_fork)
++
++
++def _cleanup_shim(owner: int, directory: Path) -> None:
++    # atexit callbacks survive fork. Never remove the parent's directory.
++    if os.getpid() == owner:
++        shutil.rmtree(directory, ignore_errors=True)
++
++
+ 
+ _DRAWN_FORMATS = frozenset(
+     {"pdf", "png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "webp", "svg", "eps", "emf", "wmf"}
+@@ -144,19 +167,31 @@
+ 
+ 
+ def _ensure_shim() -> Path:
+-    if _SHIM_SO.exists():
++    global _SHIM_DIR, _SHIM_SO, _SHIM_PID
++    with _SHIM_LOCK:
++        pid = os.getpid()
++        if _SHIM_PID == pid and _SHIM_SO is not None and _SHIM_SO.is_file():
++            return _SHIM_SO
++
++        # mkdtemp creates a private directory (0700 on POSIX). Publish the
++        # cache only after gcc succeeds, never reuse a partial build.
++        directory = Path(tempfile.mkdtemp(prefix="lo_socket_shim_"))
++        src = directory / "lo_socket_shim.c"
++        output = directory / "lo_socket_shim.so"
++        try:
++            src.write_text(_SHIM_SOURCE, encoding="utf-8")
++            subprocess.run(
++                ["gcc", "-shared", "-fPIC", "-o", str(output), str(src), "-ldl"],
++                check=True,
++                capture_output=True,
++            )
++            src.unlink()
++            atexit.register(_cleanup_shim, pid, directory)
++        except BaseException:
++            _cleanup_shim(pid, directory)
++            raise
++        _SHIM_DIR, _SHIM_SO, _SHIM_PID = directory, output, pid
+         return _SHIM_SO
+-
+-    src = Path(tempfile.gettempdir()) / "lo_socket_shim.c"
+-    src.write_text(_SHIM_SOURCE, encoding="utf-8")
+-    subprocess.run(
+-        ["gcc", "-shared", "-fPIC", "-o", str(_SHIM_SO), str(src), "-ldl"],
+-        check=True,
+-        capture_output=True,
+-    )
+-    src.unlink()
+-    return _SHIM_SO
+-
+ 
+ 
+ _SHIM_SOURCE = r"""
+--- a/skills/pptx/scripts/office/soffice.py
++++ b/skills/pptx/scripts/office/soffice.py
+@@ -17,6 +17,8 @@
+ 
+ from __future__ import annotations
+ 
++# Modified for V5.0: isolate the compiled shim by process.
++import atexit
+ import contextlib
+ import os
+ import re
+@@ -24,6 +26,7 @@
+ import socket
+ import subprocess
+ import tempfile
++import threading
+ import zipfile
+ from collections.abc import Iterable
+ from pathlib import Path
+@@ -55,9 +58,29 @@
+             args = [_without_outside_links(str(a), copies / str(i)) for i, a in enumerate(args)]
+         return subprocess.run(["soffice"] + args, env=get_soffice_env(), **kwargs)
+ 
+-
+-
+-_SHIM_SO = Path(tempfile.gettempdir()) / "lo_socket_shim.so"
++_SHIM_DIR: Path | None = None
++_SHIM_SO: Path | None = None
++_SHIM_PID: int | None = None
++_SHIM_LOCK = threading.Lock()
++
++
++def _reset_after_fork() -> None:
++    # A fork can inherit a lock held by a thread that no longer exists.
++    global _SHIM_LOCK, _SHIM_PID, _SHIM_SO, _SHIM_DIR
++    _SHIM_LOCK = threading.Lock()
++    _SHIM_PID = _SHIM_SO = _SHIM_DIR = None
++
++
++if hasattr(os, "register_at_fork"):
++    os.register_at_fork(after_in_child=_reset_after_fork)
++
++
++def _cleanup_shim(owner: int, directory: Path) -> None:
++    # atexit callbacks survive fork. Never remove the parent's directory.
++    if os.getpid() == owner:
++        shutil.rmtree(directory, ignore_errors=True)
++
++
+ 
+ _DRAWN_FORMATS = frozenset(
+     {"pdf", "png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "webp", "svg", "eps", "emf", "wmf"}
+@@ -144,19 +167,31 @@
+ 
+ 
+ def _ensure_shim() -> Path:
+-    if _SHIM_SO.exists():
++    global _SHIM_DIR, _SHIM_SO, _SHIM_PID
++    with _SHIM_LOCK:
++        pid = os.getpid()
++        if _SHIM_PID == pid and _SHIM_SO is not None and _SHIM_SO.is_file():
++            return _SHIM_SO
++
++        # mkdtemp creates a private directory (0700 on POSIX). Publish the
++        # cache only after gcc succeeds, never reuse a partial build.
++        directory = Path(tempfile.mkdtemp(prefix="lo_socket_shim_"))
++        src = directory / "lo_socket_shim.c"
++        output = directory / "lo_socket_shim.so"
++        try:
++            src.write_text(_SHIM_SOURCE, encoding="utf-8")
++            subprocess.run(
++                ["gcc", "-shared", "-fPIC", "-o", str(output), str(src), "-ldl"],
++                check=True,
++                capture_output=True,
++            )
++            src.unlink()
++            atexit.register(_cleanup_shim, pid, directory)
++        except BaseException:
++            _cleanup_shim(pid, directory)
++            raise
++        _SHIM_DIR, _SHIM_SO, _SHIM_PID = directory, output, pid
+         return _SHIM_SO
+-
+-    src = Path(tempfile.gettempdir()) / "lo_socket_shim.c"
+-    src.write_text(_SHIM_SOURCE, encoding="utf-8")
+-    subprocess.run(
+-        ["gcc", "-shared", "-fPIC", "-o", str(_SHIM_SO), str(src), "-ldl"],
+-        check=True,
+-        capture_output=True,
+-    )
+-    src.unlink()
+-    return _SHIM_SO
+-
+ 
+ 
+ _SHIM_SOURCE = r"""
+--- a/skills/xlsx/scripts/office/soffice.py
++++ b/skills/xlsx/scripts/office/soffice.py
+@@ -17,6 +17,8 @@
+ 
+ from __future__ import annotations
+ 
++# Modified for V5.0: isolate the compiled shim by process.
++import atexit
+ import contextlib
+ import os
+ import re
+@@ -24,6 +26,7 @@
+ import socket
+ import subprocess
+ import tempfile
++import threading
+ import zipfile
+ from collections.abc import Iterable
+ from pathlib import Path
+@@ -55,9 +58,29 @@
+             args = [_without_outside_links(str(a), copies / str(i)) for i, a in enumerate(args)]
+         return subprocess.run(["soffice"] + args, env=get_soffice_env(), **kwargs)
+ 
+-
+-
+-_SHIM_SO = Path(tempfile.gettempdir()) / "lo_socket_shim.so"
++_SHIM_DIR: Path | None = None
++_SHIM_SO: Path | None = None
++_SHIM_PID: int | None = None
++_SHIM_LOCK = threading.Lock()
++
++
++def _reset_after_fork() -> None:
++    # A fork can inherit a lock held by a thread that no longer exists.
++    global _SHIM_LOCK, _SHIM_PID, _SHIM_SO, _SHIM_DIR
++    _SHIM_LOCK = threading.Lock()
++    _SHIM_PID = _SHIM_SO = _SHIM_DIR = None
++
++
++if hasattr(os, "register_at_fork"):
++    os.register_at_fork(after_in_child=_reset_after_fork)
++
++
++def _cleanup_shim(owner: int, directory: Path) -> None:
++    # atexit callbacks survive fork. Never remove the parent's directory.
++    if os.getpid() == owner:
++        shutil.rmtree(directory, ignore_errors=True)
++
++
+ 
+ _DRAWN_FORMATS = frozenset(
+     {"pdf", "png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "webp", "svg", "eps", "emf", "wmf"}
+@@ -144,19 +167,31 @@
+ 
+ 
+ def _ensure_shim() -> Path:
+-    if _SHIM_SO.exists():
++    global _SHIM_DIR, _SHIM_SO, _SHIM_PID
++    with _SHIM_LOCK:
++        pid = os.getpid()
++        if _SHIM_PID == pid and _SHIM_SO is not None and _SHIM_SO.is_file():
++            return _SHIM_SO
++
++        # mkdtemp creates a private directory (0700 on POSIX). Publish the
++        # cache only after gcc succeeds, never reuse a partial build.
++        directory = Path(tempfile.mkdtemp(prefix="lo_socket_shim_"))
++        src = directory / "lo_socket_shim.c"
++        output = directory / "lo_socket_shim.so"
++        try:
++            src.write_text(_SHIM_SOURCE, encoding="utf-8")
++            subprocess.run(
++                ["gcc", "-shared", "-fPIC", "-o", str(output), str(src), "-ldl"],
++                check=True,
++                capture_output=True,
++            )
++            src.unlink()
++            atexit.register(_cleanup_shim, pid, directory)
++        except BaseException:
++            _cleanup_shim(pid, directory)
++            raise
++        _SHIM_DIR, _SHIM_SO, _SHIM_PID = directory, output, pid
+         return _SHIM_SO
+-
+-    src = Path(tempfile.gettempdir()) / "lo_socket_shim.c"
+-    src.write_text(_SHIM_SOURCE, encoding="utf-8")
+-    subprocess.run(
+-        ["gcc", "-shared", "-fPIC", "-o", str(_SHIM_SO), str(src), "-ldl"],
+-        check=True,
+-        capture_output=True,
+-    )
+-    src.unlink()
+-    return _SHIM_SO
+-
+ 
+ 
+ _SHIM_SOURCE = r"""

@@ -1,34 +1,31 @@
 ---
 name: exam-and-lab-strategist
-description: >-
-  Structure university exam prep, Cisco Packet Tracer networking labs,
-  standardized English tests (IELTS), selective textbook triage, oral viva stress
-  tests, and competitive research portfolios. Use when preparing exams, analyzing
-  Packet Tracer topologies/CLI outputs, locating IELTS reading/listening evidence,
-  triaging dense textbooks, or planning lab applications. Do NOT use for
-  multi-session first-principles derivations, reproducing a single research paper,
-  or debugging source repositories.
+description: Use when preparing for exams, Cisco Packet Tracer labs (including missing-evidence checks), IELTS reading/listening evidence, oral viva, practice sets, mock tests with rubrics, Anki flashcards, formula sheets, or mistake-log diagnosis. Not for conceptual lectures or LaTeX papers.
 ---
 
-# Exam, Viva, Lab & Standardized Test Strategist
+# Exam, Active Recall & Lab Strategist (V5)
 
-Maximize exam grades, lab execution accuracy, textbook ROI, oral defense readiness, and research lab competitiveness. Match the user's prompt language in responses; retain canonical English technical terms in parentheses when replying in non-English.
+Turn coursework, lab guides, and mock tests into high-score execution plans using **active recall, spaced repetition (Anki TSV), interleaved problem sets, mock exams with rubrics, mistake-log diagnosis, and ground-truth lab prep**.
 
-## Deliverable-First Exam & Lab Rules (`Packet Tracer` & `IELTS` Included)
+**Sibling Boundaries:**
+- First-principles conceptual teaching from textbooks/slides -> `first-principles-tutor`.
+- Checking symbolic/numerical linear algebra or transforms -> `math-engineering-verification`.
 
-1. **Answer-Only (`"just the answer"`):** Return strictly the verified answer or exact device label from the *current* lab (e.g., `S1`)—never carry over device names (`Switch0`) from prior sessions or add unsolicited tutorials.
-2. **Step-by-Step Lab Guidance (`"show me how"`):** Format every step strictly from the current topology labels as `Device -> Menu/Tab -> Action/Command -> How to Verify Output -> What If Screen Differs` (e.g., `PC-A -> Desktop -> Command Prompt -> tracert 10.1.2.10`), explaining how to interpret hops without ever fabricating simulation/ping logs.
-3. **Simulation-Dependent & Missing-Input Hold:** Never guess simulation outputs (`PDU` MAC/IP tables, `show mac address-table`) or incomplete IELTS listening/reading questions from memory. Name the exact missing screenshot, CLI table, question page header, audio timestamp, or transcript snippet needed to resolve each item.
-4. **English Reading Evidence (`IELTS`):** Cite the exact paragraph/section letter, quote and translate the proving sentence when requested, separate contradiction (`FALSE`/`NO`) from omission (`NOT GIVEN`), and catch date-type traps (publication/announcement vs. event date).
+## Core Workflow
 
-See [packet-tracer-and-english-exams.md](./references/packet-tracer-and-english-exams.md) for Cisco Packet Tracer CLI/UI playbooks and IELTS Reading/Listening evidence protocols.
+### Step 1: Identify Study Deliverable & Mode Immediately
+Route cleanly based on user prompt:
+- **Direct Answer Mode (`"Chỉ đáp án"`):** Emit strictly the verified answer/label matching current problem inputs without navigation chatter.
+- **Step-by-Step Lab Execution (`"Chỉ mình làm"`):** Output `Target Device -> Exact Path -> Exact Command -> Expected Output -> Failure Fallback`.
+- **Exam / Quiz / Recall Generation:** Select active recall, Anki cards, interleaved drill, or timed mock test in [active-recall-anki-and-mocks.md](./references/active-recall-anki-and-mocks.md).
 
-## Selective Textbook & Exam Triage
+### Step 2: Enforce Exam & Lab Ground-Truth Discipline
+1. **Current-Lab Anchoring (Packet Tracer / Hardware Labs):** Use ONLY device labels (`PC-A`, `S1`), port IDs, and VLAN/IP tables present in the active workspace/prompt ([packet-tracer-and-english-exams.md](./references/packet-tracer-and-english-exams.md)). **STOP** and request live CLI/PDU screenshots if an output depends on unshown runtime state—never invent ping logs or recycle old labels (`Switch0`).
+2. **Standardized Reading / Listening (`IELTS` / Academic English):** Cite exact paragraph (`Paragraph A only`) and proving sentence; keep `FALSE/NO` (explicit contradiction) distinct from `NOT GIVEN` (absent claim). Never stitch missing questions from unverified external answer keys; list exact gaps needed (`section header`, `mm:ss` timestamp).
 
-Never advise reading 800–1,000 page engineering textbooks cover-to-cover on 2-week to 3-month timelines:
-1. **Exam Weight Matrix:** Extract topic frequencies, difficulty tiers (`P0` guaranteed points vs. `P1` A+ differentiators), and common unit/sign traps from provided exams/syllabi (flagging heuristic estimates explicitly).
-2. **80/20 Textbook Routing:** Read Chapter 1 + relevant appendices for the big picture, select the 20% of chapters yielding 80% of practical skill, and pair every 1–2 hours of reading with code, RTL simulation, or problem sets.
-
-## 3-Tier Oral Viva & Research Lab Blueprints
-
-Drill viva ownership across **Tier 1 (Code/Topology Ownership)**, **Tier 2 (Perturbation Traps)**, and **Tier 3 (PPA/Latency/Bias-Variance Trade-Offs)** without leaking quiz answers when the user is practicing interactively. See [lab-and-exam-playbooks.md](./references/lab-and-exam-playbooks.md) for viva archetypes and `AI-on-FPGA`, `LLM/Systems DL`, and `Physical AI` portfolio roadmaps.
+### Step 3: Build Active Recall, Mock Exam, or Mistake Audit
+Apply [lab-and-exam-playbooks.md](./references/lab-and-exam-playbooks.md) + [active-recall-anki-and-mocks.md](./references/active-recall-anki-and-mocks.md):
+- Produce weight-prioritized **Formula Cheatsheets** (formula + applicability conditions + edge traps + units).
+- Generate **Question Banks / Timed Mock Exams** separating **Prompts** from **Solutions + Point-by-Point Grading Rubrics** so self-testing remains unspoiled until submitted.
+- Export valid UTF-8 tab-separated **Anki Flashcards** testing single atomic facts/edge cases.
+- Grade submitted work via the **Mistake-Log Taxonomy** (`Concept / Algebra-Sign-Unit / Reading-Scope / Edge-Case`) linking each error to a targeted spaced retry.

@@ -1,20 +1,69 @@
 """Accept all tracked changes in a DOCX file using LibreOffice.
 
 Requires LibreOffice (soffice) to be installed.
+Modified for V5.0 to isolate each macro profile, stage output safely, and report execution failures.
 """
 
 import argparse
-import logging
+import hashlib
+import os
 import shutil
 import subprocess
+import tempfile
+import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 
 from office.soffice import get_soffice_env
 
-logger = logging.getLogger(__name__)
+W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+TRACKED_CHANGE_TAGS = frozenset(
+    {
+        f"{{{W_NS}}}{local}"
+        for local in (
+            "ins",
+            "del",
+            "moveFrom",
+            "moveTo",
+            "rPrChange",
+            "pPrChange",
+            "sectPrChange",
+            "tblPrChange",
+            "trPrChange",
+            "tcPrChange",
+            "tblGridChange",
+            "tblPrExChange",
+            "numberingChange",
+        )
+    }
+)
 
-LIBREOFFICE_PROFILE = "/tmp/libreoffice_docx_profile"
-MACRO_DIR = f"{LIBREOFFICE_PROFILE}/user/basic/Standard"
+
+def _verify_clean_docx(docx_path: Path) -> str | None:
+    """Validate OOXML ZIP structure and confirm no tracked-change tags remain in word/*.xml."""
+    try:
+        with zipfile.ZipFile(docx_path, "r") as zf:
+            corrupt_entry = zf.testzip()
+            if corrupt_entry is not None:
+                return f"Corrupted DOCX ZIP entry: {corrupt_entry}"
+            names = zf.namelist()
+            if "word/document.xml" not in names:
+                return "Missing word/document.xml in output DOCX"
+            for name in sorted(names):
+                if not (name.startswith("word/") and name.endswith(".xml")):
+                    continue
+                raw_xml = zf.read(name)
+                upper_xml = raw_xml.upper()
+                if b"<!DOCTYPE" in upper_xml or b"<!ENTITY" in upper_xml:
+                    return f"Disallowed XML declaration in {name}"
+                root = ET.fromstring(raw_xml)
+                for elem in root.iter():
+                    if elem.tag in TRACKED_CHANGE_TAGS:
+                        local = elem.tag.rsplit("}", 1)[-1]
+                        return f"Unaccepted tracked change <w:{local}> remains in {name}"
+    except (zipfile.BadZipFile, ET.ParseError, OSError) as e:
+        return f"Invalid DOCX output: {e}"
+    return None
 
 ACCEPT_CHANGES_MACRO = """<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE script:module PUBLIC "-//OpenOffice.org//DTD OfficeDocument 1.0//EN" "module.dtd">
@@ -46,76 +95,79 @@ def accept_changes(
     if not input_path.suffix.lower() == ".docx":
         return None, f"Error: Input file is not a DOCX file: {input_file}"
 
+    staged_path: Path | None = None
     try:
         output_path.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(input_path, output_path)
+        with tempfile.NamedTemporaryFile(
+            prefix=".lo_accept_tmp_",
+            suffix=".docx",
+            dir=output_path.parent,
+            delete=False,
+        ) as tmp_file:
+            staged_path = Path(tmp_file.name)
+        shutil.copy2(input_path, staged_path)
+        before_sha256 = hashlib.sha256(staged_path.read_bytes()).hexdigest()
+        sentinel_mtime = max(0.0, staged_path.stat().st_mtime - 2.0)
+        os.utime(staged_path, (sentinel_mtime, sentinel_mtime))
+        before_mtime_ns = staged_path.stat().st_mtime_ns
     except Exception as e:
-        return None, f"Error: Failed to copy input file to output location: {e}"
-
-    if not _setup_libreoffice_macro():
-        return None, "Error: Failed to setup LibreOffice macro"
-
-    cmd = [
-        "soffice",
-        "--headless",
-        f"-env:UserInstallation=file://{LIBREOFFICE_PROFILE}",
-        "--norestore",
-        "vnd.sun.star.script:Standard.Module1.AcceptAllTrackedChanges?language=Basic&location=application",
-        str(output_path.absolute()),
-    ]
+        if staged_path is not None:
+            staged_path.unlink(missing_ok=True)
+        return None, f"Error: Failed to stage input file for processing: {e}"
 
     try:
-        result = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=False,
-            env=get_soffice_env(),
-        )
-    except subprocess.TimeoutExpired:
-        return (
-            None,
-            f"Successfully accepted all tracked changes: {input_file} -> {output_file}",
-        )
+        with tempfile.TemporaryDirectory(prefix="lo_accept_changes_", ignore_cleanup_errors=True) as profile_dir:
+            profile = Path(profile_dir).resolve()
+            cmd = ["soffice", "--headless", f"-env:UserInstallation={profile.as_uri()}"]
+            env = get_soffice_env()
+            init = subprocess.run(
+                [*cmd, "--terminate_after_init"],
+                capture_output=True, text=True, timeout=10, check=False, env=env,
+            )
+            if init.returncode != 0:
+                return None, f"Error: LibreOffice initialization failed: {init.stderr}"
 
-    if result.returncode != 0:
-        return None, f"Error: LibreOffice failed: {result.stderr}"
+            macro_dir = profile / "user/basic/Standard"
+            macro_dir.mkdir(parents=True, exist_ok=True)
+            (macro_dir / "Module1.xba").write_text(ACCEPT_CHANGES_MACRO, encoding="utf-8")
+            result = subprocess.run(
+                [
+                    *cmd,
+                    "--norestore",
+                    "vnd.sun.star.script:Standard.Module1.AcceptAllTrackedChanges?language=Basic&location=application",
+                    str(staged_path.resolve()),
+                ],
+                capture_output=True, text=True, timeout=30, check=False, env=env,
+            )
+            if result.returncode != 0:
+                return None, f"Error: LibreOffice failed: {result.stderr}"
+            if not staged_path.exists() or staged_path.stat().st_size == 0:
+                return None, "Error: LibreOffice produced no valid output file"
+            after_stat = staged_path.stat()
+            after_sha256 = hashlib.sha256(staged_path.read_bytes()).hexdigest()
+            if after_sha256 == before_sha256 and after_stat.st_mtime_ns == before_mtime_ns:
+                return None, "Error: LibreOffice exited 0 without modifying the staged DOCX file"
+            verify_err = _verify_clean_docx(staged_path)
+            if verify_err is not None:
+                return None, f"Error: LibreOffice output verification failed: {verify_err}"
+            os.replace(staged_path, output_path)
+            staged_path = None
+    except subprocess.TimeoutExpired as e:
+        return None, f"Error: LibreOffice timed out after {e.timeout} seconds"
+    except FileNotFoundError as e:
+        if not e.filename or e.filename == "soffice":
+            return None, "Error: LibreOffice (soffice) not found"
+        return None, f"Error: LibreOffice setup failed: {e}"
+    except OSError as e:
+        return None, f"Error: LibreOffice setup or execution failed: {e}"
+    finally:
+        if staged_path is not None:
+            staged_path.unlink(missing_ok=True)
 
     return (
         None,
         f"Successfully accepted all tracked changes: {input_file} -> {output_file}",
     )
-
-
-def _setup_libreoffice_macro() -> bool:
-    macro_dir = Path(MACRO_DIR)
-    macro_file = macro_dir / "Module1.xba"
-
-    if macro_file.exists() and "AcceptAllTrackedChanges" in macro_file.read_text():
-        return True
-
-    if not macro_dir.exists():
-        subprocess.run(
-            [
-                "soffice",
-                "--headless",
-                f"-env:UserInstallation=file://{LIBREOFFICE_PROFILE}",
-                "--terminate_after_init",
-            ],
-            capture_output=True,
-            timeout=10,
-            check=False,
-            env=get_soffice_env(),
-        )
-        macro_dir.mkdir(parents=True, exist_ok=True)
-
-    try:
-        macro_file.write_text(ACCEPT_CHANGES_MACRO)
-        return True
-    except Exception as e:
-        logger.warning(f"Failed to setup LibreOffice macro: {e}")
-        return False
 
 
 if __name__ == "__main__":

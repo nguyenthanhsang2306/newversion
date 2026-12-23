@@ -1,53 +1,58 @@
 ---
 name: embedded-bringup
-description: >-
-  Guide initial hardware bring-up and peripheral diagnostics across Arduino/AVR,
-  ESP32/S3/C3, and STM32 boards covering power rails, battery safety, SPI/I2C/I2S
-  buses, displays, cameras, and audio. Use when wiring or debugging bare boards,
-  diagnosing USB vs UART issues, isolating SPI/PSRAM pin conflicts, or stepping
-  through staged hardware checks. Do NOT use for RL policy training, domain
-  randomization, FPGA SystemVerilog RTL, or cloud machine learning.
+description: "Use for cross-board physical hardware bring-up, schematic power-rail checks, battery/ESD safety stops, USB-UART/SWD wiring triage, and I2C/SPI/I2S bus probing. Not for ESP-IDF/FreeRTOS SDK firmware (use esp32-firmware) or STM32 HAL/CubeMX code (use stm32-firmware)."
+license: MIT-Custom
 ---
 
-# Embedded Hardware Bring-Up & Peripheral Diagnostics
+# Cross-board hardware bring-up
 
-Verify board power safety, pin identity, and peripheral subsystems systematically on Arduino, ESP32, and STM32 before integrating full applications. Match the user's prompt language in responses; retain canonical English technical terms in parentheses when replying in non-English.
+Use the user's language and retain canonical English technical terms.
+Identify exact MCU, module, PCB revision, power path and failing stage.
+Route ESP-IDF, Arduino-ESP32 and FreeRTOS implementation to `esp32-firmware`.
+Route STM32 HAL, LL and CubeMX implementation to `stm32-firmware`.
+Keep physical diagnosis independent of application code.
 
-## 4-Tier Hardware Evidence Provenance
+## Tag every hardware claim
 
-Rank and tag hardware claims strictly rather than treating shop listings or memory SKUs as schematics:
+1. `[Measured-Log]` — meter, scope, logic analyzer or serial log with conditions.
+2. `[Datasheet / RM]` — part limits, reserved pins and charger equations.
+3. `[Board-Schematic / PCB]` — exact revision routing, pulls and bridges.
+4. `[Shop-Listing — Unverified]` — hypotheses only. Never power or assign pins
+   from listings. Resolve mismatches with physical evidence and exact drawings.
 
-| Tier | Source | Allowed Use |
-| :---: | :--- | :--- |
-| **1** | **`[Measured-Log]`** (Multimeter, Logic Analyzer, Serial Boot Log) | Confirm actual rail voltages, bus traffic, and working blocks. |
-| **2** | **`[Datasheet / RM]`** (MCU Datasheet, Reference Manual, Driver IC PDF) | Confirm electrical limits, reserved Flash/PSRAM/strapping pins, and charge equations. |
-| **3** | **`[Board-Schematic / PCB]`** (Exact revision schematic or PCB silkscreen) | Confirm board-specific GPIO routing, pull-ups, and USB bridge wiring. |
-| **4** | **`[Shop-Listing — Unverified]`** (E-commerce bullet points) | **Hypotheses only**—confirm physically or with schematic before energizing power or locking pinouts. |
+## Electrical and battery hard stop
 
-## Electrical & Battery Safety Hard-Stop (Zero Trial-and-Error)
+Stop before first power-on on any unresolved electrical hazard.
+Refuse battery wiring, 1S/2S assembly or charging with missing or conflicting
+cell identity, chemistry, ratings, BMS, charger IC or power-path evidence.
+Never charge primary 3.0 V CR123A cells or solder directly to bare lithium cells.
+A 0.05 V delta cannot establish safe pairing. Verify `R_PROG` from the actual
+charger datasheet. A boost output label supplies no charge-current evidence.
+Check polarity, rail-to-GND shorts after soldering, ESD precautions and
+USB/boost back-feed isolation. Prefer verified USB alone for initial tests.
+Keep 0.1 mm magnet wire off power rails and speaker leads.
 
-> [!CAUTION]
-> **Pause BEFORE first power-on and refuse battery wiring, `1S`/`2S` assembly, or charging** whenever any of these are missing or fail:
-> 1. **Cell Identity & Chemistry:** Confirm part number, chemistry, nominal/charge voltage, C-rate, and BMS. Conflicting shop labels (e.g., `"16340 CR123A"`) are unsafe: primary lithium `CR123A` (`3.0 V`) **must NEVER be charged**, `< 0.1 V` (`0.05 V`) voltage delta does **not** verify safe cell pairing, and never solder directly onto bare lithium cells. Default early bring-up to proper USB power.
-> 2. **Charger IC & Power Path:** Verify `R_PROG` / charge limits from the actual IC datasheet (**never** infer battery charge current from a `5V` boost output label), polarity, post-solder rail-to-GND short check, and that dual `5V` supplies (USB + boost) cannot back-feed without a verified power-mux.
-> 3. **Wire Gauge Limits:** Thin `0.1 mm` magnet wire ($\approx 2.14\ \Omega/\text{m}$, $\sim 0.43\text{ V}$ drop across $2 \times 10\text{ cm}$ at `1 A`) is strictly for short insulated signal traces—never main power rails or `8 Ohm` speaker leads.
+## Five stages
 
-## 5-Stage Bring-Up Progression
+Apply the safety gate before any device operation. Advance one stage at a time.
 
-Advance strictly one stage at a time and separate `code-read`, `built`, `flashed`, and `hardware-measured` status:
-1. **Compile:** Verify target board FQBN/SDK target (`esp32s3` vs `uno` vs `stm32`) and partition/PSRAM flags.
-2. **Flash & Boot Banner:** Verify **Native USB (`GPIO19/20` on S3)** vs **External USB-UART bridge (`CH340`/`CP2102` on `UART0`)** and record clean boot logs.
-3. **Power Rails:** Measure `5V` and `3.3V` under idle and peak TX/display/speaker load.
-4. **Per-Block Isolation:** Test **one peripheral at a time** with **no cross-board extrapolation** (Arduino UNO `5V` slow-SPI pass != ESP32-S3 `3.3V` `40 MHz` pass).
-5. **Integrated Concurrency:** Re-enable peripherals incrementally to expose bus sharing, DMA, brownout, or pin conflicts.
+1. Compile for the verified FQBN or SDK target with correct memory flags.
+2. Only after execution approval, flash and capture a clean boot banner.
+   Distinguish native USB from a USB-UART bridge or SWD connection.
+3. Measure 5 V and 3.3 V rails where applicable at idle and peak load.
+4. Isolate one peripheral per test. Never transfer a pass across boards.
+5. Add concurrency incrementally. Track rail droop, shared pins, DMA,
+   bus contention and failures at each transition.
 
-## Pinout, I²S, Speaker & Conflict Isolation Rules
+Use [bench checklists](references/hardware-bringup-checklists.md) before
+wiring, probing clocks or interpreting display, camera and audio symptoms.
+Check S3 GPIO19/20 before blaming USB loss. Start I2S in simplex mode
+when clocks or pins conflict. Never ground a MAX98357A BTL output.
 
-- **SKU != Pinout:** `N16R8` only flags Octal Flash/PSRAM `GPIO35–37`, Flash `GPIO26–32`, and strapping `GPIO0,3,45,46`—board PCB schematics determine external GPIO routing.
-- **Native USB + LCD Conflict:** LCD SPI on `GPIO19/20` drops Native USB console on init—enable `DISABLE_LCD` Kconfig (or skip LCD init) to verify boot/PSRAM/camera first, or read `UART0`.
-- **I²S Framing & Duplex Collisions:** Keep I²S **simplex** first when mic (`16 kHz`) and amp (`24 kHz`) rates differ or duplex macros (`GPIO4–7`) collide with `OV2640` `SIOD/SIOC/VSYNC/HREF`. `INMP441` outputs `24-bit` signed samples inside two `32-bit` slots (`BCLK = 64 * 16,000 = 1.024 MHz`).
-- **Speaker BTL Wiring:** Never drive an `8 Ohm` speaker from a GPIO; use an I²S Class-D amp (`MAX98357A`) across `OUT+` and `OUT-` (**never** tie `OUT-` to `GND`).
+## Deliver evidence
 
-## Required Bring-Up Deliverables & Redaction
-
-Deliver `(1) BOM source/certainty table`, `(2) PCB- & firmware-SHA-pinned GPIO table`, `(3) conflict & stop-gate check`, `(4) per-block test matrix`, `(5) secret-redacted log` (strip Wi-Fi passwords, tokens, device keys, private audio/video), and `(6) missing-evidence summary`. See [hardware-bringup-checklists.md](./references/hardware-bringup-checklists.md) for bench checklists.
+Return a tagged BOM, PCB- and firmware-SHA-pinned pin table, conflict and
+stop-gate decisions, per-block test matrix, sanitized log and missing evidence.
+Classify every claim across six tiers: `Assumption`, `Datasheet verified`, `Static analysis`, `Compiled`, `Simulated`, and `Hardware verified`.
+Never claim hardware execution without a physical board. For missing readings state the next safe discriminating measurement.
+Strip Wi-Fi credentials, tokens, device keys and private audio or video.

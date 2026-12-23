@@ -1,0 +1,840 @@
+{
+  "schema_version": "1.1.0",
+  "generated_utc": "2026-12-21T18:36:37.880445+00:00",
+  "repos": [
+    {
+      "repo_id": "REPO-01",
+      "folder": "01_obra_superpowers",
+      "slug": "obra/superpowers",
+      "url": "https://github.com/obra/superpowers.git",
+      "status": "CLONED",
+      "classification": "Plugin / Marketplace + Agent Skills",
+      "commit_sha": "522986dabe61efd8bee711a6ffe30df679cf6195",
+      "commit_date": "2026-12-11T16:00:15-08:00",
+      "checked_utc": "2026-12-21T18:26:50.372932+00:00",
+      "api_license_spdx": "MIT",
+      "detected_licenses": [
+        "MIT"
+      ],
+      "license_files": [
+        "LICENSE"
+      ],
+      "skill_count": 15,
+      "security_summary": {
+        "HIGH_exec": 0,
+        "HIGH_doc": 3,
+        "MEDIUM_exec": 51,
+        "MEDIUM_doc": 15,
+        "LOW": 14
+      },
+      "git_symlinks_count": 0
+    },
+    {
+      "repo_id": "REPO-02",
+      "folder": "02_vercel_labs_skills",
+      "slug": "vercel-labs/skills",
+      "url": "https://github.com/vercel-labs/skills.git",
+      "status": "CLONED",
+      "classification": "Agent Skill(s)",
+      "commit_sha": "fbf1a44bbc4ba991ba6efdba08580f82dbbb8c75",
+      "commit_date": "2026-12-21T03:04:27Z",
+      "checked_utc": "2026-12-21T18:26:53.979818+00:00",
+      "api_license_spdx": "MIT",
+      "detected_licenses": [
+        "CUSTOM_OR_UNKNOWN",
+        "MIT"
+      ],
+      "license_files": [
+        "LICENSE",
+        "src/commands/update/notice.ts",
+        "tests/license-checker-execution.test.ts"
+      ],
+      "skill_count": 5,
+      "security_summary": {
+        "HIGH_exec": 40,
+        "HIGH_doc": 3,
+        "MEDIUM_exec": 342,
+        "MEDIUM_doc": 27,
+        "LOW": 188
+      },
+      "git_symlinks_count": 0
+    },
+    {
+      "repo_id": "REPO-03",
+      "folder": "03_openai_skills",
+      "slug": "openai/skills",
+      "url": "https://github.com/openai/skills.git",
+      "status": "CLONED",
+      "classification": "Skill Monorepo",
+      "commit_sha": "49f948faa9258a0c61caceaf225e179651397431",
+      "commit_date": "2026-06-23T19:36:12-07:00",
+      "checked_utc": "2026-12-21T18:26:57.291720+00:00",
+      "api_license_spdx": null,
+      "detected_licenses": [
+        "Apache-2.0",
+        "CUSTOM_OR_UNKNOWN",
+        "MIT"
+      ],
+      "license_files": [
+        "skills/.curated/aspnet-core/LICENSE.txt",
+        "skills/.curated/chatgpt-apps/LICENSE.txt",
+        "skills/.curated/cli-creator/LICENSE.txt",
+        "skills/.curated/cloudflare-deploy/LICENSE.txt",
+        "skills/.curated/define-goal/LICENSE.txt",
+        "skills/.curated/figma/LICENSE.txt",
+        "skills/.curated/figma-code-connect-components/LICENSE.TXT",
+        "skills/.curated/figma-create-design-system-rules/LICENSE.TXT",
+        "skills/.curated/figma-create-new-file/LICENSE.TXT",
+        "skills/.curated/figma-generate-design/LICENSE.TXT",
+        "skills/.curated/figma-generate-library/LICENSE.TXT",
+        "skills/.curated/figma-implement-design/LICENSE.txt",
+        "skills/.curated/figma-use/LICENSE.TXT",
+        "skills/.curated/gh-address-comments/LICENSE.txt",
+        "skills/.curated/gh-fix-ci/LICENSE.txt",
+        "skills/.curated/hatch-pet/LICENSE.txt",
+        "skills/.curated/jupyter-notebook/LICENSE.txt",
+        "skills/.curated/linear/LICENSE.txt",
+        "skills/.curated/migrate-to-codex/LICENSE.txt",
+        "skills/.curated/netlify-deploy/LICENSE.txt",
+        "skills/.curated/notion-knowledge-capture/LICENSE.txt",
+        "skills/.curated/notion-meeting-intelligence/LICENSE.txt",
+        "skills/.curated/notion-research-documentation/LICENSE.txt",
+        "skills/.curated/notion-spec-to-implementation/LICENSE.txt",
+        "skills/.curated/openai-docs/LICENSE.txt",
+        "skills/.curated/pdf/LICENSE.txt",
+        "skills/.curated/playwright/LICENSE.txt",
+        "skills/.curated/playwright/NOTICE.txt",
+        "skills/.curated/playwright-interactive/LICENSE.txt",
+        "skills/.curated/playwright-interactive/NOTICE.txt",
+        "skills/.curated/render-deploy/LICENSE.txt",
+        "skills/.curated/screenshot/LICENSE.txt",
+        "skills/.curated/security-best-practices/LICENSE.txt",
+        "skills/.curated/security-ownership-map/LICENSE.txt",
+        "skills/.curated/security-threat-model/LICENSE.txt",
+        "skills/.curated/sentry/LICENSE.txt",
+        "skills/.curated/speech/LICENSE.txt",
+        "skills/.curated/transcribe/LICENSE.txt",
+        "skills/.curated/vercel-deploy/LICENSE.txt",
+        "skills/.curated/winui-app/LICENSE.txt",
+        "skills/.curated/yeet/LICENSE.txt",
+        "skills/.system/imagegen/LICENSE.txt",
+        "skills/.system/openai-docs/LICENSE.txt",
+        "skills/.system/plugin-creator/LICENSE.txt",
+        "skills/.system/skill-creator/LICENSE.txt",
+        "skills/.system/skill-installer/LICENSE.txt"
+      ],
+      "skill_count": 44,
+      "security_summary": {
+        "HIGH_exec": 15,
+        "HIGH_doc": 34,
+        "MEDIUM_exec": 43,
+        "MEDIUM_doc": 860,
+        "LOW": 430
+      },
+      "git_symlinks_count": 0
+    },
+    {
+      "repo_id": "REPO-04",
+      "folder": "04_openai_plugins",
+      "slug": "openai/plugins",
+      "url": "https://github.com/openai/plugins.git",
+      "status": "CLONED",
+      "classification": "Plugin / Marketplace + Agent Skills",
+      "commit_sha": "9eb71b6f05d57134d5f7ec35875f9e6bf0338eb4",
+      "commit_date": "2026-12-17T16:03:21-08:00",
+      "checked_utc": "2026-12-21T18:27:00.767360+00:00",
+      "api_license_spdx": null,
+      "detected_licenses": [
+        "Apache-2.0",
+        "CUSTOM_OR_UNKNOWN",
+        "MIT"
+      ],
+      "license_files": [
+        "plugins/boltz-api-cli/LICENSE",
+        "plugins/cloudflare/skills/agents-sdk/LICENSE.txt",
+        "plugins/cloudflare/skills/cloudflare/LICENSE.txt",
+        "plugins/cloudflare/skills/wrangler/LICENSE.txt",
+        "plugins/defense-factory/LICENSE",
+        "plugins/expo/LICENSE",
+        "plugins/figma/LICENSE.txt",
+        "plugins/mixpanel-headless/LICENSE",
+        "plugins/notion/skills/notion-knowledge-capture/LICENSE.txt",
+        "plugins/notion/skills/notion-meeting-intelligence/LICENSE.txt",
+        "plugins/notion/skills/notion-research-documentation/LICENSE.txt",
+        "plugins/notion/skills/notion-spec-to-implementation/LICENSE.txt",
+        "plugins/openai-developers/skills/build-chatgpt-app/LICENSE.txt",
+        "plugins/openai-developers/skills/chatgpt-app-submission/LICENSE.txt",
+        "plugins/posthog/skills/posthog/LICENSE.txt",
+        "plugins/public-equity-investing/skills/earnings-preview/LICENSE.txt",
+        "plugins/sentry/skills/sentry/LICENSE.txt",
+        "plugins/supabase/LICENSE",
+        "plugins/superpowers/LICENSE",
+        "plugins/temporal/LICENSE",
+        "plugins/test-android-apps/skills/android-emulator-qa/LICENSE.txt",
+        "plugins/zoom/LICENSE"
+      ],
+      "skill_count": 566,
+      "security_summary": {
+        "HIGH_exec": 43,
+        "HIGH_doc": 83,
+        "MEDIUM_exec": 428,
+        "MEDIUM_doc": 3215,
+        "LOW": 1226
+      },
+      "git_symlinks_count": 0
+    },
+    {
+      "repo_id": "REPO-05",
+      "folder": "05_anthropics_skills",
+      "slug": "anthropics/skills",
+      "url": "https://github.com/anthropics/skills.git",
+      "status": "CLONED",
+      "classification": "Plugin / Marketplace + Agent Skills",
+      "commit_sha": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "commit_date": "2026-12-04T09:28:56-08:00",
+      "checked_utc": "2026-12-21T18:27:12.013378+00:00",
+      "api_license_spdx": null,
+      "detected_licenses": [
+        "Apache-2.0"
+      ],
+      "license_files": [
+        "skills/academy-guide/LICENSE.txt",
+        "skills/algorithmic-art/LICENSE.txt",
+        "skills/brand-guidelines/LICENSE.txt",
+        "skills/canvas-design/LICENSE.txt",
+        "skills/claude-api/LICENSE.txt",
+        "skills/discernment-nudge/LICENSE.txt",
+        "skills/docx/LICENSE.txt",
+        "skills/frontend-design/LICENSE.txt",
+        "skills/internal-comms/LICENSE.txt",
+        "skills/mcp-builder/LICENSE.txt",
+        "skills/pdf/LICENSE.txt",
+        "skills/pptx/LICENSE.txt",
+        "skills/skill-creator/LICENSE.txt",
+        "skills/slack-gif-creator/LICENSE.txt",
+        "skills/theme-factory/LICENSE.txt",
+        "skills/web-artifacts-builder/LICENSE.txt",
+        "skills/webapp-testing/LICENSE.txt",
+        "skills/xlsx/LICENSE.txt"
+      ],
+      "skill_count": 20,
+      "security_summary": {
+        "HIGH_exec": 13,
+        "HIGH_doc": 94,
+        "MEDIUM_exec": 41,
+        "MEDIUM_doc": 303,
+        "LOW": 38
+      },
+      "git_symlinks_count": 0
+    },
+    {
+      "repo_id": "REPO-06",
+      "folder": "06_orchestra_ai_research_skills",
+      "slug": "Orchestra-Research/AI-Research-SKILLs",
+      "url": "https://github.com/Orchestra-Research/AI-Research-SKILLs.git",
+      "status": "CLONED",
+      "classification": "Plugin / Marketplace + Agent Skills",
+      "commit_sha": "773a52944ba4747a18bd4ae9ade53fff041adcbc",
+      "commit_date": "2026-06-15T21:36:40-04:00",
+      "checked_utc": "2026-12-21T18:27:16.281971+00:00",
+      "api_license_spdx": "MIT",
+      "detected_licenses": [
+        "MIT"
+      ],
+      "license_files": [
+        "LICENSE"
+      ],
+      "skill_count": 98,
+      "security_summary": {
+        "HIGH_exec": 3,
+        "HIGH_doc": 103,
+        "MEDIUM_exec": 3,
+        "MEDIUM_doc": 312,
+        "LOW": 771
+      },
+      "git_symlinks_count": 0
+    },
+    {
+      "repo_id": "REPO-07",
+      "folder": "07_kdense_scientific_agent_skills",
+      "slug": "K-Dense-AI/scientific-agent-skills",
+      "url": "https://github.com/K-Dense-AI/scientific-agent-skills.git",
+      "status": "CLONED",
+      "classification": "Skill Monorepo",
+      "commit_sha": "e4e38c16181e688f379e7fbe287a9fae882b447d",
+      "commit_date": "2026-12-21T09:16:33Z",
+      "checked_utc": "2026-12-21T18:27:21.403576+00:00",
+      "api_license_spdx": "MIT",
+      "detected_licenses": [
+        "BSD-3-Clause",
+        "MIT"
+      ],
+      "license_files": [
+        "LICENSE.md",
+        "skills/pacsomatic/LICENSE",
+        "tests/flowkit/fixtures/LICENSE",
+        "tests/qiime2-amplicon/fixtures/LICENSE"
+      ],
+      "skill_count": 177,
+      "security_summary": {
+        "HIGH_exec": 23,
+        "HIGH_doc": 46,
+        "MEDIUM_exec": 426,
+        "MEDIUM_doc": 419,
+        "LOW": 463
+      },
+      "git_symlinks_count": 0
+    },
+    {
+      "repo_id": "REPO-08",
+      "folder": "08_lowwwbank_anything_to_course",
+      "slug": "lowwwbank/anything-to-course",
+      "url": "https://github.com/lowwwbank/anything-to-course.git",
+      "status": "CLONED",
+      "classification": "Agent Skill(s)",
+      "commit_sha": "f11bbf21572a9864759929946c2c3da6857e1744",
+      "commit_date": "2026-07-07T20:23:08+03:00",
+      "checked_utc": "2026-12-21T18:27:47.452339+00:00",
+      "api_license_spdx": "MIT",
+      "detected_licenses": [
+        "MIT"
+      ],
+      "license_files": [
+        "LICENSE"
+      ],
+      "skill_count": 1,
+      "security_summary": {
+        "HIGH_exec": 0,
+        "HIGH_doc": 0,
+        "MEDIUM_exec": 0,
+        "MEDIUM_doc": 0,
+        "LOW": 0
+      },
+      "git_symlinks_count": 0
+    },
+    {
+      "repo_id": "REPO-09",
+      "folder": "09_adamlipecz_esp32_firmware_engineer_skill",
+      "slug": "adamlipecz/esp32-firmware-engineer-skill",
+      "url": "https://github.com/adamlipecz/esp32-firmware-engineer-skill.git",
+      "status": "CLONED",
+      "classification": "Agent Skill(s)",
+      "commit_sha": "2d5737faed742c09dfe89197871b635e7608376b",
+      "commit_date": "2026-02-24T11:37:23Z",
+      "checked_utc": "2026-12-21T18:27:50.466938+00:00",
+      "api_license_spdx": null,
+      "detected_licenses": [],
+      "license_files": [],
+      "skill_count": 1,
+      "security_summary": {
+        "HIGH_exec": 0,
+        "HIGH_doc": 4,
+        "MEDIUM_exec": 5,
+        "MEDIUM_doc": 0,
+        "LOW": 2
+      },
+      "git_symlinks_count": 0
+    },
+    {
+      "repo_id": "REPO-10",
+      "folder": "10_grantwilk_espressif_skills",
+      "slug": "grantwilk/espressif-skills",
+      "url": "https://github.com/grantwilk/espressif-skills.git",
+      "status": "CLONED",
+      "classification": "Skill Monorepo",
+      "commit_sha": "7e910f2b01c86fa155d01ea9ba557cfcff91cd8f",
+      "commit_date": "2026-10-10T09:58:43-04:00",
+      "checked_utc": "2026-12-21T18:27:53.577639+00:00",
+      "api_license_spdx": "MIT",
+      "detected_licenses": [
+        "MIT"
+      ],
+      "license_files": [
+        "LICENSE"
+      ],
+      "skill_count": 39,
+      "security_summary": {
+        "HIGH_exec": 0,
+        "HIGH_doc": 22,
+        "MEDIUM_exec": 0,
+        "MEDIUM_doc": 0,
+        "LOW": 2
+      },
+      "git_symlinks_count": 0
+    },
+    {
+      "repo_id": "REPO-11",
+      "folder": "11_aidankong_embedded_development_skill",
+      "slug": "Aidankong/embedded-development-skill",
+      "url": "https://github.com/Aidankong/embedded-development-skill.git",
+      "status": "CLONED",
+      "classification": "Agent Skill(s)",
+      "commit_sha": "de2bd7cf04e1020188ccd312efcee8005632d656",
+      "commit_date": "2026-03-30T10:28:58+08:00",
+      "checked_utc": "2026-12-21T18:27:56.737487+00:00",
+      "api_license_spdx": null,
+      "detected_licenses": [],
+      "license_files": [],
+      "skill_count": 1,
+      "security_summary": {
+        "HIGH_exec": 0,
+        "HIGH_doc": 0,
+        "MEDIUM_exec": 0,
+        "MEDIUM_doc": 0,
+        "LOW": 0
+      },
+      "git_symlinks_count": 0
+    },
+    {
+      "repo_id": "REPO-12",
+      "folder": "12_lao_xian_a_stm32cubemx_cmake",
+      "slug": "lao-xian-a/stm32cubemx-cmake",
+      "url": "https://github.com/lao-xian-a/stm32cubemx-cmake.git",
+      "status": "CLONED",
+      "classification": "Agent Skill(s)",
+      "commit_sha": "30e94690f4a8536805adc70c6794301c3a9b4a29",
+      "commit_date": "2026-11-19T00:00:00Z",
+      "checked_utc": "2026-12-21T18:27:59.984134+00:00",
+      "api_license_spdx": "MIT",
+      "detected_licenses": [
+        "MIT"
+      ],
+      "license_files": [
+        "LICENSE"
+      ],
+      "skill_count": 1,
+      "security_summary": {
+        "HIGH_exec": 0,
+        "HIGH_doc": 0,
+        "MEDIUM_exec": 4,
+        "MEDIUM_doc": 0,
+        "LOW": 0
+      },
+      "git_symlinks_count": 0
+    },
+    {
+      "repo_id": "REPO-13",
+      "folder": "13_lijie_wansui_stm32_skills",
+      "slug": "lijie-wansui/stm32-skills",
+      "url": "https://github.com/lijie-wansui/stm32-skills.git",
+      "status": "CLONED",
+      "classification": "Agent Skill(s)",
+      "commit_sha": "b6faf58fbd5bc608525d8a68360641c466d0b6fe",
+      "commit_date": "2026-11-01T17:43:09+08:00",
+      "checked_utc": "2026-12-21T18:28:02.842613+00:00",
+      "api_license_spdx": null,
+      "detected_licenses": [],
+      "license_files": [],
+      "skill_count": 3,
+      "security_summary": {
+        "HIGH_exec": 0,
+        "HIGH_doc": 0,
+        "MEDIUM_exec": 0,
+        "MEDIUM_doc": 0,
+        "LOW": 0
+      },
+      "git_symlinks_count": 0
+    },
+    {
+      "repo_id": "REPO-14",
+      "folder": "14_eriemon_verilog_generator",
+      "slug": "Eriemon/verilog-generator",
+      "url": "https://github.com/Eriemon/verilog-generator.git",
+      "status": "CLONED",
+      "classification": "Skill Monorepo",
+      "commit_sha": "25bbb7c9e88125371968ad1cc938d71d969414bd",
+      "commit_date": "2026-12-06T19:20:51+08:00",
+      "checked_utc": "2026-12-21T18:28:05.838211+00:00",
+      "api_license_spdx": "Apache-2.0",
+      "detected_licenses": [
+        "Apache-2.0",
+        "CUSTOM_OR_UNKNOWN",
+        "GPL-2.0"
+      ],
+      "license_files": [
+        "LICENSE",
+        "assets/offline/windows-x64-icarus/COPYING",
+        "assets/offline/windows-x64-icarus/NOTICE.md"
+      ],
+      "skill_count": 118,
+      "security_summary": {
+        "HIGH_exec": 0,
+        "HIGH_doc": 0,
+        "MEDIUM_exec": 87,
+        "MEDIUM_doc": 0,
+        "LOW": 1
+      },
+      "git_symlinks_count": 0
+    },
+    {
+      "repo_id": "REPO-15",
+      "folder": "15_qingquanyao_xilinx_skill",
+      "slug": "QingquanYao/xilinx-skill",
+      "url": "https://github.com/QingquanYao/xilinx-skill.git",
+      "status": "CLONED",
+      "classification": "Plugin / Marketplace + Agent Skills",
+      "commit_sha": "ccffd3704c0cd133a763a805eee893bd9c6fcf56",
+      "commit_date": "2026-04-26T00:38:05+08:00",
+      "checked_utc": "2026-12-21T18:28:14.363078+00:00",
+      "api_license_spdx": null,
+      "detected_licenses": [],
+      "license_files": [],
+      "skill_count": 1,
+      "security_summary": {
+        "HIGH_exec": 0,
+        "HIGH_doc": 0,
+        "MEDIUM_exec": 0,
+        "MEDIUM_doc": 3,
+        "LOW": 36
+      },
+      "git_symlinks_count": 0
+    },
+    {
+      "repo_id": "REPO-16",
+      "folder": "16_phamcuong21478_rtl_skills",
+      "slug": "phamcuong21478/rtl-skills",
+      "url": "https://github.com/phamcuong21478/rtl-skills.git",
+      "status": "CLONED",
+      "classification": "Skill Monorepo",
+      "commit_sha": "1800fd191faccabb3a6d29543d20e24137ec4a18",
+      "commit_date": "2026-06-10T12:52:52+07:00",
+      "checked_utc": "2026-12-21T18:28:17.517791+00:00",
+      "api_license_spdx": "Apache-2.0",
+      "detected_licenses": [
+        "Apache-2.0"
+      ],
+      "license_files": [
+        "LICENSE"
+      ],
+      "skill_count": 10,
+      "security_summary": {
+        "HIGH_exec": 0,
+        "HIGH_doc": 0,
+        "MEDIUM_exec": 0,
+        "MEDIUM_doc": 0,
+        "LOW": 0
+      },
+      "git_symlinks_count": 0
+    },
+    {
+      "repo_id": "REPO-17",
+      "folder": "17_alexex1993_mcu_skills",
+      "slug": "alexex1993/mcu-skills",
+      "url": "https://github.com/alexex1993/mcu-skills.git",
+      "status": "CLONED",
+      "classification": "Plugin / Marketplace + Agent Skills",
+      "commit_sha": "816967f30a7dbdf4759ad585b822eda3575f720c",
+      "commit_date": "2026-10-30T14:23:23+03:00",
+      "checked_utc": "2026-12-21T18:28:20.159438+00:00",
+      "api_license_spdx": "MIT",
+      "detected_licenses": [
+        "MIT"
+      ],
+      "license_files": [
+        "LICENSE"
+      ],
+      "skill_count": 22,
+      "security_summary": {
+        "HIGH_exec": 0,
+        "HIGH_doc": 34,
+        "MEDIUM_exec": 3,
+        "MEDIUM_doc": 10,
+        "LOW": 8
+      },
+      "git_symlinks_count": 0
+    },
+    {
+      "repo_id": "REPO-18",
+      "folder": "18_mindrally_skills",
+      "slug": "Mindrally/skills",
+      "url": "https://github.com/Mindrally/skills.git",
+      "status": "CLONED",
+      "classification": "Plugin / Marketplace + Agent Skills",
+      "commit_sha": "7682ca77710e0971eab4e0ae5dddfa281aea0ba5",
+      "commit_date": "2026-10-08T18:37:42-05:00",
+      "checked_utc": "2026-12-21T18:28:23.946942+00:00",
+      "api_license_spdx": "Apache-2.0",
+      "detected_licenses": [
+        "Apache-2.0"
+      ],
+      "license_files": [
+        "LICENSE"
+      ],
+      "skill_count": 265,
+      "security_summary": {
+        "HIGH_exec": 0,
+        "HIGH_doc": 10,
+        "MEDIUM_exec": 0,
+        "MEDIUM_doc": 88,
+        "LOW": 57
+      },
+      "git_symlinks_count": 0
+    },
+    {
+      "repo_id": "REPO-19",
+      "folder": "19_rtk_ai_rtk",
+      "slug": "rtk-ai/rtk",
+      "url": "https://github.com/rtk-ai/rtk.git",
+      "status": "CLONED",
+      "classification": "Rust CLI Binary (Output Proxy) + Agent Hooks & Skills",
+      "commit_sha": "a73d9bb7546d175c1fcf2cf3bc9a0dd3e1bd6caa",
+      "commit_date": "2026-12-17T19:14:03+01:00",
+      "checked_utc": "2026-12-22T06:21:13.868194+00:00",
+      "api_license_spdx": "Apache-2.0",
+      "detected_licenses": [
+        "Apache-2.0",
+        "BUSL-1.1"
+      ],
+      "license_files": [
+        "LICENSE",
+        "engine/LICENSE",
+        "proxy/LICENSE"
+      ],
+      "skill_count": 12,
+      "security_summary": {
+        "HIGH_exec": 12,
+        "HIGH_doc": 58,
+        "MEDIUM_exec": 79,
+        "MEDIUM_doc": 798,
+        "LOW": 320
+      },
+      "git_symlinks_count": 0
+    },
+    {
+      "repo_id": "REPO-20",
+      "folder": "20_mksglu_context_mode",
+      "slug": "mksglu/context-mode",
+      "url": "https://github.com/mksglu/context-mode.git",
+      "status": "CLONED",
+      "classification": "MCP Server + Agent Hooks / Plugin",
+      "commit_sha": "c070e9f70d55a451e1e5d8b6704b9ffd21dfd926",
+      "commit_date": "2026-12-22T03:26:46Z",
+      "checked_utc": "2026-12-22T06:21:17.700400+00:00",
+      "api_license_spdx": "NOASSERTION",
+      "detected_licenses": [
+        "Elastic-2.0",
+        "MIT"
+      ],
+      "license_files": [
+        "LICENSE",
+        "docs/assets/readme/src/fonts/LICENSE-Geist.txt",
+        "docs/assets/readme/src/fonts/LICENSE-IBM-Plex.txt",
+        "plugins/claude-code/LICENSE"
+      ],
+      "skill_count": 13,
+      "security_summary": {
+        "HIGH_exec": 25,
+        "HIGH_doc": 61,
+        "MEDIUM_exec": 765,
+        "MEDIUM_doc": 290,
+        "LOW": 340
+      },
+      "git_symlinks_count": 0
+    },
+    {
+      "repo_id": "REPO-21",
+      "folder": "21_jaxels1_token_guard",
+      "slug": "jaxels1/token-guard",
+      "url": "https://github.com/jaxels1/token-guard.git",
+      "status": "CLONED",
+      "classification": "Agent Hook Interceptor + Agent Skill",
+      "commit_sha": "d0ebf28d18718d36743d54245551fdb23e078c69",
+      "commit_date": "2026-11-23T13:13:31-08:00",
+      "checked_utc": "2026-12-22T06:21:22.730541+00:00",
+      "api_license_spdx": "MIT",
+      "detected_licenses": [
+        "MIT"
+      ],
+      "license_files": [
+        "LICENSE"
+      ],
+      "skill_count": 1,
+      "security_summary": {
+        "HIGH_exec": 1,
+        "HIGH_doc": 0,
+        "MEDIUM_exec": 10,
+        "MEDIUM_doc": 0,
+        "LOW": 4
+      },
+      "git_symlinks_count": 0
+    },
+    {
+      "repo_id": "REPO-22",
+      "folder": "22_yamadashy_repomix",
+      "slug": "yamadashy/repomix",
+      "url": "https://github.com/yamadashy/repomix.git",
+      "status": "CLONED",
+      "classification": "Node.js CLI / MCP Server + Codebase Packer",
+      "commit_sha": "f1ce6d620a39a2ebb32da9f0e325afeb96e05e2f",
+      "commit_date": "2026-12-21T00:29:59+09:00",
+      "checked_utc": "2026-12-22T06:21:26.070674+00:00",
+      "api_license_spdx": "MIT",
+      "detected_licenses": [
+        "MIT"
+      ],
+      "license_files": [
+        "LICENSE"
+      ],
+      "skill_count": 7,
+      "security_summary": {
+        "HIGH_exec": 20,
+        "HIGH_doc": 4,
+        "MEDIUM_exec": 57,
+        "MEDIUM_doc": 29,
+        "LOW": 764
+      },
+      "git_symlinks_count": 12
+    },
+    {
+      "repo_id": "REPO-23",
+      "folder": "23_jgravelle_jcodemunch_mcp",
+      "slug": "jgravelle/jcodemunch-mcp",
+      "url": "https://github.com/jgravelle/jcodemunch-mcp.git",
+      "status": "CLONED",
+      "classification": "MCP Server (Tree-sitter Symbol Retrieval) + Agent Skills",
+      "commit_sha": "3b9af7f377bdc9b1ea2e3e6d2900bb56d9cd778e",
+      "commit_date": "2026-12-20T08:16:03-06:00",
+      "checked_utc": "2026-12-22T06:21:30.156478+00:00",
+      "api_license_spdx": "NOASSERTION",
+      "detected_licenses": [
+        "CUSTOM_OR_UNKNOWN",
+        "LicenseRef-jCodeMunch-Dual-Use-1",
+        "MIT"
+      ],
+      "license_files": [
+        "LICENSE",
+        "plugin/jcodemunch/LICENSE",
+        "src/jcodemunch_mcp/license_notice.py",
+        "src/jcodemunch_mcp/license_reminder.py",
+        "src/jcodemunch_mcp/data/NOTICE.md",
+        "src/jcodemunch_mcp/org/license.py"
+      ],
+      "skill_count": 11,
+      "security_summary": {
+        "HIGH_exec": 265,
+        "HIGH_doc": 177,
+        "MEDIUM_exec": 1035,
+        "MEDIUM_doc": 161,
+        "LOW": 231
+      },
+      "git_symlinks_count": 0
+    },
+    {
+      "repo_id": "REPO-24",
+      "folder": "24_kulaxyz_token_diet",
+      "slug": "Kulaxyz/token-diet",
+      "url": "https://github.com/Kulaxyz/token-diet.git",
+      "status": "CLONED",
+      "classification": "Agent Skill + Always-On Session Hook Installer",
+      "commit_sha": "69919f0abcc4665b2fd99e0c887396876f9fdc6b",
+      "commit_date": "2026-07-04T13:32:04-05:00",
+      "checked_utc": "2026-12-22T06:21:35.472112+00:00",
+      "api_license_spdx": null,
+      "detected_licenses": [
+        "NO_LICENSE_FILE"
+      ],
+      "license_files": [],
+      "skill_count": 1,
+      "security_summary": {
+        "HIGH_exec": 4,
+        "HIGH_doc": 3,
+        "MEDIUM_exec": 5,
+        "MEDIUM_doc": 6,
+        "LOW": 0
+      },
+      "git_symlinks_count": 0
+    },
+    {
+      "repo_id": "REPO-25",
+      "folder": "25_doggy8088_codex_cli_token_efficiency_benchmark",
+      "slug": "doggy8088/codex-cli-token-efficiency-benchmark",
+      "url": "https://github.com/doggy8088/codex-cli-token-efficiency-benchmark.git",
+      "status": "CLONED",
+      "classification": "Benchmark Suite / Token Efficiency Evaluation",
+      "commit_sha": "c5d2851ab4b76fad265be824b5db7d64171c5579",
+      "commit_date": "2026-07-08T03:45:53+08:00",
+      "checked_utc": "2026-12-22T06:21:38.280560+00:00",
+      "api_license_spdx": null,
+      "detected_licenses": [
+        "NO_LICENSE_FILE"
+      ],
+      "license_files": [],
+      "skill_count": 0,
+      "security_summary": {
+        "HIGH_exec": 0,
+        "HIGH_doc": 0,
+        "MEDIUM_exec": 0,
+        "MEDIUM_doc": 17,
+        "LOW": 4
+      },
+      "git_symlinks_count": 0
+    }
+  ],
+  "provenance_checks": [
+    {
+      "local_skill": "docx",
+      "upstream_repo": "anthropics/skills",
+      "upstream_commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "local_sha256": "749a284a8c945ab48915e35fb155972e06e520e18bc4dac5b7219d357e9ce09f",
+      "upstream_sha256": "749a284a8c945ab48915e35fb155972e06e520e18bc4dac5b7219d357e9ce09f",
+      "exact_hash_match": true,
+      "upstream_rel_dir": "skills/docx"
+    },
+    {
+      "local_skill": "pdf",
+      "upstream_repo": "anthropics/skills",
+      "upstream_commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "local_sha256": "c7efd99d15664403c7fb640489f936fce460ea9866ad6b0669446f8113dbade0",
+      "upstream_sha256": "c7efd99d15664403c7fb640489f936fce460ea9866ad6b0669446f8113dbade0",
+      "exact_hash_match": true,
+      "upstream_rel_dir": "skills/pdf"
+    },
+    {
+      "local_skill": "pptx",
+      "upstream_repo": "anthropics/skills",
+      "upstream_commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "local_sha256": "b751c482fed0bc4db5dbf1228cc1a2e9fbd56c3a2d098d99d009fb12ad02707f",
+      "upstream_sha256": "b751c482fed0bc4db5dbf1228cc1a2e9fbd56c3a2d098d99d009fb12ad02707f",
+      "exact_hash_match": true,
+      "upstream_rel_dir": "skills/pptx"
+    },
+    {
+      "local_skill": "xlsx",
+      "upstream_repo": "anthropics/skills",
+      "upstream_commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "local_sha256": "089a048b3807d6571918880a0919615c7413cb681ce40d85aed57505ae7e383d",
+      "upstream_sha256": "089a048b3807d6571918880a0919615c7413cb681ce40d85aed57505ae7e383d",
+      "exact_hash_match": true,
+      "upstream_rel_dir": "skills/xlsx"
+    },
+    {
+      "local_skill": "internal-comms",
+      "upstream_repo": "anthropics/skills",
+      "upstream_commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "local_sha256": "b02c67787e3532495df46633e407bff093e8d6c510653032afa7da798c26ca53",
+      "upstream_sha256": "b02c67787e3532495df46633e407bff093e8d6c510653032afa7da798c26ca53",
+      "exact_hash_match": true,
+      "upstream_rel_dir": "skills/internal-comms"
+    },
+    {
+      "local_skill": "technical-writing",
+      "upstream_repo": "Mindrally/skills",
+      "upstream_commit": "7682ca77710e0971eab4e0ae5dddfa281aea0ba5",
+      "local_sha256": "10eeba68dde2afd742837257e8d06cf56fbb04bce3e51bca91e07f6310d94d07",
+      "upstream_sha256": "10eeba68dde2afd742837257e8d06cf56fbb04bce3e51bca91e07f6310d94d07",
+      "exact_hash_match": true,
+      "upstream_rel_dir": "technical-writing"
+    },
+    {
+      "local_skill": "analytics-data-analysis",
+      "upstream_repo": "Mindrally/skills",
+      "upstream_commit": "7682ca77710e0971eab4e0ae5dddfa281aea0ba5",
+      "local_sha256": "0bf1c436a7d308dc65556ec1d1f29126c955583c137c1c8e2081d850ef01977f",
+      "upstream_sha256": "0bf1c436a7d308dc65556ec1d1f29126c955583c137c1c8e2081d850ef01977f",
+      "exact_hash_match": true,
+      "upstream_rel_dir": "analytics-data-analysis"
+    }
+  ],
+  "updated_m5_token_opt_utc": "2026-12-22T06:31:25.341264+00:00",
+  "total_repos": 25
+}

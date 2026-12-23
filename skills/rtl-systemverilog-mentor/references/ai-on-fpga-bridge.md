@@ -1,33 +1,63 @@
-# AI-on-FPGA & Hardware Accelerator Bridge (PyTorch to RTL)
+# Bit-exact AI and DSP implementation
 
-End-to-end engineering reference connecting quantized deep learning / control models to high-throughput FPGA RTL architectures.
+## Arithmetic contract
 
-## 1. Fixed-Point Arithmetic (`Qm.n`) for Neural Nets
+Declare signed two's-complement Qm.n here as one sign bit plus m integer and
+n fractional bits. Record scale, zero point, per-channel axis, packed INT4
+nibble order, signed extension, product width, rounding, overflow and bias
+scale. Keep full precision through the dot product unless the contract
+explicitly rounds intermediate stages.
 
-FPGAs avoid IEEE-754 FP32 inside dense matrix engines to save DSP/LUT area and maximize $F_{\max}$, replacing floats with scaled signed two's-complement integers (`INT8`, `INT16`, or `Qm.n`: 1 sign bit + $m$ integer bits + $n$ fractional bits).
+For N positive terms use the conservative product-sum width
+$W_w+W_x+\lceil\log_2 N\rceil$ for unshifted signed operands before bias.
+For 64 signed INT8 pairs this gives 22 bits. For INT4 pairs it gives 14.
+Recompute bounds after zero-point subtraction, bias and residual addition.
+Choose a physical accumulator at least as wide and prove its extremes fit.
 
-- **Dot-Product Accumulator Bit-Growth:** For an $N$-element inner product $y = \sum_{i=0}^{N-1} w_i x_i + b$, prevent overflow completely by sizing the accumulator register to:
-  $$W_{\text{acc}} = W_w + W_x + \lceil \log_2 N \rceil$$
-  *(Example: `N = 64` with `INT8 x INT8` requires $8 + 8 + 6 = 22$ bits minimum; round up to 24-bit or 32-bit aligned to FPGA DSP accumulators.)*
-- **Symmetric Rounding & Saturation:** Add half-LSB (`1 <<< (SHIFT - 1)`), perform signed arithmetic right-shift (`>>> SHIFT` on `logic signed`), and **saturate-clamp** to `[-(2^(W-1)), 2^(W-1)-1]` instead of allowing silent two's-complement wrap-around!
+Example round-to-nearest, ties away from zero followed by saturation.
+Match the actual quantizer if it uses a different tie rule.
 
----
+```python
+def requant(acc, shift, width):
+    assert shift >= 0 and width > 0
+    mag = abs(acc)
+    if shift:
+        mag = (mag + (1 << (shift-1))) >> shift
+    q = -mag if acc < 0 else mag
+    limit = 1 << (width-1)
+    return max(-limit, min(limit-1, q))
 
-## 2. Accelerator Micro-Architecture & Roofline Design
+assert [requant(x,1,4) for x in (-20,-3,-1,1,3,20)] == [-8,-2,-1,1,2,7]
+```
 
-1. **Pipelined DSP MACs:** Split multiply and accumulate across 2–3 clock stages (`Reg Inputs -> Multiply -> Reg Product -> Accumulate`) so synthesis maps cleanly onto hard FPGA DSP slices at high clock speeds.
-2. **Parallel PE / Systolic Dataflows:** Maximize arithmetic intensity (ops per external DRAM byte) via **Weight-Stationary** (pin weights inside PEs), **Output-Stationary** (accumulate partial sums locally), or **Row-Stationary** scheduling.
-3. **BRAM Tiling & Ping-Pong Double Buffering:** Off-chip DRAM bandwidth is usually the bottleneck (*Roofline Memory-Bound*). Partition weight/activation matrices into tiles sized for on-chip BRAM, using dual Ping-Pong buffers so DMA fetches Tile $k+1$ while PEs compute Tile $k$.
-4. **Hardware Nonlinear Activations:**
-   - **ReLU / ReLU6:** Nearly zero hardware cost (`x[W-1] ? '0 : x`).
-   - **Tanh / Sigmoid / GELU / SiLU (used in RL & Transformers):** Never synthesize `exp()` directly; implement symmetric **BRAM Lookup Tables (LUT)** or **Piecewise-Linear (PWL)** segments with power-of-2 shift slopes.
-5. **Streaming Interfaces (`valid` / `ready` / `last`):** Standardize module boundaries with AXI-Stream-style backpressure (`in_valid && in_ready`) so network layers compose modularly without brittle cycle-counting delays.
+Widen before negating the most negative value or adding a rounding offset.
+For signed RTL use explicit signed casts and arithmetic `>>>` where applicable.
+A bare shift rounds negative values downward. Verify positive and negative
+ties, shift zero and both rails before narrowing.
 
----
+## Architecture and evidence
 
-## 3. Bit-Exact Co-Simulation Pipeline (PyTorch -> SystemVerilog)
-
-1. **Quantize in Python (QAT/PTQ):** Train the policy/classifier, quantize weights/activations to `INT8`/`Qm.n`, and lock quantization scales to power-of-2 bit shifts where feasible.
-2. **Generate Golden Hex Vectors:** Write a Python integer-arithmetic emulator matching the exact RTL shifts, rounding, and saturation rules to emit `weights.hex`, `inputs.hex`, and `expected_outputs.hex`.
-3. **Verify in SystemVerilog (`$readmemh`):** Stream `inputs.hex` through the RTL DUT and assert **0 LSB mismatch** against `expected_outputs.hex`.
-4. **Report Synthesis PPA:** Measure and log **LUT %, FF %, DSP count, BRAM blocks**, achieved **$F_{\max}$ (MHz)**, and **end-to-end latency (cycles & us)**.
+1. Register inputs, multiply, register product and accumulate in DSP MAC
+   stages. Align valid, channel and last with every pipeline stage. Freeze
+   or buffer the whole path under stalls. Check initiation interval (II).
+2. For a systolic array compare weight-, row- and output-stationary reuse.
+   Skew row and column inputs so matching k terms meet at each PE. For a
+   unit-hop R × C array with K reduction steps, budget K+R+C−2 active
+   wavefront cycles before extra pipeline or stall costs. Check edge tiles.
+3. Fit weights, activations, partial sums and double buffers in BRAM.
+   Check ports, banking and alignment. DMA fills the inactive bank while
+   the active tile computes. Swap only after both operations complete.
+   Bound MAC/s by the lesser of PE count × clock / II and sustained bytes/s
+   × MACs per byte. Count a MAC consistently when quoting operations.
+4. In HLS use bounded loops, explicit-width types and array partitioning
+   matching memory ports. Compare requested versus achieved II, dependency
+   stalls and resource growth after unrolling. Run C simulation and C/RTL
+   co-simulation against the same vectors. Inspect synthesis and routed STA.
+5. Implement ReLU/ReLU6 clamps and bounded LUT or piecewise-linear
+   approximations for sigmoid, tanh, SiLU or GELU. Sweep the approximation
+   domain and include clipping error in the model. Avoid direct real exp().
+6. Freeze QAT/PTQ parameters. Export `weights.hex`, `inputs.hex` and
+   `expected_outputs.hex` from an integer Python model with fixed packing.
+   Verify hashes, counts and signed decoding. Load via `$readmemh`. Compare
+   each accepted output and last marker for 0 LSB mismatch before synthesis.
+   Report first divergent layer, channel, cycle, accumulator and shift.

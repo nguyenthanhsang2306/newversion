@@ -1,46 +1,60 @@
 ---
 name: sim-to-real-edge-ai
-description: >-
-  Bridge trained AI/RL policies (PPO/SAC), classical controllers, and quantized
-  neural networks from Python simulation to real-time microcontrollers and edge
-  hardware (ARM Cortex-M, ESP32/S3, AVR, IMUs, encoders, motor drivers). Use when
-  configuring domain randomization, system identification, exported-model parity
-  checks, chip-matched loop profiling, or staged Sim-to-Real fault isolation. Do NOT
-  use for cloud-only ML experiments, bare-board peripheral bring-up without control/AI,
-  or FPGA RTL synthesis.
+description: "Use as primary for end-to-end quantized edge-AI/TinyML system design (INT8/INT4/QAT), model export (ONNX/TFLite Micro/ESP-DL/STM32Cube.AI/CMSIS-NN), and cross-platform latency/parity evaluation vs simulation or RTL. Not for general server training or raw pin bring-up."
+license: MIT-Custom
 ---
 
-# Sim-to-Real & Edge AI Deployment
+# Sim-to-real control and edge AI
 
-Deploy neural policies and real-time control loops onto resource-constrained MCUs safely, separating simulation bounds from real-hardware evidence across every stage.
+## Separate roles and evidence
 
-> [!IMPORTANT]
-> Never reuse firmware compensation constants inside simulated plant randomization, never claim real-robot results from simulation rollouts (keep hybrid roles distinct—e.g., Cascade PID locomotion vs. simulated PPO balancing), and for model-bearing exports never flash without `verify_export.py` parity.
+Identify board, sensor, actuator, sampling period, controller, runtime
+and model revision. State which controller actually runs at each stage.
+Keep simulated PPO balancing separate from real Cascade PID locomotion.
+Tag results `[Simulated]` or `[Real-Measured]`. Label estimates explicitly.
+No transfer of timing, electrical or stability claims across boards.
 
-## 5-Stage Verification Separation & Controller Roles
+## Model the physical gap
 
-| Stage | Proven Scope | Strict Boundary Rule |
-| :--- | :--- | :--- |
-| **1. Simulation** | MuJoCo/Gym/Python rollout behavior | Never claim physical stability, real battery sag, or hardware timing from sim alone. |
-| **2. Compile** | Clean target build (`-Wall -Wextra -Werror`) | Build success is not boot, pinout, or real-time loop success. |
-| **3. Flash** | Binary programmed & boot banner observed | Verify port, board revision, and active controller mode before enabling motors. |
-| **4. Per-Block Test** | Single sensor polarity, manual PWM, or `verify_export.py` | **Never extrapolate across boards** (e.g., Arduino UNO 5V pass != ESP32-S3 40 MHz pass). |
-| **5. System Run** | Closed-loop hardware run with measured telemetry | Tag all metrics `[Simulated]` vs. `[Real-Measured]` separately. |
+1. Use measured system identification for motor deadband, gain, inertia,
+   voltage sag, friction, sensor bias, delay and load. State unknown ranges.
+2. Keep Domain Randomization independent of firmware compensation.
+   Sample `deadband_range`, `km_scale_range`, `latency_steps_range` and
+   `imu_bias_std` separately from fixed `DEADBAND` and `RAMP` settings.
+3. Test long rollouts, offset drift, saturation and bounded integral
+   correction. Freeze integration at large tilt and reset on state changes.
+4. Use [system ID and hardware checks](references/sim-to-real-and-export-checklist.md)
+   for staged tests, chip-specific profiling and six-layer fault isolation.
 
-## Sim-to-Real Modeling & System Identification
+## Gate model-bearing exports
 
-1. **Decouple Plant Physics from Firmware Compensation:** Randomize physical parameters in simulation (`deadband_range`, `km_scale_range`, `latency_steps_range`, `imu_bias_std`) **independently** from fixed firmware offsets (`DEADBAND`, `RAMP`).
-2. **Empirical System-ID & Long Rollouts:** Measure actuator deadband, motor gain $K_m$, and voltage sag via manual PWM sweeps; evaluate over long horizons (10–30 s) to catch slow drift.
-3. **Static Offset Rejection:** Augment state observations with a bounded anti-windup integral term (frozen during large tilt angles).
+Pin checkpoint SHA-256, training settings, input preprocessing, output
+semantics, converter and generated artifact. Require `verify_export.py`
+before flashing any model. Compare identical randomized and edge vectors
+with maximum absolute FP32 error < 1e-5 or fixed-point error of 0 LSB
+against the matching reference. Block export on any mismatch.
+Classical PID-only firmware skips neural parity checks and retains all
+sensor, controller, safety and timing checks.
 
-## Model Export Parity & Chip-Matched Loop Profiling
+Use [TinyML deployment](references/tinyml-deployment.md) for INT8/INT4,
+QAT, runtime constraints, RAM budgets and camera or audio deadlines.
+Keep task accuracy separate from bit parity. Never quietly fall back to
+float or change calibration to make a comparison pass.
 
-- **Model-Bearing Tasks Only (`verify_export.py` + SHA256):** Whenever exporting a trained RL/NN checkpoint to C/fixed-point, pin the checkpoint **SHA256**, match training flags, and assert `< 1e-5` FP32 or `0 LSB` fixed-point parity. (Classical PID-only firmware skips neural export checks while keeping sensor/timing checks.)
-- **Select Profiling Method by Target MCU Architecture** (see [sim-to-real-and-export-checklist.md](./references/sim-to-real-and-export-checklist.md)):
-  - **ARM Cortex-M3/M4/M7/M33:** `DWT->CYCCNT` stored in `volatile uint32_t` with explicit `-O2`/`-O3`.
-  - **Cortex-M0/M0+ & AVR (e.g., Arduino UNO):** Hardware timer (`TIMx->CNT` / `TCNT1`) + GPIO toggle on logic analyzer.
-  - **ESP32 / ESP32-S3 (Xtensa) & ESP32-C3/C6 (RISC-V):** `esp_cpu_get_cycle_count()` or `esp_timer_get_time()` (`us`) isolating task vs. ISR jitter.
+## Five stages
 
-## 6-Layer Physical-to-Algorithm Fault Isolation
+1. **Simulation** — record seeds, model assumptions and rollout envelope.
+2. **Compile** — verify the exact target with strict warnings such as
+   `-Wall -Wextra -Werror` and inspect the map.
+3. **Flash** — require explicit execution approval, confirmed board, port,
+   safe power and passed export gate. Verify boot banner and controller mode.
+4. **Per-block test** — measure one sensor, actuator or inference path in
+   isolation. Keep motion disabled until its own safety checks pass.
+5. **System run** — require measured closed-loop telemetry, timing and
+   fail-safe behavior. Stop on missed safety deadlines or uncertain wiring.
 
-Isolate failures bottom-up: `1. Power/GND -> 2. Bus/Wiring -> 3. Sensor/Encoder Sign -> 4. Open-Loop Actuator PWM -> 5. ISR Timing/Race Safety -> 6. State Machine & Control Law`. (For bare-board power/battery safety or SPI/I2S display/camera/audio bring-up before control loops, use `embedded-bringup`.)
+Route physical bring-up to `embedded-bringup` and SDK work to the relevant
+firmware skill. Keep assets and sensor recordings local. Return a stage
+ledger with commands, evidence, limits, unresolved gaps and rollback mode.
+If the checkpoint, device or runtime is missing, stop claims at the last
+verified stage and name the needed artifact. Classify every claim across six tiers: `Assumption`, `Datasheet verified`, `Static analysis`, `Compiled`, `Simulated`, and `Hardware verified`; never claim hardware execution without a physical board.

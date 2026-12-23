@@ -1,85 +1,108 @@
-# Plan-First Audit, 4-Phase Debugging & Safe OS Hygiene Reference
+# Evidence, PLAN.md and safe recovery
 
-Templates and checklists adapted from `obra/superpowers` (`systematic-debugging`, `writing-plans`, `verification-before-completion`) and `DietrichGebert/ponytail` (`ponytail-review`, `ponytail-audit`) for software, embedded, and Windows workflows.
+## Read-only protocol
 
-## 1. Read-Only Audit & `PLAN.md` Template
-
-Use when the user asks for an audit, task breakdown, or `PLAN.md` without modifying source code:
+Respect the user's exact scope. For strict inspection use existing sources,
+logs and read-only comparisons. Avoid builds, tests with side effects,
+checkouts, instrumentation and cleanup. Honor short output limits such as
+two lines even when the full template would be useful.
 
 ```markdown
-# Audit & Action Plan: <Project Name>
-
-## 1. Scope & Assets to Preserve
-- **Directly inspected:** `<files, configs, logs, commits>`
-- **Working baseline parameters to keep:** `<control gains, pinout, seed, SHA256 anchors>`
-
-## 2. Verified Evidence vs. Hypotheses to Measure
-### A. Proven in Code / Logs
-- **`<file>#L..-L..`:** Exact defect and downstream consequence (race condition, overflow, config mismatch).
-
-### B. Hypotheses Requiring Real Hardware / Runtime Measurement
-- **Symptom:** `<observed failure>`
-- **Distinguishing test:** `<exact UART command, voltmeter check, logic probe, or minimal test run>`
-
-## 3. Prioritized Tasks (P0 -> P1 -> P2)
-### P0 -- Blocking (Fix before hardware/production run)
-- [ ] **Task 1 (2-5 min):** `<exact change + target file>`
-  - *Done when:* `<verification command + expected output>`
-
-### P1 -- Stability / Sim-to-Real / Performance
-- [ ] **Task 2:** ...
-
-### P2 -- Cleanup / Refactoring (Optional)
-- [ ] **Task 3:** ...
+# Audit and action plan
+## Scope
+- Inspected files, revisions, environment, peer components and unread scope
+- Preserve gains, seeds, hashes, outputs, pin assignments and local edits
+## Evidence
+- Source or log, line range, trigger and observed consequence
+- Disk artifacts with times and integrity status
+- Live status and last verified execution stage
+- Hypothesis, competing explanation and distinguishing observation
+## Tasks
+- [ ] P0 Blocking defect | exact path | smallest change | command and expected result
+- [ ] P1 Stability or performance | dependency | test and expected result
+- [ ] P2 Optional cleanup | bounded scope | behavior to preserve
 ```
 
----
+## Six-axis review
 
-## 2. Six-Axis On-Call Review & Lean Audit Protocol (`DietrichGebert/ponytail`)
+| Priority | Evidence to seek |
+|---|---|
+| Bug | Empty and boundary inputs, rounding, wrong result, crash, inconsistent call sites including consumers outside the diff |
+| Risk | Lost writes, unhandled partial state, missing rollback, leaked credentials or absent validation at trust boundaries |
+| Scale | Declared workload, concurrency races, cross-process state, repeated queries, quadratic cost and unbounded growth |
+| Missing Test | Specific risky branch, parser, state transition or regression without a test that fails on the defect |
+| Speed | Measured or traceable hot-path overhead against a stated latency or throughput budget |
+| Lean | Dead flags, duplicate implementations, speculative abstractions and mixed responsibilities with concrete maintenance impact |
 
-Use when reviewing a diff/PR or auditing an entire repository (read-only: list findings, change zero code):
+Search tests, fixtures, configuration, dynamic references and all callers
+before declaring anything unused. Prefer an existing helper or standard
+library when it covers the case. Respect documented shortcuts until evidence
+shows their upgrade threshold has been crossed. Skip style preferences.
 
-### A. 6-Axis Priority Scan (Most Important First)
+Number findings within nonempty severity groups. Include location, what
+happens, failing case, smallest fix and impact if skipped. Finish with
+verdict, supported savings where relevant and what was not checked.
 
-| Axis | What to Catch |
-| :--- | :--- |
-| **1. Bug** | Wrong results, crashes, edge cases (empty, zero, boundary, rounding, time zones), broken callers *outside* the diff, or inconsistent fixes applied to one caller instead of shared code |
-| **2. Risk** | Security holes (injection, weak randomness, secrets, missing trust-boundary input checks) and data loss (swallowed errors, out-of-order writes, missing transactions) |
-| **3. Scale** | Judge against expected repo load (from README/deploy configs; state assumed load): check-then-write races, `O(n^2)` on large inputs, unbounded list/memory growth, N+1 queries, per-process state that must be shared |
-| **4. Missing Test** | Risky new logic (branch, loop, parser, security, money, data writes, bug fix) lacking one targeted test that fails when broken |
-| **5. Speed** | Real latency/throughput slowdowns vs. small hot-loop cleanups |
-| **6. Lean (Anti-Bloat)** | `delete` dead code/unused flags; `reuse` existing repo helpers (name path); `stdlib/native` over adding dependencies for a few lines; `yagni` single-impl abstractions or pass-through wrappers; `merge` near-copies; `split` functions mixing unrelated jobs (by responsibility, never line count) |
+## Root-cause notebook
 
-### B. Evidence & Restraint Rules
+```text
+Run ID / revision / environment / exit / first error / tail / saved state
+Working baseline | first divergent input or boundary | affected callers
+Hypothesis | prediction | one controlled probe | actual | inference
+Fix attempt number | regression before/after | remaining risk
+```
 
-- **No case, no finding:** Every reported issue requires a concrete input or scenario leading to a specific wrong outcome. Zero style-taste nitpicks or vague *"consider..."* remarks.
-- **Grep before declaring unused or fixing:** Grep the entire repository (including tests, fixtures, configs, and dynamic references) before flagging dead code or editing a shared function.
-- **Respect documented shortcuts:** Treat `shortcut: <limit>, <when to upgrade>` comments as deliberate decisions unless expected load already crosses the stated limit.
+- Interrupted training example — a worker exited while the last complete
+  checkpoint remains on disk. Compare checkpoint metadata, final log event,
+  process exit, available space and resume config. Preserve successful seeds
+  and partial files. A missing final summary cannot diagnose a dead GPU.
+- Display example — S3 USB disappears after LCD init. Inspect GPIO19/20
+  ownership and independent UART0 evidence. Compare an authorized
+  `DISABLE_LCD` run with rail capture for 3.3 V sag only after the electrical
+  gate. Distinguish console loss from reset before proposing edits.
+- Multi-component example — compare the sender's encoded length, receiver's
+  parsed length and last known-good frame. Change just one input. Record
+  the first boundary violating the contract without logging private content.
 
-### C. Compact 4-Part Finding Format & Footer
+If a fix fails, preserve the exact failure and reassess phase one. After
+three failed software fixes document each attempted change and disconfirming
+evidence, shared state or coupling, suspect assumptions, design alternatives
+and a decision needed before resuming. Never convert electrical uncertainty
+into a software retry loop.
 
-Group numbered findings under **P0 (Must fix)**, **P1 (Should fix)**, and **P2 (Nice to have)**, skipping empty groups:
-- **`<N>. <Title>` (`<file>#L..-L..`):** **What this is** (1 sentence) -> **Problem** (concrete failure case) -> **Smallest Fix** (prefer deleting bloat over adding layers) -> **If skipped** (impact).
-- End with `Verdict:` (*Ship.* or *Fix # first.*), `Lean:` (`-<N> lines / -<M> deps possible` when applicable), and `Not checked:` (any critical scope unread or unrun).
+## Fresh verification checklist
 
----
+1. Identify the command and observable that would prove each claim.
+2. Run the complete applicable command on the final revision in scope.
+3. Read exit, full output, actual test count, failures, skips and changed paths.
+4. Compare with the original failure and baseline. A build alone leaves
+   behavior open. Zero collected tests cannot establish success.
+5. Report the command, environment, evidence and omissions. If blocked,
+   state the last observed fact and the next safe check.
 
-## 3. Red Flags (Anti-Rationalization & Safety Checklist)
+## Windows cleanup
 
-Stop immediately and reset to Phase 1 if you catch yourself doing any of these:
-- Proposing a fix before reading partner modules or the log tail + first error (e.g., diagnosing an MCU bug without reading the companion script/board config, or blaming GPU hardware on an interrupted training session before checking persisted `outputs/` and logs).
-- Advising battery cell wiring (`1S`/`2S`), soldering bare cells, or energizing hardware before verifying polarity, rail-to-GND short checks, dual-`5V` back-feed protection, cell chemistry (`CR123A` primary `3.0 V` vs `16340`), BMS/protection circuit, or charger IC `I_CHG` programming (never treat `< 0.1 V` delta as safe pairing or infer battery charge current from a `5V` boost output rating; zero trial-and-error on electrical faults).
-- Blaming dead USB/LCD hardware after LCD init without checking Native USB `GPIO19/20` pin collisions (`DISABLE_LCD` / hardware `UART0`) or `3.3V` brownout sag.
-- Claiming firmware/RTL works on hardware when only `code-read`, `built`, or `flashed` status was observed (`code-read` != `built` != `flashed` != `hardware-measured`).
-- Guessing *"just change X and see if it works"* or bundling 4 unrelated edits at once.
-- Modifying `.c` / `.py` / `.sv` files when the user explicitly requested *"tasks only"* or *"create PLAN.md only"*.
-- Overwriting cumulative markdown work logs instead of appending dated entries.
-- Deleting directories (`outputs/`, `data/`, or non-temp folders) without preserving checkpoints first and obtaining explicit user confirmation.
+Inventory first. Classify items before proposing or performing cleanup.
 
----
+1. Within authorized cleanup, candidates include stale temp files, unused
+   build caches, regenerable `slprj` and `*.slxc` files, package caches and
+   obsolete crash dumps after evidence retention. Verify autosaves are
+   redundant. Use documented maintenance tools for system-managed caches.
+   Skip locked items and report free space before and after.
+2. Ask item by item for Downloads, AppData, chat stores, personal files and
+   parallel CLI or IDE installs. Explain contents, loss and recovery. Verify
+   which executable each tool uses before changing an installation.
+3. Protect OS files, sources, data, experiment outputs and checkpoints.
+   Never delete them as cleanup. Preserve configs and approved rollback
+   copies before any separately authorized registry, firewall or service work.
 
-## 4. Safe Windows Disk & System Hygiene Protocol
+Resolve literal paths with `Get-Item -LiteralPath` and `Resolve-Path -LiteralPath`.
+Verify full path boundaries and reject reparse points, parent escapes,
+unexpected roots and ambiguous wildcard matches. Preview exact candidates.
+Use native PowerShell end to end. Never send enumerated paths to another
+shell for deletion. Preserve backups outside the source tree in an approved
+location. If no safe destination is available, defer the mutation.
 
-1. **Group 1 -- Safe Temp & Build Caches:** `%TEMP%\*`, `C:\Windows\Temp\*`, `CrashDumps\*`, simulation/build caches (`slprj`, `*.slxc`, `*.autosave` inside build dirs), pip/npm/Windows Update caches. Report disk space before and after.
-2. **Group 2 -- Mandatory Ask-First Inventory:** Top space consumers in `AppData`, `Downloads`, or messaging apps. State clearly *what each folder stores and what is lost if deleted*, then act strictly on the user's item-by-item decision.
-3. **Group 3 -- Parallel Installations & Backups:** Distinguish independent parallel tool installations (e.g., standalone CLI vs IDE runtime) before touching binaries. Back up configs (`my.ini`, registry exports) before applying firewall, service, or registry hardening.
+V4.1 review practice incorporates DietrichGebert/ponytail. Debugging and
+fresh verification concepts also draw on REPO-01 systematic-debugging and
+verification-before-completion (MIT).

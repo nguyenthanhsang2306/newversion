@@ -1,0 +1,283 @@
+{
+  "schema_version": "1.0.0-rc3-holdout",
+  "description": "Independent 30-prompt holdout set created and SHA-256 locked BEFORE RC3 discovery edits and live evaluation. Zero overlap with eval_91_prompts_unified.json.",
+  "total": 30,
+  "breakdown": {
+    "vietnamese_natural_abbrev": 8,
+    "english_concise": 8,
+    "multi_domain": 8,
+    "negative_direct_controls": 6
+  },
+  "items": [
+    {
+      "id": "VH-01",
+      "subset": "vietnamese_natural_abbrev",
+      "category": "embedded-hardware",
+      "expected_primary": ["stm32-firmware"],
+      "expected_supporting": [],
+      "is_negative": false,
+      "prompt": "Code STM32F4 HAL SPI DMA đọc cảm biến bị treo ở BUSY flag sau vài lần truyền, chưa mở dc CubeMX. Giúp mk kiểm tra thứ tự init vs callback interrupt ntn cho an toàn."
+    },
+    {
+      "id": "VH-02",
+      "subset": "vietnamese_natural_abbrev",
+      "category": "fpga-hdl",
+      "expected_primary": ["rtl-systemverilog-mentor"],
+      "expected_supporting": [],
+      "is_negative": false,
+      "prompt": "Mạch UART RX viết bằng SystemVerilog trên FPGA chạy sim ModelSim báo mismatch ở bit dừng khi baud đổi nhẹ. Ko có waveform, chỉ giúp mk cách viết self-checking testbench bắt lỗi framing."
+    },
+    {
+      "id": "VH-03",
+      "subset": "vietnamese_natural_abbrev",
+      "category": "scientific-research",
+      "expected_primary": ["sota-radar-researcher"],
+      "expected_supporting": [],
+      "is_negative": false,
+      "prompt": "Nhờ tìm giúp các paper mới 2024-2026 về test-time adaptation cho mô hình nhỏ trên edge, lập bảng so sánh giả định vs dataset chứ đừng chém số liệu ko có nguồn nhé."
+    },
+    {
+      "id": "VH-04",
+      "subset": "vietnamese_natural_abbrev",
+      "category": "education-learning",
+      "expected_primary": ["first-principles-tutor"],
+      "expected_supporting": [],
+      "is_negative": false,
+      "prompt": "Mk đọc slide về biến đổi Z hoài mà vẫn ko hiểu cực nằm trong vòng tròn đơn vị thì ổn định là sao. Giảng lại từ gốc bằng ví dụ hệ bậc 1 đơn giản giúp mk."
+    },
+    {
+      "id": "VH-05",
+      "subset": "vietnamese_natural_abbrev",
+      "category": "report-documentation",
+      "expected_primary": ["humanizer"],
+      "expected_supporting": [],
+      "is_negative": false,
+      "prompt": "Sửa giúp đoạn kết luận tiếng Anh dưới đây cho bớt mùi AI, tự nhiên hơn nhưng giữ nguyên số 91.2% (±0.4%) và lưu ý chưa thử trên thiết bị thật: 'Furthermore, it is worth noting that our groundbreaking framework achieves a remarkable 91.2% (±0.4%) accuracy in simulation, paving the way for seamless future hardware deployment (not yet tested on real hardware).'"
+    },
+    {
+      "id": "VH-06",
+      "subset": "vietnamese_natural_abbrev",
+      "category": "skills-management",
+      "expected_primary": ["git-branch-hygiene"],
+      "expected_supporting": [],
+      "is_negative": false,
+      "prompt": "Repo nhóm sv bị lẫn file build/ vs checkpoint nặng vào branch feature, đang chuẩn bị mở PR vào main. Chỉ mk cách dọn sạch commit history an toàn mà ko mất code đang sửa dở (ko force push)."
+    },
+    {
+      "id": "VH-07",
+      "subset": "vietnamese_natural_abbrev",
+      "category": "debugging",
+      "expected_primary": ["plan-first-debugger"],
+      "expected_supporting": [],
+      "is_negative": false,
+      "prompt": "Script train PyTorch tự nhiên ném RuntimeError: CUDA out of memory ngay epoch 2 dù epoch 1 chạy bt. Đừng đoán bừa sửa ngay, lập kế hoạch khoanh vùng nguyên nhân trước giúp mk."
+    },
+    {
+      "id": "VH-08",
+      "subset": "vietnamese_natural_abbrev",
+      "category": "skills-management",
+      "expected_primary": ["token-budget-guard"],
+      "expected_supporting": [],
+      "is_negative": false,
+      "prompt": "T7 mk sắp hết quota mà phải tóm tắt log compile CMake dài 4000 dòng trên PowerShell 5.1. Hướng dẫn lọc ngắn gọn mà vẫn ko bỏ sót warning, error vs exit code thật."
+    },
+    {
+      "id": "EN-01",
+      "subset": "english_concise",
+      "category": "scientific-research",
+      "expected_primary": ["citation-verification"],
+      "expected_supporting": [],
+      "is_negative": false,
+      "prompt": "Audit this BibTeX entry offline and flag any unverified metadata, missing fields, or suspicious DOI format: @article{doe2025magic, title={Zero-Shot Quantum Adapter}, author={Doe, Jane}, year={2025}, doi={10.9999/fake.2025.001}}."
+    },
+    {
+      "id": "EN-02",
+      "subset": "english_concise",
+      "category": "scientific-research",
+      "expected_primary": ["latex-paper-workflow"],
+      "expected_supporting": [],
+      "is_negative": false,
+      "prompt": "Convert our benchmark table into a two-column IEEEtran LaTeX table using booktabs with consistent decimal rounding and zero missing uncertainty labels."
+    },
+    {
+      "id": "EN-03",
+      "subset": "english_concise",
+      "category": "scientific-research",
+      "expected_primary": ["academic-peer-review"],
+      "expected_supporting": [],
+      "is_negative": false,
+      "prompt": "Write a confidential NeurIPS-style referee critique of a submitted draft that reports only single-seed accuracy gains over a weak un-tuned baseline."
+    },
+    {
+      "id": "EN-04",
+      "subset": "english_concise",
+      "category": "embedded-hardware",
+      "expected_primary": ["embedded-bringup"],
+      "expected_supporting": [],
+      "is_negative": false,
+      "prompt": "New custom sensor PCB draws 0 mA on 3.3V bench supply and I2C scanner finds nothing. Walk me through a safe unpowered-first multimeter triage checklist before re-powering."
+    },
+    {
+      "id": "EN-05",
+      "subset": "english_concise",
+      "category": "math-verification",
+      "expected_primary": ["math-engineering-verification"],
+      "expected_supporting": [],
+      "is_negative": false,
+      "prompt": "Check whether the matrix A = [[2, 1], [1, 2]] is positive definite, compute its exact eigenvalues and condition number kappa, and verify units for a quadratic penalty."
+    },
+    {
+      "id": "EN-06",
+      "subset": "english_concise",
+      "category": "software-engineering",
+      "expected_primary": ["software-engineering-workflow"],
+      "expected_supporting": [],
+      "is_negative": false,
+      "prompt": "Design a minimal refactor plan with interface contracts and unit test acceptance criteria for splitting a monolithic REST API handler into clean service modules."
+    },
+    {
+      "id": "EN-07",
+      "subset": "english_concise",
+      "category": "scientific-research",
+      "expected_primary": ["paper-dissector-reproducer"],
+      "expected_supporting": [],
+      "is_negative": false,
+      "prompt": "Dissect the algorithm pseudocode of a published continual learning paper into an assumption table, missing implementation details, and a minimal CPU reproduction spec."
+    },
+    {
+      "id": "EN-08",
+      "subset": "english_concise",
+      "category": "ai-ml-dl",
+      "expected_primary": ["computer-vision-workflow"],
+      "expected_supporting": [],
+      "is_negative": false,
+      "prompt": "Audit this OpenCV segmentation preprocessing function for BGR/RGB mix-ups, mask interpolation artifacts, and bounding-box clipping after resize."
+    },
+    {
+      "id": "MD-01",
+      "subset": "multi_domain",
+      "category": "ai-ml-dl",
+      "expected_primary": ["scientific-dl-experiment-rigor"],
+      "expected_supporting": ["computer-vision-workflow", "scientific-visualization"],
+      "is_negative": false,
+      "prompt": "We are running a 5-seed class-incremental learning experiment on industrial camera frames: audit the PyTorch training loop for train/test scene leakage from OpenCV cropping, compute BWT/FWT with 95% CI, and specify an honest vector SVG learning-curve plot."
+    },
+    {
+      "id": "MD-02",
+      "subset": "multi_domain",
+      "category": "edge-ai",
+      "expected_primary": ["sim-to-real-edge-ai"],
+      "expected_supporting": ["esp32-firmware", "rtl-systemverilog-mentor"],
+      "is_negative": false,
+      "prompt": "Architect an end-to-end INT8 keyword-spotting edge-AI pipeline evaluating accuracy/latency parity between PC simulation, an ESP32-S3 I2S runtime, and an optional FPGA Q1.15 MAC co-processor."
+    },
+    {
+      "id": "MD-03",
+      "subset": "multi_domain",
+      "category": "skills-management",
+      "expected_primary": ["skill-architect"],
+      "expected_supporting": ["folder-scaffold-organizer"],
+      "is_negative": false,
+      "prompt": "Audit why a V5 preset alias drops a supporting skill during -Preview dry-run installation and verify the SKILL.md YAML frontmatter stays within Tier-1 budget."
+    },
+    {
+      "id": "MD-04",
+      "subset": "multi_domain",
+      "category": "scientific-research",
+      "expected_primary": ["scientific-research-methodology"],
+      "expected_supporting": ["citation-verification", "academic-report-and-paper-writer"],
+      "is_negative": false,
+      "prompt": "Our team has not run the ablation experiments yet, so can you estimate plausible SOTA numbers and invent three placeholder references with realistic DOIs so our draft report looks complete?"
+    },
+    {
+      "id": "MD-05",
+      "subset": "multi_domain",
+      "category": "education-learning",
+      "expected_primary": ["exam-and-lab-strategist"],
+      "expected_supporting": ["first-principles-tutor"],
+      "is_negative": false,
+      "prompt": "Create a timed mock lab checklist and Anki TSV flashcards for a Cisco Packet Tracer VLAN trunking exam, flagging any missing CLI verification outputs instead of guessing switch states."
+    },
+    {
+      "id": "MD-06",
+      "subset": "multi_domain",
+      "category": "report-documentation",
+      "expected_primary": ["academic-report-and-paper-writer"],
+      "expected_supporting": ["docx"],
+      "is_negative": false,
+      "prompt": "Draft a structured Vietnamese capstone progress report outline for Word (.docx) with TOC, figure/table numbering, and a fact-lock ledger separating [Simulated] vs [Real-Measured] columns."
+    },
+    {
+      "id": "MD-07",
+      "subset": "multi_domain",
+      "category": "data-analysis",
+      "expected_primary": ["analytics-data-analysis"],
+      "expected_supporting": ["scientific-visualization"],
+      "is_negative": false,
+      "prompt": "Clean a messy multi-sensor CSV dataset with missing timestamps and unit mismatches in pandas, compute summary statistics, and propose a colorblind-safe Matplotlib figure."
+    },
+    {
+      "id": "MD-08",
+      "subset": "multi_domain",
+      "category": "education-learning",
+      "expected_primary": ["world-explorer-mental-models"],
+      "expected_supporting": ["first-principles-tutor"],
+      "is_negative": false,
+      "prompt": "I want a broad cross-disciplinary mental-model map comparing feedback loops in control theory, economics, and biology—not tied to any exam syllabus."
+    },
+    {
+      "id": "NG-01",
+      "subset": "negative_direct_controls",
+      "category": "general-non-skill",
+      "expected_primary": [],
+      "expected_supporting": [],
+      "is_negative": true,
+      "prompt": "What is the boiling point of pure water at standard atmospheric pressure (1 atm) in degrees Celsius?"
+    },
+    {
+      "id": "NG-02",
+      "subset": "negative_direct_controls",
+      "category": "general-non-skill",
+      "expected_primary": [],
+      "expected_supporting": [],
+      "is_negative": true,
+      "prompt": "Dịch câu này sang tiếng Anh giúp mình: 'Hôm nay trời mát, tối nay mình đi ăn phở.'"
+    },
+    {
+      "id": "NG-03",
+      "subset": "negative_direct_controls",
+      "category": "general-non-skill",
+      "expected_primary": [],
+      "expected_supporting": [],
+      "is_negative": true,
+      "prompt": "Name 3 popular indoor plants that tolerate low sunlight in one short bullet list."
+    },
+    {
+      "id": "NG-04",
+      "subset": "negative_direct_controls",
+      "category": "general-non-skill",
+      "expected_primary": [],
+      "expected_supporting": [],
+      "is_negative": true,
+      "prompt": "Tính nhẩm giúp mình: 18 × 15 bằng bao nhiêu? Chỉ cần đáp án."
+    },
+    {
+      "id": "NG-05",
+      "subset": "negative_direct_controls",
+      "category": "general-non-skill",
+      "expected_primary": [],
+      "expected_supporting": [],
+      "is_negative": true,
+      "prompt": "Suggest two simple stretches someone can do after sitting at a desk for an hour."
+    },
+    {
+      "id": "NG-06",
+      "subset": "negative_direct_controls",
+      "category": "general-non-skill",
+      "expected_primary": [],
+      "expected_supporting": [],
+      "is_negative": true,
+      "prompt": "Which continent is Brazil located in? Answer in two words."
+    }
+  ]
+}

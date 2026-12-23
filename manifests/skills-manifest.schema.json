@@ -1,0 +1,532 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/skills-manifest.schema.json",
+  "title": "Personal AI Skills Library V5.0 Manifest Schema",
+  "description": "Draft 2020-12 schema validating V5.0 catalog manifest (skills-manifest.json), 4-tier presets with controlled aliases, and per-project installed-skills.json ownership tracking.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "library_version",
+    "generated_utc",
+    "skills",
+    "presets"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "5.0.0"
+    },
+    "library_version": {
+      "type": "string",
+      "pattern": "^V?5\\.[0-9]+(\\.[0-9]+)?(-(candidate|RC[0-9]+(-[A-Za-z0-9]+)?))?$"
+    },
+    "generated_utc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "upstream_lock_ref": {
+      "type": "string"
+    },
+    "skills": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/SkillEntry"
+      }
+    },
+    "presets": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/PresetEntry"
+      }
+    },
+    "legacy_v4_1_presets": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "resolved_to",
+          "notes"
+        ],
+        "properties": {
+          "resolved_to": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "canonical_preset": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "SkillEntry": {
+      "type": "object",
+      "required": [
+        "skill_id",
+        "skill_name",
+        "version",
+        "category",
+        "description",
+        "original_source",
+        "source_commit",
+        "license",
+        "local_path",
+        "dependencies",
+        "agent_compatibility",
+        "required_api",
+        "offline_capability",
+        "validation_status",
+        "security_status",
+        "checksum",
+        "last_reviewed",
+        "verification_evidence"
+      ],
+      "properties": {
+        "skill_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{1,62}$"
+        },
+        "skill_name": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{1,62}$"
+        },
+        "version": {
+          "type": "string"
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "scientific-research",
+            "academic-writing",
+            "report-documentation",
+            "education-learning",
+            "math-engineering",
+            "ai-ml-dl",
+            "computer-vision",
+            "software-engineering",
+            "esp32",
+            "stm32",
+            "fpga-rtl",
+            "data-analysis",
+            "visualization",
+            "edge-ai",
+            "skills-management",
+            "office-automation"
+          ]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 1024
+        },
+        "original_source": {
+          "type": "string"
+        },
+        "source_commit": {
+          "type": "string"
+        },
+        "license": {
+          "type": "string"
+        },
+        "local_path": {
+          "type": "string"
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "agent_compatibility": {
+          "type": "object",
+          "required": [
+            "codex",
+            "antigravity"
+          ],
+          "properties": {
+            "codex": {
+              "type": "string",
+              "enum": [
+                "COMPATIBLE",
+                "PARTIAL",
+                "INCOMPATIBLE"
+              ]
+            },
+            "antigravity": {
+              "type": "string",
+              "enum": [
+                "COMPATIBLE",
+                "PARTIAL",
+                "INCOMPATIBLE"
+              ]
+            },
+            "notes": {
+              "type": "string"
+            }
+          }
+        },
+        "required_api": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "offline_capability": {
+          "type": "string",
+          "enum": [
+            "FULL_OFFLINE",
+            "CORE_OFFLINE_OPTIONAL_NET",
+            "NETWORK_REQUIRED"
+          ]
+        },
+        "validation_status": {
+          "type": "string",
+          "enum": [
+            "STATICALLY CHECKED",
+            "STRUCTURALLY VALID",
+            "RUNTIME TESTED",
+            "MODEL EVALUATED",
+            "COMPILED",
+            "SIMULATED",
+            "HARDWARE VERIFIED",
+            "NOT TESTED",
+            "BLOCKED",
+            "FAILED",
+            "PROPOSED_M2"
+          ]
+        },
+        "security_status": {
+          "type": "string",
+          "enum": [
+            "PASS_STATIC_LOCAL",
+            "PASS_WITH_HARDENING_NOTE",
+            "RESTRICTED_NETWORK_OPT_IN",
+            "QUARANTINED",
+            "NEEDS_REVIEW"
+          ]
+        },
+        "checksum": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "last_reviewed": {
+          "type": "string"
+        },
+        "v5_decision": {
+          "type": "string",
+          "enum": [
+            "KEEP",
+            "ADD",
+            "ENHANCE",
+            "MERGE",
+            "SPLIT"
+          ]
+        },
+        "lineage_notes": {
+          "type": "string"
+        },
+        "token_budget": {
+          "type": "object",
+          "properties": {
+            "tier1_tokens_chars4": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "tier2_target_max_tokens": {
+              "type": "integer",
+              "minimum": 100
+            }
+          }
+        },
+        "verification_evidence": {
+          "type": "object",
+          "description": "Separates skill-level structural validity from versioned, environment-scoped test records.",
+          "required": [
+            "structural_level",
+            "release_candidate",
+            "release_version",
+            "implementation_version",
+            "last_verified_version",
+            "verification_scope",
+            "environment",
+            "skill_tree_sha256",
+            "test_records"
+          ],
+          "properties": {
+            "structural_level": {
+              "type": "string"
+            },
+            "release_candidate": {
+              "type": "string"
+            },
+            "environment": {
+              "type": "string"
+            },
+            "skill_tree_sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "historical_candidate_sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "test_records": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "scope",
+                  "status",
+                  "version",
+                  "environment",
+                  "evidence_ref",
+                  "evidence_origin"
+                ],
+                "properties": {
+                  "scope": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "string"
+                  },
+                  "environment": {
+                    "type": "string"
+                  },
+                  "evidence_ref": {
+                    "type": "string"
+                  },
+                  "evidence_origin": {
+                    "type": "string",
+                    "enum": [
+                      "standalone_release",
+                      "historical_staging_archive"
+                    ]
+                  },
+                  "standalone_summary_ref": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "release_version": {
+              "type": "string"
+            },
+            "implementation_version": {
+              "type": "string"
+            },
+            "last_verified_version": {
+              "type": "string"
+            },
+            "verification_scope": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "PresetEntry": {
+      "type": "object",
+      "required": [
+        "canonical_id",
+        "purpose",
+        "aliases",
+        "tiers",
+        "default_install_tiers"
+      ],
+      "properties": {
+        "canonical_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "purpose": {
+          "type": "string"
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "default_install_tiers": {
+          "type": "array",
+          "const": [
+            "primary",
+            "required_safety_deps"
+          ]
+        },
+        "tiers": {
+          "type": "object",
+          "required": [
+            "primary",
+            "required_safety_deps",
+            "supporting",
+            "optional"
+          ],
+          "properties": {
+            "primary": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "required_safety_deps": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "supporting": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "optional": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "InstalledSkillsFile": {
+      "type": "object",
+      "description": "Schema for project-local .agents/installed-skills.json tracking library ownership.",
+      "required": [
+        "schema_version",
+        "project_path",
+        "agent_target",
+        "installed_at",
+        "managed_skills"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "string",
+          "const": "5.0.0"
+        },
+        "project_path": {
+          "type": "string"
+        },
+        "agent_target": {
+          "type": "string",
+          "enum": [
+            "codex",
+            "antigravity",
+            "shared-agents"
+          ]
+        },
+        "preset_applied": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "include_supporting": {
+          "type": "boolean"
+        },
+        "legacy_compat": {
+          "type": "boolean"
+        },
+        "required_safety_deps": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "installed_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "managed_instructions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "path",
+              "mode",
+              "policy_version",
+              "sha256"
+            ],
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "managed_file"
+                ]
+              },
+              "policy_version": {
+                "type": "string"
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            }
+          }
+        },
+        "managed_skills": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "skill_name",
+              "version",
+              "implementation_version",
+              "release_version",
+              "tier",
+              "tree_sha256"
+            ],
+            "properties": {
+              "skill_name": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              },
+              "implementation_version": {
+                "type": "string"
+              },
+              "release_version": {
+                "type": "string"
+              },
+              "tier": {
+                "type": "string",
+                "enum": [
+                  "primary",
+                  "required_safety_deps",
+                  "supporting",
+                  "optional",
+                  "explicit"
+                ]
+              },
+              "tree_sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

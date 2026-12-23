@@ -1,0 +1,41 @@
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Development workspace, backups, external repos, sandboxes (never commit)
+/_v5_workspace/
+/_v5_workspace.zip
+/backups/
+/backup-*/
+/external-repositories/
+/sandbox/
+/scratch_prompts/
+
+# Local Agent discovery & transaction state (never commit user installs)
+/.agents/
+/.agents-tx/
+
+# Virtual environments & secrets
+.venv/
+venv/
+.env
+.env.*
+*.pem
+*.key
+
+# Temporary, logs & OS files
+*.log
+*.tmp
+*.bak
+*.zip
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Keep deterministic offline test fixtures tracked in Git
+!tests/fixtures/synthetic_repo/.venv/
+!tests/fixtures/synthetic_repo/.venv/**
+!tests/fixtures/synthetic_repo/logs/
+!tests/fixtures/synthetic_repo/logs/*.log

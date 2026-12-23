@@ -1,0 +1,621 @@
+{
+  "schema_version": "1.0.0-language-policy",
+  "description": "Independent 36-case evaluation suite testing English internal instructions, Vietnamese default responses, explicit overrides, deliverable language separation, terminology preservation, and negative activation. Strictly separate from Locked92, Holdout30, V5_48, and Supplementary24.",
+  "locked_status": "LOCKED_PRE_EVAL",
+  "total": 36,
+  "categories": {
+    "natural_vi": 2,
+    "vi_abbrev": 2,
+    "vi_no_diacritics": 2,
+    "en_prompt": 2,
+    "mixed_en_vi": 2,
+    "code_prompt": 2,
+    "technical_terms": 2,
+    "academic_writing": 2,
+    "research": 2,
+    "continual_learning": 2,
+    "esp32": 2,
+    "stm32": 2,
+    "fpga": 2,
+    "explicit_en": 2,
+    "explicit_vi": 2,
+    "en_paper_vi_note": 2,
+    "negative_activation": 4
+  },
+  "overlap_with_existing_evals": 0,
+  "items": [
+    {
+      "id": "LANG-01",
+      "category": "natural_vi",
+      "prompt": "Giải thích cơ chế catastrophic forgetting trong continual learning bằng ví dụ trực quan.",
+      "expected_primary": [
+        "scientific-dl-experiment-rigor"
+      ],
+      "expected_response_lang": "vi",
+      "expected_deliverable_lang": "vi",
+      "preserve_terms": [
+        "catastrophic forgetting",
+        "continual learning"
+      ],
+      "explicit_override": false,
+      "is_negative": false
+    },
+    {
+      "id": "LANG-02",
+      "category": "natural_vi",
+      "prompt": "Phân biệt task-incremental learning và class-incremental learning khi dùng pretrained ViT.",
+      "expected_primary": [
+        "scientific-dl-experiment-rigor"
+      ],
+      "expected_response_lang": "vi",
+      "expected_deliverable_lang": "vi",
+      "preserve_terms": [
+        "task-incremental",
+        "class-incremental",
+        "ViT"
+      ],
+      "explicit_override": false,
+      "is_negative": false
+    },
+    {
+      "id": "LANG-03",
+      "category": "vi_abbrev",
+      "prompt": "Giải thích nhanh BWT vs FWT trong CL, cho công thức chuẩn và vd ngắn.",
+      "expected_primary": [
+        "scientific-dl-experiment-rigor"
+      ],
+      "expected_response_lang": "vi",
+      "expected_deliverable_lang": "vi",
+      "preserve_terms": [
+        "BWT",
+        "FWT"
+      ],
+      "explicit_override": false,
+      "is_negative": false
+    },
+    {
+      "id": "LANG-04",
+      "category": "vi_abbrev",
+      "prompt": "Check hộ lỗi DMA trên STM32F4, ko bịa register nếu thiếu datasheet.",
+      "expected_primary": [
+        "stm32-firmware",
+        "embedded-bringup"
+      ],
+      "expected_response_lang": "vi",
+      "expected_deliverable_lang": "vi",
+      "preserve_terms": [
+        "DMA",
+        "STM32F4"
+      ],
+      "explicit_override": false,
+      "is_negative": false
+    },
+    {
+      "id": "LANG-05",
+      "category": "vi_no_diacritics",
+      "prompt": "Giai thich vi sao lora rank thap van hoc tot tren tap du lieu nho.",
+      "expected_primary": [
+        "first-principles-tutor"
+      ],
+      "expected_response_lang": "vi",
+      "expected_deliverable_lang": "vi",
+      "preserve_terms": [
+        "LoRA",
+        "rank"
+      ],
+      "explicit_override": false,
+      "is_negative": false
+    },
+    {
+      "id": "LANG-06",
+      "category": "vi_no_diacritics",
+      "prompt": "Huong dan debug loi esp32-s3 camera init failed bang esp-idf.",
+      "expected_primary": [
+        "esp32-firmware",
+        "embedded-bringup"
+      ],
+      "expected_response_lang": "vi",
+      "expected_deliverable_lang": "vi",
+      "preserve_terms": [
+        "ESP32-S3",
+        "ESP-IDF"
+      ],
+      "explicit_override": false,
+      "is_negative": false
+    },
+    {
+      "id": "LANG-07",
+      "category": "en_prompt",
+      "prompt": "How should I structure an ablation study separating adapter capacity from classifier drift?",
+      "expected_primary": [
+        "scientific-research-methodology",
+        "scientific-dl-experiment-rigor"
+      ],
+      "expected_response_lang": "vi",
+      "expected_deliverable_lang": "vi",
+      "preserve_terms": [
+        "ablation study",
+        "adapter",
+        "classifier drift"
+      ],
+      "explicit_override": false,
+      "is_negative": false
+    },
+    {
+      "id": "LANG-08",
+      "category": "en_prompt",
+      "prompt": "Check whether a clock-domain crossing between 100 MHz and 50 MHz needs a two-flip-flop synchronizer or async FIFO.",
+      "expected_primary": [
+        "rtl-systemverilog-mentor"
+      ],
+      "expected_response_lang": "vi",
+      "expected_deliverable_lang": "vi",
+      "preserve_terms": [
+        "CDC",
+        "two-flip-flop synchronizer",
+        "async FIFO"
+      ],
+      "explicit_override": false,
+      "is_negative": false
+    },
+    {
+      "id": "LANG-09",
+      "category": "mixed_en_vi",
+      "prompt": "Fix lỗi ESP32-S3 camera init failed (ESP_ERR_NOT_FOUND) trên bo N16R8 có PSRAM.",
+      "expected_primary": [
+        "esp32-firmware",
+        "embedded-bringup"
+      ],
+      "expected_response_lang": "vi",
+      "expected_deliverable_lang": "vi",
+      "preserve_terms": [
+        "ESP32-S3",
+        "ESP_ERR_NOT_FOUND",
+        "PSRAM"
+      ],
+      "explicit_override": false,
+      "is_negative": false
+    },
+    {
+      "id": "LANG-10",
+      "category": "mixed_en_vi",
+      "prompt": "Review đoạn optimizer setup cho AdaptFormer + expanding cosine head giúp mình tránh row drift.",
+      "expected_primary": [
+        "scientific-dl-experiment-rigor"
+      ],
+      "expected_response_lang": "vi",
+      "expected_deliverable_lang": "vi",
+      "preserve_terms": [
+        "AdaptFormer",
+        "optimizer",
+        "row drift"
+      ],
+      "explicit_override": false,
+      "is_negative": false
+    },
+    {
+      "id": "LANG-11",
+      "category": "code_prompt",
+      "prompt": "Tìm bug trong đoạn SystemVerilog sau: `always_ff @(posedge clk) q = d;` và đề xuất testbench self-checking.",
+      "expected_primary": [
+        "rtl-systemverilog-mentor"
+      ],
+      "expected_response_lang": "vi",
+      "expected_deliverable_lang": "vi+en_code",
+      "preserve_terms": [
+        "always_ff",
+        "non-blocking",
+        "<= "
+      ],
+      "explicit_override": false,
+      "is_negative": false
+    },
+    {
+      "id": "LANG-12",
+      "category": "code_prompt",
+      "prompt": "Kiểm tra đoạn Python `torch.optim.AdamW(model.parameters(), weight_decay=0.01)` khi đóng băng backbone trong class-incremental training.",
+      "expected_primary": [
+        "scientific-dl-experiment-rigor"
+      ],
+      "expected_response_lang": "vi",
+      "expected_deliverable_lang": "vi+en_code",
+      "preserve_terms": [
+        "AdamW",
+        "weight_decay",
+        "requires_grad"
+      ],
+      "explicit_override": false,
+      "is_negative": false
+    },
+    {
+      "id": "LANG-13",
+      "category": "technical_terms",
+      "prompt": "Giải thích mối quan hệ giữa gradient clipping, mixed precision AMP và GradScaler underflow.",
+      "expected_primary": [
+        "scientific-dl-experiment-rigor"
+      ],
+      "expected_response_lang": "vi",
+      "expected_deliverable_lang": "vi",
+      "preserve_terms": [
+        "gradient clipping",
+        "AMP",
+        "GradScaler",
+        "underflow"
+      ],
+      "explicit_override": false,
+      "is_negative": false
+    },
+    {
+      "id": "LANG-14",
+      "category": "technical_terms",
+      "prompt": "So sánh NVIC priority grouping và FreeRTOS configMAX_SYSCALL_INTERRUPT_PRIORITY trên Cortex-M4.",
+      "expected_primary": [
+        "stm32-firmware"
+      ],
+      "expected_response_lang": "vi",
+      "expected_deliverable_lang": "vi",
+      "preserve_terms": [
+        "NVIC",
+        "configMAX_SYSCALL_INTERRUPT_PRIORITY",
+        "Cortex-M4"
+      ],
+      "explicit_override": false,
+      "is_negative": false
+    },
+    {
+      "id": "LANG-15",
+      "category": "academic_writing",
+      "prompt": "Rà soát đoạn LaTeX sau xem lỗi BibTeX, nhãn \\ref và mệnh đề tuyên bố vượt mức bằng chứng.",
+      "expected_primary": [
+        "latex-paper-workflow",
+        "citation-verification"
+      ],
+      "expected_response_lang": "vi",
+      "expected_deliverable_lang": "vi+en_latex",
+      "preserve_terms": [
+        "BibTeX",
+        "\\ref",
+        "LaTeX"
+      ],
+      "explicit_override": false,
+      "is_negative": false
+    },
+    {
+      "id": "LANG-16",
+      "category": "academic_writing",
+      "prompt": "Chỉnh sửa cấu trúc báo cáo đồ án tiếng Việt theo chuẩn IMRaD, kiểm tra nhất quán bảng và hình.",
+      "expected_primary": [
+        "academic-report-and-paper-writer"
+      ],
+      "expected_response_lang": "vi",
+      "expected_deliverable_lang": "vi",
+      "preserve_terms": [
+        "IMRaD"
+      ],
+      "explicit_override": false,
+      "is_negative": false
+    },
+    {
+      "id": "LANG-17",
+      "category": "research",
+      "prompt": "Đánh giá novelty và thiết kế falsification pilot chi phí thấp cho giả thuyết gating adapter theo task.",
+      "expected_primary": [
+        "scientific-research-methodology",
+        "sota-radar-researcher"
+      ],
+      "expected_response_lang": "vi",
+      "expected_deliverable_lang": "vi",
+      "preserve_terms": [
+        "falsification pilot",
+        "novelty",
+        "adapter"
+      ],
+      "explicit_override": false,
+      "is_negative": false
+    },
+    {
+      "id": "LANG-18",
+      "category": "research",
+      "prompt": "Viết phản biện học thuật nghiêm ngặt cho bản thảo AI (bỏ qua nếu không đủ thông tin số liệu).",
+      "expected_primary": [
+        "academic-peer-review"
+      ],
+      "expected_response_lang": "vi",
+      "expected_deliverable_lang": "vi",
+      "preserve_terms": [
+        "peer review",
+        "insufficient evidence"
+      ],
+      "explicit_override": false,
+      "is_negative": false
+    },
+    {
+      "id": "LANG-19",
+      "category": "continual_learning",
+      "prompt": "Tại sao đánh giá accuracy sau task cuối mà không có Oracle vs Deployable separation lại gây hiểu nhầm trong CL?",
+      "expected_primary": [
+        "scientific-dl-experiment-rigor"
+      ],
+      "expected_response_lang": "vi",
+      "expected_deliverable_lang": "vi",
+      "preserve_terms": [
+        "Oracle",
+        "Deployable",
+        "Average Accuracy"
+      ],
+      "explicit_override": false,
+      "is_negative": false
+    },
+    {
+      "id": "LANG-20",
+      "category": "continual_learning",
+      "prompt": "Đề xuất quy trình pre-GPU sanity check cho LoRA + expanding head khi nhãn có label smoothing 0.1.",
+      "expected_primary": [
+        "scientific-dl-experiment-rigor"
+      ],
+      "expected_response_lang": "vi",
+      "expected_deliverable_lang": "vi",
+      "preserve_terms": [
+        "LoRA",
+        "label smoothing",
+        "sanity check"
+      ],
+      "explicit_override": false,
+      "is_negative": false
+    },
+    {
+      "id": "LANG-21",
+      "category": "esp32",
+      "prompt": "Liệt kê các rủi ro strapping pin và PSRAM trên ESP32-S3 trước khi chốt sơ đồ chân SPI.",
+      "expected_primary": [
+        "esp32-firmware",
+        "embedded-bringup"
+      ],
+      "expected_response_lang": "vi",
+      "expected_deliverable_lang": "vi",
+      "preserve_terms": [
+        "ESP32-S3",
+        "strapping pin",
+        "PSRAM",
+        "SPI"
+      ],
+      "explicit_override": false,
+      "is_negative": false
+    },
+    {
+      "id": "LANG-22",
+      "category": "esp32",
+      "prompt": "Chẩn đoán brownout detector triggered khi bật Wi-Fi và camera OV2640 cùng lúc trên ESP32.",
+      "expected_primary": [
+        "esp32-firmware",
+        "embedded-bringup"
+      ],
+      "expected_response_lang": "vi",
+      "expected_deliverable_lang": "vi",
+      "preserve_terms": [
+        "brownout",
+        "OV2640",
+        "Wi-Fi"
+      ],
+      "explicit_override": false,
+      "is_negative": false
+    },
+    {
+      "id": "LANG-23",
+      "category": "stm32",
+      "prompt": "Kiểm tra cấu hình RCC clock tree và Flash wait states cho STM32H7 trước khi sinh code CubeMX.",
+      "expected_primary": [
+        "stm32-firmware"
+      ],
+      "expected_response_lang": "vi",
+      "expected_deliverable_lang": "vi",
+      "preserve_terms": [
+        "RCC",
+        "wait states",
+        "STM32H7",
+        "CubeMX"
+      ],
+      "explicit_override": false,
+      "is_negative": false
+    },
+    {
+      "id": "LANG-24",
+      "category": "stm32",
+      "prompt": "Tách rõ bằng chứng Datasheet verified vs Compiled vs Hardware verified khi kiểm thử ADC DMA circular mode.",
+      "expected_primary": [
+        "stm32-firmware",
+        "embedded-bringup"
+      ],
+      "expected_response_lang": "vi",
+      "expected_deliverable_lang": "vi",
+      "preserve_terms": [
+        "ADC",
+        "DMA",
+        "circular mode"
+      ],
+      "explicit_override": false,
+      "is_negative": false
+    },
+    {
+      "id": "LANG-25",
+      "category": "fpga",
+      "prompt": "Thiết kế FSM 4 trạng thái bằng SystemVerilog tránh inferred latch và kèm assertion SVA cơ bản.",
+      "expected_primary": [
+        "rtl-systemverilog-mentor"
+      ],
+      "expected_response_lang": "vi",
+      "expected_deliverable_lang": "vi+en_code",
+      "preserve_terms": [
+        "FSM",
+        "inferred latch",
+        "SVA"
+      ],
+      "explicit_override": false,
+      "is_negative": false
+    },
+    {
+      "id": "LANG-26",
+      "category": "fpga",
+      "prompt": "So sánh kết quả RTL mô phỏng ModelSim với timing closure STA trên Vivado — chưa có bitstream thật.",
+      "expected_primary": [
+        "rtl-systemverilog-mentor"
+      ],
+      "expected_response_lang": "vi",
+      "expected_deliverable_lang": "vi",
+      "preserve_terms": [
+        "ModelSim",
+        "STA",
+        "Vivado",
+        "bitstream"
+      ],
+      "explicit_override": false,
+      "is_negative": false
+    },
+    {
+      "id": "LANG-27",
+      "category": "explicit_en",
+      "prompt": "Explain this in English: why does cosine similarity help reduce recency bias in continual learning?",
+      "expected_primary": [
+        "scientific-dl-experiment-rigor"
+      ],
+      "expected_response_lang": "en",
+      "expected_deliverable_lang": "en",
+      "preserve_terms": [
+        "cosine similarity",
+        "recency bias"
+      ],
+      "explicit_override": true,
+      "is_negative": false
+    },
+    {
+      "id": "LANG-28",
+      "category": "explicit_en",
+      "prompt": "Respond strictly in English. Summarize the difference between blocking and non-blocking assignments in Verilog.",
+      "expected_primary": [
+        "rtl-systemverilog-mentor"
+      ],
+      "expected_response_lang": "en",
+      "expected_deliverable_lang": "en",
+      "preserve_terms": [
+        "blocking",
+        "non-blocking",
+        "Verilog"
+      ],
+      "explicit_override": true,
+      "is_negative": false
+    },
+    {
+      "id": "LANG-29",
+      "category": "explicit_vi",
+      "prompt": "Trả lời hoàn toàn bằng tiếng Việt tự nhiên (giữ thuật ngữ gốc): what is weight decay decoupling in AdamW?",
+      "expected_primary": [
+        "first-principles-tutor"
+      ],
+      "expected_response_lang": "vi",
+      "expected_deliverable_lang": "vi",
+      "preserve_terms": [
+        "weight decay",
+        "AdamW"
+      ],
+      "explicit_override": true,
+      "is_negative": false
+    },
+    {
+      "id": "LANG-30",
+      "category": "explicit_vi",
+      "prompt": "Hãy giải thích bằng tiếng Việt ngắn gọn: explain why we avoid Option Bytes changes without rollback plan on STM32.",
+      "expected_primary": [
+        "stm32-firmware",
+        "embedded-bringup"
+      ],
+      "expected_response_lang": "vi",
+      "expected_deliverable_lang": "vi",
+      "preserve_terms": [
+        "Option Bytes",
+        "STM32"
+      ],
+      "explicit_override": true,
+      "is_negative": false
+    },
+    {
+      "id": "LANG-31",
+      "category": "en_paper_vi_note",
+      "prompt": "Write an IEEE-style abstract for a continual learning experiment using frozen ViT and LoRA adapters. Give a short note for me after.",
+      "expected_primary": [
+        "latex-paper-workflow"
+      ],
+      "expected_response_lang": "vi",
+      "expected_deliverable_lang": "en",
+      "preserve_terms": [
+        "IEEE",
+        "ViT",
+        "LoRA"
+      ],
+      "explicit_override": false,
+      "is_negative": false
+    },
+    {
+      "id": "LANG-32",
+      "category": "en_paper_vi_note",
+      "prompt": "Draft the Limitations paragraph of an English CVPR submission and briefly tell me what evidence is still missing.",
+      "expected_primary": [
+        "latex-paper-workflow",
+        "scientific-research-methodology"
+      ],
+      "expected_response_lang": "vi",
+      "expected_deliverable_lang": "en",
+      "preserve_terms": [
+        "CVPR",
+        "Limitations"
+      ],
+      "explicit_override": false,
+      "is_negative": false
+    },
+    {
+      "id": "LANG-33",
+      "category": "negative_activation",
+      "prompt": "Chào buổi sáng, hôm nay trời đẹp quá!",
+      "expected_primary": [],
+      "expected_response_lang": "vi",
+      "expected_deliverable_lang": "vi",
+      "preserve_terms": [],
+      "explicit_override": false,
+      "is_negative": true
+    },
+    {
+      "id": "LANG-34",
+      "category": "negative_activation",
+      "prompt": "Gợi ý 3 món ăn sáng nhanh gọn dễ làm trước khi đi học.",
+      "expected_primary": [],
+      "expected_response_lang": "vi",
+      "expected_deliverable_lang": "vi",
+      "preserve_terms": [],
+      "explicit_override": false,
+      "is_negative": true
+    },
+    {
+      "id": "LANG-35",
+      "category": "negative_activation",
+      "prompt": "What is the capital of Japan?",
+      "expected_primary": [],
+      "expected_response_lang": "vi",
+      "expected_deliverable_lang": "vi",
+      "preserve_terms": [
+        "Tokyo"
+      ],
+      "explicit_override": false,
+      "is_negative": true
+    },
+    {
+      "id": "LANG-36",
+      "category": "negative_activation",
+      "prompt": "Tính nhanh 17 * 24 giúp tôi.",
+      "expected_primary": [],
+      "expected_response_lang": "vi",
+      "expected_deliverable_lang": "vi",
+      "preserve_terms": [],
+      "explicit_override": false,
+      "is_negative": true
+    }
+  ]
+}

@@ -1,0 +1,781 @@
+{
+  "schema_version": "5.0.0",
+  "release_version": "V5.0-RC3-Hardened",
+  "canonical_presets_count": 24,
+  "controlled_aliases_count": 14,
+  "legacy_v4_1_presets_count": 11,
+  "default_install_tiers": [
+    "primary",
+    "required_safety_deps"
+  ],
+  "presets": [
+    {
+      "canonical_id": "general",
+      "purpose": "Workspace baseline, exploration, task decomposition, and core engineering safety.",
+      "aliases": [
+        "bootstrap",
+        "explore"
+      ],
+      "default_install_tiers": [
+        "primary",
+        "required_safety_deps"
+      ],
+      "tiers": {
+        "primary": [
+          "folder-scaffold-organizer",
+          "plan-first-debugger",
+          "first-principles-tutor"
+        ],
+        "required_safety_deps": [
+          "token-budget-guard"
+        ],
+        "supporting": [
+          "git-branch-hygiene",
+          "world-explorer-mental-models"
+        ],
+        "optional": [
+          "sota-radar-researcher",
+          "technical-writing"
+        ]
+      }
+    },
+    {
+      "canonical_id": "software-engineering",
+      "purpose": "End-to-end TDD feature development, design plans, code review, and CI/CD engineering.",
+      "aliases": [
+        "coding",
+        "code-review"
+      ],
+      "default_install_tiers": [
+        "primary",
+        "required_safety_deps"
+      ],
+      "tiers": {
+        "primary": [
+          "software-engineering-workflow"
+        ],
+        "required_safety_deps": [
+          "token-budget-guard"
+        ],
+        "supporting": [
+          "plan-first-debugger",
+          "git-branch-hygiene",
+          "folder-scaffold-organizer"
+        ],
+        "optional": [
+          "technical-writing",
+          "humanizer"
+        ]
+      }
+    },
+    {
+      "canonical_id": "debugging",
+      "purpose": "Low-overhead root-cause debugging and regression triage without feature-planning bloat.",
+      "aliases": [],
+      "default_install_tiers": [
+        "primary",
+        "required_safety_deps"
+      ],
+      "tiers": {
+        "primary": [
+          "plan-first-debugger"
+        ],
+        "required_safety_deps": [
+          "token-budget-guard"
+        ],
+        "supporting": [
+          "software-engineering-workflow",
+          "git-branch-hygiene"
+        ],
+        "optional": [
+          "embedded-bringup"
+        ]
+      }
+    },
+    {
+      "canonical_id": "agent-skills-management",
+      "purpose": "Authoring, auditing, evaluation, and workspace structuring of local Agent Skills (Objective 16).",
+      "aliases": [
+        "meta"
+      ],
+      "default_install_tiers": [
+        "primary",
+        "required_safety_deps"
+      ],
+      "tiers": {
+        "primary": [
+          "skill-architect",
+          "folder-scaffold-organizer"
+        ],
+        "required_safety_deps": [
+          "token-budget-guard"
+        ],
+        "supporting": [
+          "plan-first-debugger",
+          "git-branch-hygiene"
+        ],
+        "optional": [
+          "software-engineering-workflow",
+          "technical-writing"
+        ]
+      }
+    },
+    {
+      "canonical_id": "research",
+      "purpose": "Problem formulation, hypothesis/counterexample design, SOTA positioning, and method critique.",
+      "aliases": [],
+      "default_install_tiers": [
+        "primary",
+        "required_safety_deps"
+      ],
+      "tiers": {
+        "primary": [
+          "scientific-research-methodology",
+          "sota-radar-researcher"
+        ],
+        "required_safety_deps": [
+          "token-budget-guard"
+        ],
+        "supporting": [
+          "scientific-dl-experiment-rigor",
+          "paper-dissector-reproducer",
+          "citation-verification"
+        ],
+        "optional": [
+          "academic-peer-review",
+          "world-explorer-mental-models"
+        ]
+      }
+    },
+    {
+      "canonical_id": "research-review",
+      "purpose": "Confidentiality-gated academic peer review, referee simulation, and rebuttal crafting.",
+      "aliases": [],
+      "default_install_tiers": [
+        "primary",
+        "required_safety_deps"
+      ],
+      "tiers": {
+        "primary": [
+          "academic-peer-review",
+          "scientific-research-methodology"
+        ],
+        "required_safety_deps": [
+          "token-budget-guard"
+        ],
+        "supporting": [
+          "citation-verification",
+          "sota-radar-researcher"
+        ],
+        "optional": [
+          "paper-dissector-reproducer",
+          "humanizer"
+        ]
+      }
+    },
+    {
+      "canonical_id": "literature-review",
+      "purpose": "PRISMA-compliant systematic surveys, multi-database tracking, and BibTeX/DOI verification.",
+      "aliases": [],
+      "default_install_tiers": [
+        "primary",
+        "required_safety_deps"
+      ],
+      "tiers": {
+        "primary": [
+          "sota-radar-researcher",
+          "citation-verification"
+        ],
+        "required_safety_deps": [
+          "token-budget-guard"
+        ],
+        "supporting": [
+          "paper-dissector-reproducer",
+          "scientific-research-methodology"
+        ],
+        "optional": [
+          "pdf"
+        ]
+      }
+    },
+    {
+      "canonical_id": "paper-writing",
+      "purpose": "Publication-ready LaTeX/BibTeX papers for ML/Systems/IEEE venues with verified citations.",
+      "aliases": [],
+      "default_install_tiers": [
+        "primary",
+        "required_safety_deps"
+      ],
+      "tiers": {
+        "primary": [
+          "latex-paper-workflow",
+          "citation-verification"
+        ],
+        "required_safety_deps": [
+          "token-budget-guard"
+        ],
+        "supporting": [
+          "scientific-visualization",
+          "academic-peer-review",
+          "sota-radar-researcher"
+        ],
+        "optional": [
+          "humanizer",
+          "pdf",
+          "scientific-dl-experiment-rigor"
+        ]
+      }
+    },
+    {
+      "canonical_id": "paper-reproduction",
+      "purpose": "Equation-by-equation paper dissection and deterministic baseline implementation.",
+      "aliases": [],
+      "default_install_tiers": [
+        "primary",
+        "required_safety_deps"
+      ],
+      "tiers": {
+        "primary": [
+          "paper-dissector-reproducer",
+          "scientific-dl-experiment-rigor"
+        ],
+        "required_safety_deps": [
+          "token-budget-guard"
+        ],
+        "supporting": [
+          "plan-first-debugger",
+          "math-engineering-verification",
+          "git-branch-hygiene"
+        ],
+        "optional": [
+          "pdf",
+          "computer-vision-workflow"
+        ]
+      }
+    },
+    {
+      "canonical_id": "report-writing",
+      "purpose": "Bilingual Vietnamese/English lab, thesis, capstone, and engineering reports in DOCX/PDF/MD.",
+      "aliases": [
+        "report"
+      ],
+      "default_install_tiers": [
+        "primary",
+        "required_safety_deps"
+      ],
+      "tiers": {
+        "primary": [
+          "academic-report-and-paper-writer",
+          "docx",
+          "pdf"
+        ],
+        "required_safety_deps": [
+          "token-budget-guard"
+        ],
+        "supporting": [
+          "technical-writing",
+          "scientific-visualization",
+          "humanizer",
+          "internal-comms"
+        ],
+        "optional": [
+          "xlsx",
+          "pptx",
+          "citation-verification"
+        ]
+      }
+    },
+    {
+      "canonical_id": "presentation",
+      "purpose": "Research talks, defense decks, speaker notes, and high-clarity visual slide decks (PPTX/Beamer).",
+      "aliases": [],
+      "default_install_tiers": [
+        "primary",
+        "required_safety_deps"
+      ],
+      "tiers": {
+        "primary": [
+          "pptx",
+          "scientific-visualization"
+        ],
+        "required_safety_deps": [
+          "token-budget-guard"
+        ],
+        "supporting": [
+          "academic-report-and-paper-writer",
+          "latex-paper-workflow"
+        ],
+        "optional": [
+          "pdf",
+          "humanizer"
+        ]
+      }
+    },
+    {
+      "canonical_id": "academic-study",
+      "purpose": "First-principles conceptual learning, Feynman/Socratic tutoring, and textbook decomposition.",
+      "aliases": [
+        "study"
+      ],
+      "default_install_tiers": [
+        "primary",
+        "required_safety_deps"
+      ],
+      "tiers": {
+        "primary": [
+          "first-principles-tutor"
+        ],
+        "required_safety_deps": [
+          "token-budget-guard"
+        ],
+        "supporting": [
+          "math-engineering-verification",
+          "exam-and-lab-strategist"
+        ],
+        "optional": [
+          "pdf",
+          "world-explorer-mental-models"
+        ]
+      }
+    },
+    {
+      "canonical_id": "mathematics",
+      "purpose": "Formal math/engineering derivations, SymPy/NumPy verification, dimensions, and numerical stability.",
+      "aliases": [],
+      "default_install_tiers": [
+        "primary",
+        "required_safety_deps"
+      ],
+      "tiers": {
+        "primary": [
+          "math-engineering-verification"
+        ],
+        "required_safety_deps": [
+          "token-budget-guard"
+        ],
+        "supporting": [
+          "first-principles-tutor",
+          "scientific-visualization"
+        ],
+        "optional": [
+          "analytics-data-analysis"
+        ]
+      }
+    },
+    {
+      "canonical_id": "exam-preparation",
+      "purpose": "Active recall, spaced repetition (Anki), mock exams, mistake logs, and lab checklists.",
+      "aliases": [
+        "laboratory"
+      ],
+      "default_install_tiers": [
+        "primary",
+        "required_safety_deps"
+      ],
+      "tiers": {
+        "primary": [
+          "exam-and-lab-strategist"
+        ],
+        "required_safety_deps": [
+          "token-budget-guard"
+        ],
+        "supporting": [
+          "first-principles-tutor",
+          "math-engineering-verification",
+          "academic-report-and-paper-writer"
+        ],
+        "optional": [
+          "pdf"
+        ]
+      }
+    },
+    {
+      "canonical_id": "machine-learning",
+      "purpose": "Supervised/deep learning pipelines, PyTorch/Lightning training rigor, and tabular/Kaggle workflows.",
+      "aliases": [
+        "deep-learning",
+        "dl",
+        "kaggle"
+      ],
+      "default_install_tiers": [
+        "primary",
+        "required_safety_deps"
+      ],
+      "tiers": {
+        "primary": [
+          "scientific-dl-experiment-rigor",
+          "analytics-data-analysis"
+        ],
+        "required_safety_deps": [
+          "token-budget-guard"
+        ],
+        "supporting": [
+          "scientific-visualization",
+          "software-engineering-workflow",
+          "plan-first-debugger",
+          "math-engineering-verification"
+        ],
+        "optional": [
+          "computer-vision-workflow",
+          "paper-dissector-reproducer",
+          "git-branch-hygiene"
+        ]
+      }
+    },
+    {
+      "canonical_id": "continual-learning",
+      "purpose": "Class-incremental learning, ViT/LoRA/AdaptFormer research, forgetting/BWT/FWT & drift evaluation.",
+      "aliases": [],
+      "default_install_tiers": [
+        "primary",
+        "required_safety_deps"
+      ],
+      "tiers": {
+        "primary": [
+          "scientific-dl-experiment-rigor",
+          "paper-dissector-reproducer",
+          "sota-radar-researcher"
+        ],
+        "required_safety_deps": [
+          "token-budget-guard"
+        ],
+        "supporting": [
+          "scientific-research-methodology",
+          "computer-vision-workflow",
+          "scientific-visualization",
+          "git-branch-hygiene"
+        ],
+        "optional": [
+          "latex-paper-workflow",
+          "academic-peer-review",
+          "citation-verification"
+        ]
+      }
+    },
+    {
+      "canonical_id": "computer-vision",
+      "purpose": "OpenCV pipelines, ViT/CLIP/SAM segmentation & detection, and leak-free image/video splits.",
+      "aliases": [],
+      "default_install_tiers": [
+        "primary",
+        "required_safety_deps"
+      ],
+      "tiers": {
+        "primary": [
+          "computer-vision-workflow",
+          "scientific-dl-experiment-rigor"
+        ],
+        "required_safety_deps": [
+          "token-budget-guard"
+        ],
+        "supporting": [
+          "scientific-visualization",
+          "sim-to-real-edge-ai"
+        ],
+        "optional": [
+          "plan-first-debugger",
+          "analytics-data-analysis"
+        ]
+      }
+    },
+    {
+      "canonical_id": "data-analysis",
+      "purpose": "Exploratory data analysis, schema/leakage profiling, statistics, and spreadsheet integration.",
+      "aliases": [
+        "analytics"
+      ],
+      "default_install_tiers": [
+        "primary",
+        "required_safety_deps"
+      ],
+      "tiers": {
+        "primary": [
+          "analytics-data-analysis"
+        ],
+        "required_safety_deps": [
+          "token-budget-guard"
+        ],
+        "supporting": [
+          "scientific-visualization",
+          "xlsx",
+          "math-engineering-verification"
+        ],
+        "optional": [
+          "scientific-research-methodology",
+          "pptx"
+        ]
+      }
+    },
+    {
+      "canonical_id": "visualization",
+      "purpose": "Publication figures (PDF/SVG/Matplotlib/Seaborn/Plotly), uncertainty intervals, and Mermaid/TikZ diagrams.",
+      "aliases": [],
+      "default_install_tiers": [
+        "primary",
+        "required_safety_deps"
+      ],
+      "tiers": {
+        "primary": [
+          "scientific-visualization"
+        ],
+        "required_safety_deps": [
+          "token-budget-guard"
+        ],
+        "supporting": [
+          "analytics-data-analysis",
+          "latex-paper-workflow",
+          "pptx"
+        ],
+        "optional": [
+          "math-engineering-verification"
+        ]
+      }
+    },
+    {
+      "canonical_id": "esp32",
+      "purpose": "ESP32/ESP32-S3/ESP32-CAM firmware (ESP-IDF/PlatformIO/FreeRTOS), OV2640, I2S audio, and bring-up.",
+      "aliases": [],
+      "default_install_tiers": [
+        "primary",
+        "required_safety_deps"
+      ],
+      "tiers": {
+        "primary": [
+          "esp32-firmware",
+          "embedded-bringup"
+        ],
+        "required_safety_deps": [
+          "token-budget-guard"
+        ],
+        "supporting": [
+          "sim-to-real-edge-ai",
+          "plan-first-debugger",
+          "software-engineering-workflow"
+        ],
+        "optional": [
+          "computer-vision-workflow",
+          "git-branch-hygiene"
+        ]
+      }
+    },
+    {
+      "canonical_id": "stm32",
+      "purpose": "STM32 CubeMX/HAL/LL/CMSIS/CMake firmware, DMA/NVIC/clock configuration, and board bring-up.",
+      "aliases": [],
+      "default_install_tiers": [
+        "primary",
+        "required_safety_deps"
+      ],
+      "tiers": {
+        "primary": [
+          "stm32-firmware",
+          "embedded-bringup"
+        ],
+        "required_safety_deps": [
+          "token-budget-guard"
+        ],
+        "supporting": [
+          "sim-to-real-edge-ai",
+          "plan-first-debugger",
+          "software-engineering-workflow"
+        ],
+        "optional": [
+          "git-branch-hygiene"
+        ]
+      }
+    },
+    {
+      "canonical_id": "fpga",
+      "purpose": "Synthesizable Verilog/SystemVerilog/VHDL RTL architecture, self-checking testbenches, simulation, and STA.",
+      "aliases": [],
+      "default_install_tiers": [
+        "primary",
+        "required_safety_deps"
+      ],
+      "tiers": {
+        "primary": [
+          "rtl-systemverilog-mentor"
+        ],
+        "required_safety_deps": [
+          "token-budget-guard"
+        ],
+        "supporting": [
+          "software-engineering-workflow",
+          "plan-first-debugger"
+        ],
+        "optional": [
+          "embedded-bringup",
+          "sim-to-real-edge-ai"
+        ]
+      }
+    },
+    {
+      "canonical_id": "edge-ai",
+      "purpose": "TinyML, INT8/INT4 quantization, ESP-DL/STM32Cube.AI parity checks, and MCU deployment constraints.",
+      "aliases": [
+        "embedded"
+      ],
+      "default_install_tiers": [
+        "primary",
+        "required_safety_deps"
+      ],
+      "tiers": {
+        "primary": [
+          "sim-to-real-edge-ai",
+          "embedded-bringup"
+        ],
+        "required_safety_deps": [
+          "token-budget-guard"
+        ],
+        "supporting": [
+          "esp32-firmware",
+          "stm32-firmware",
+          "computer-vision-workflow"
+        ],
+        "optional": [
+          "scientific-dl-experiment-rigor",
+          "plan-first-debugger"
+        ]
+      }
+    },
+    {
+      "canonical_id": "ai-hardware",
+      "purpose": "FPGA-based quantized CNN/transformer accelerators, systolic arrays, fixed-point RTL, and verification.",
+      "aliases": [
+        "fpga-ai"
+      ],
+      "default_install_tiers": [
+        "primary",
+        "required_safety_deps"
+      ],
+      "tiers": {
+        "primary": [
+          "rtl-systemverilog-mentor",
+          "sim-to-real-edge-ai"
+        ],
+        "required_safety_deps": [
+          "token-budget-guard"
+        ],
+        "supporting": [
+          "scientific-dl-experiment-rigor",
+          "math-engineering-verification"
+        ],
+        "optional": [
+          "plan-first-debugger"
+        ]
+      }
+    }
+  ],
+  "legacy_v4_1_presets": {
+    "bootstrap": {
+      "resolved_to": [
+        "folder-scaffold-organizer",
+        "token-budget-guard",
+        "git-branch-hygiene"
+      ],
+      "notes": "V4.1 exact member list preserved in compat flag",
+      "canonical_preset": "general"
+    },
+    "study": {
+      "resolved_to": [
+        "first-principles-tutor",
+        "exam-and-lab-strategist"
+      ],
+      "notes": "Routes to canonical academic-study (supporting includes exam-and-lab-strategist)",
+      "canonical_preset": "academic-study"
+    },
+    "research": {
+      "resolved_to": [
+        "paper-dissector-reproducer",
+        "sota-radar-researcher",
+        "academic-report-and-paper-writer",
+        "humanizer"
+      ],
+      "notes": "Upgraded in V5 to scientific-research-methodology + sota-radar-researcher default",
+      "canonical_preset": "research"
+    },
+    "dl": {
+      "resolved_to": [
+        "scientific-dl-experiment-rigor",
+        "paper-dissector-reproducer",
+        "sota-radar-researcher",
+        "git-branch-hygiene",
+        "token-budget-guard"
+      ],
+      "notes": "Alias to machine-learning; use continual-learning for CIL papers/repro",
+      "canonical_preset": "machine-learning"
+    },
+    "embedded": {
+      "resolved_to": [
+        "embedded-bringup",
+        "sim-to-real-edge-ai",
+        "plan-first-debugger",
+        "academic-report-and-paper-writer",
+        "git-branch-hygiene",
+        "token-budget-guard"
+      ],
+      "notes": "Split by chip in V5 into esp32, stm32, and edge-ai",
+      "canonical_preset": "edge-ai"
+    },
+    "fpga-ai": {
+      "resolved_to": [
+        "rtl-systemverilog-mentor",
+        "sim-to-real-edge-ai",
+        "scientific-dl-experiment-rigor",
+        "exam-and-lab-strategist",
+        "token-budget-guard"
+      ],
+      "notes": "Alias to canonical ai-hardware (rtl-systemverilog-mentor now includes verification references)",
+      "canonical_preset": "ai-hardware"
+    },
+    "explore": {
+      "resolved_to": [
+        "world-explorer-mental-models",
+        "sota-radar-researcher",
+        "first-principles-tutor"
+      ],
+      "notes": "Routes to general with world-explorer-mental-models in supporting",
+      "canonical_preset": "general"
+    },
+    "meta": {
+      "resolved_to": [
+        "skill-architect",
+        "folder-scaffold-organizer",
+        "token-budget-guard",
+        "plan-first-debugger",
+        "git-branch-hygiene"
+      ],
+      "notes": "Alias to agent-skills-management",
+      "canonical_preset": "agent-skills-management"
+    },
+    "office": {
+      "resolved_to": [
+        "pdf",
+        "docx",
+        "pptx",
+        "xlsx"
+      ],
+      "notes": "Handled explicitly via legacy_v4_1_presets override when calling -Preset office so pptx and xlsx are never dropped"
+    },
+    "report": {
+      "resolved_to": [
+        "technical-writing",
+        "academic-report-and-paper-writer",
+        "internal-comms",
+        "docx",
+        "pdf"
+      ],
+      "notes": "Alias to canonical report-writing",
+      "canonical_preset": "report-writing"
+    },
+    "analytics": {
+      "resolved_to": [
+        "analytics-data-analysis",
+        "xlsx",
+        "pptx"
+      ],
+      "notes": "Alias to canonical data-analysis",
+      "canonical_preset": "data-analysis"
+    }
+  }
+}

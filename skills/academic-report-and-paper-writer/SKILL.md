@@ -1,48 +1,41 @@
 ---
 name: academic-report-and-paper-writer
-description: >-
-  Draft, cross-verify, peer-review, and coordinate capstone reports,
-  technical/lab reports, slide decks (.docx/.pptx/.tex/.md), cumulative work
-  logs, and conference papers. Use when writing new reports with
-  evidence-mapped outlines, doing scoped section edits, auditing code/logs
-  against prose, or coordinating office exporters. Do NOT use for editing
-  source code, debugging builds, tutoring, or standalone general prose rewrites.
+description: Use when drafting or auditing structured academic, lab, capstone, internship, thesis, progress, or engineering reports (Word .docx, PDF, Markdown) in Vietnamese or English, including TOC, figure/table numbering, and code appendices. Not for LaTeX conference papers/BibTeX (use latex-paper-workflow) or standalone slides (use pptx).
 ---
 
-# Academic Report, Work-Log & Paper Writer
+# Academic, Capstone & Technical Report Writer (V5)
 
-Produce technical/lab reports, presentation decks, append-only work logs, and conference manuscripts strictly matching verified code, configs, schematics, and logs. Match the user's prompt language in responses; retain canonical English technical terms in parentheses when replying in non-English.
+Produce factual, audit-traceable reports in **Vietnamese or English** (`.docx`, `.pdf`, Markdown) aligned to project rubrics, workspace code, configs, schematics, and execution logs.
 
-## Two-Mode Smart Reporting Workflow
+**Sibling Boundaries:**
+- For LaTeX (`.tex`), BibTeX/BibLaTeX, TikZ, conference/journal manuscripts (`IEEE/ACM/NeurIPS/ICML/ICLR/ACL`), and response-PDF typesetting -> `latex-paper-workflow`.
+- For confidential peer refereeing, claim-evidence matrices, and drafting rebuttal arguments -> `academic-peer-review`.
+- For standalone slide decks (`pptx`) or pure developer tutorials (`technical-writing`), treat this skill as Supporting only if quoting verified workspace metrics.
 
-Select **Fast Mode** or **Deep Mode** upfront—never force multi-question interrogation on scoped edits, and never block direct-completion requests when evidence suffices:
+## Core Execution Workflow
 
-| Mode | When to Use | Workflow | Pause Policy |
-| :--- | :--- | :--- | :--- |
-| **Fast Mode** | Single-section edit, prose polish, numeric update, slide-note tweak, append-only `WORKLOG.md` entry | Inspect target scope -> verify facts/units -> edit only requested section | **0 questions** when facts exist; **skip** outline pause |
-| **Deep Mode (4 Stages)** | New multi-section report, capstone/lab deliverable, paper draft, or full slide deck | **1.** Read all docs, code, configs, logs, rubric -> **2.** Conditional reverse interview -> **3.** Evidence-mapped outline -> **4.** Pre-draft Fact-Lock + write + post-export check | Pause at Stage 3 **only** if user requested outline approval or a major structural decision blocks drafting; otherwise complete end-to-end |
+### Step 1: Select Scope Mode & Precedence
+Choose immediately from user intent:
+- **Fast Mode** (single-section edit, prose polish, numeric update, appending chronological `WORKLOG.md` or defense Q&A): ask `0` questions when facts exist on disk, skip outlining, and preserve untouched numbers, tags, and formatting.
+- **Deep Mode** (new lab report, thesis, capstone, system design spec, firmware/hardware doc, or proposal): execute Stages 1–4 in [report-factcheck-protocol.md](./references/report-factcheck-protocol.md).
 
-See [report-factcheck-protocol.md](./references/report-factcheck-protocol.md) for the full 4-stage protocol and six-point cross-verification checklist.
+Resolve conflicts strictly in order:
+`1. Explicit User Request > 2. Rubric / Provided Template > 3. Verified Workspace Ground Truth > 4. Primary Skill Rules > 5. Supporting / Third-Party Defaults`.
 
-## Ground-Truth Parity, Sim-vs-Real Split & Scoped Discipline
+### Step 2: Read Template & Lock Workspace Evidence
+Before drafting:
+1. Read user-provided templates/rubrics (`.docx`/`.pdf`/`.md`), source code (`src/`, `firmware/`, `rtl/`), configs (`configs/*.yaml`, `*.ioc`, headers), and latest logs (`results/`, `outputs/`, `logs/`).
+2. Ask **at most 1 short batch** only for blocking gaps absent on disk (submitter names, target course rubric, unstored hardware logs). Never recycle board names or author lists from unrelated repos.
+3. Separate suites (`Normal DUT` vs `SELFTEST`) and build a **Pre-Draft Fact-Lock Ledger** tagging every claim: `[Real-Measured]`, `[Simulated]`, `[Prior-Log]`, `[Untested]`, or `[Missing: <needed item>]`. Never extrapolate simulated numbers onto hardware columns.
 
-1. **Pre-Draft Fact-Lock & Contradiction Surfacing:** Before drafting prose, reconcile configs, hardware revisions, arithmetic, units (`ms` vs `us`, `Mbps` vs `MB/s`), and latest logs. Explicitly flag **missing, wrong, or contradictory** numbers (`[Missing]`) instead of inventing statistics or smoothing mismatches.
-2. **Simulation vs. Real-Hardware & Suite Separation:** Keep `[Simulated]`, `[Real-Measured]`, `[Prior-Log]`, `[Paper-Reported]`, `[Shop-Listed]`, `[Datasheet]`, `[Proposed]`, and `[Untested]` distinct—never transfer Arduino UNO results into ESP32-S3 columns or claim simulated RL results on real robots. Separate intentional `SELFTEST` fault injections from normal DUT passes and unrun test IDs.
-3. **Scoped Edits & Conditional Formatting:** When revising one section, preserve untouched sections, numbers, units, conditions, captions, and tags intact. Apply specific typography (e.g., Times New Roman 14 pt) **only** when mandated by active rubric/template/prompt; append chronologically to work logs without overwriting prior entries.
+### Step 3: Structure & Document Engineering
+Verify the deliverable covers required structural elements (details in [vietnamese-report-templates.md](./references/vietnamese-report-templates.md)):
+- **Front Matter:** Standard/provided cover page, auto Table of Contents (`TOC`), List of Figures, List of Tables, List of Abbreviations, consistent chapter numbering.
+- **Body & Floats:** Numbered chapters/figures/tables (`Figure 1.1`, `Bảng 2.1`), valid internal cross-references, legible equations, block/algorithm diagrams, and source code appendices cleanly fenced or linked.
+- **Exports & Formats:** Pair with `docx`, `pdf`, `xlsx`, or `pptx` (when preparing defense slides + speaker notes + Q&A from the report). Apply Windows PowerShell 5.1 export translations in [skill-routing-and-windows-export.md](./references/skill-routing-and-windows-export.md).
 
-## Skill Coordination, Conflict Precedence & Windows Export Gate
-
-- **Selective Loading & Precedence:** Load only Primary + needed Supporting skill(s) (never load all 23 skills by default). Resolve conflicts strictly by: **User Request > Active Rubric/Template > Verified Project Ground Truth > Primary Skill > Supporting/Third-Party Defaults**.
-- **Role Boundaries:** Own academic/report structure, ground-truth parity, and verification; delegate pure developer tutorials/architecture prose to `technical-writing`, team 3P updates to `internal-comms`, EDA/plots to `analytics-data-analysis`, ML experiment rigor to `scientific-dl-experiment-rigor`, prose polish to `humanizer` (preserving literal terms *robust*, *gating*, *key* and ignoring `technical-writing` *"no bullets"* overrides when rubrics/reports require bullets), and file generation/QA to `docx`/`pdf`/`pptx`/`xlsx`.
-- **Windows Interop & Verification Gate:** On Windows PowerShell 5.1, probe CLIs/packages first (`Get-Command`, `importlib.util.find_spec`), convert third-party POSIX Bash commands to PowerShell/Python, avoid hard-coded personal paths, and **never** report `.docx/.pdf/.pptx/.xlsx`/LaTeX outputs complete until verifying file integrity on disk (explicitly noting missing visual render tools if `soffice`/`pdftoppm` are unavailable). See [skill-routing-and-windows-export.md](./references/skill-routing-and-windows-export.md).
-
-## Structure, Peer-Review & Academic Prose Hygiene
-
-| Document Section | Core Questions Answered | Common Rejection / Point-Loss Traps |
-| :--- | :--- | :--- |
-| **Abstract** | Problem -> Prior gap -> Proposed fix -> Key numbers | Overloading implementation minutiae |
-| **Related Work** | Grouped approaches -> How this work differs | Flat chronological laundry list |
-| **Experiments** | Matched baselines, `mean ± std`, ablations, compute | Confounders, sim/hardware conflation, single-seed claims |
-| **Limitations** | Failure modes, narrow assumptions, hardware/cost | Missing section or defensive excuses |
-
-Draft in plain, evidence-bounded prose (avoid *not-X-but-Y* framing, inflated significance, shallow `-ing` filler, and chatbot wrappers) while keeping explicit cross-references (*"Table 1 compares..."*) and literal technical terms, then audit against [reviewer-rubric.md](./references/reviewer-rubric.md).
+### Step 4: Pre-Release Quality & Visual Verification Gate
+Never declare a report ready without verifying:
+- [ ] Zero fabricated logs, citations, hardware measurements, or extrapolated claims; unresolved fields marked `[Missing: ...]`.
+- [ ] Derived percentages, units (`ms` vs `us`, `Mbps` vs `MB/s`), and code-to-config parameters match ground truth.
+- [ ] Output file opens (`> 0` bytes), Unicode/Vietnamese diacritics preserve intact without font substitution glyphs, margins do not overflow, tables/formulas/figures are unclipped, and internal cross-references resolve. Explicitly disclose if `soffice`/`pdftoppm` visual page rendering is unavailable on host.
