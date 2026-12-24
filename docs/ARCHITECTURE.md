@@ -4,7 +4,7 @@
 
 | Tệp | Vai trò | Vị trí |
 |---|---|---|
-| `skills-manifest.json` | Danh mục `33` skill, `24` canonical presets, `14` aliases, `11` legacy presets, `verification_evidence` và SHA-256 cây | `manifests/skills-manifest.json` |
+| `skills-manifest.json` | Danh mục `34` skill, `25` canonical presets, `14` aliases, `11` legacy presets, `verification_evidence` và SHA-256 cây | `manifests/skills-manifest.json` |
 | `upstream-lock.json` | Khóa commit SHA, URL và license của `25` repository bên ngoài đã audit | `manifests/upstream-lock.json` |
 | `installed-skills.json` | Sổ theo dõi quyền sở hữu & hash các skill do thư viện cài trong từng project | `<Project>/.agents/installed-skills.json` |
 
@@ -40,6 +40,6 @@ use-skills.ps1 (root launcher)
 
 ## 5. Điểm khác biệt với V4.1
 
-- Mở rộng `23 → 33` skills (`+10` skill chuyên môn hóa; tách `latex-paper-workflow` khỏi `academic-report-and-paper-writer`).
-- Nâng cấp `11` preset V4.1 thành `24` canonical presets + `14` controlled aliases + giữ nguyên tương thích ngược `11` legacy presets (riêng `-Preset office` luôn phân giải đủ `pdf, docx, pptx, xlsx`).
+- Mở rộng `23 → 33 → 34` skills (`+10` chuyên môn hóa V5, `+1` `domain-skill-builder` kèm `.domain-kb/` độc lập; xem [DOMAIN_BUILDER_ARCHITECTURE.md](DOMAIN_BUILDER_ARCHITECTURE.md)).
+- Nâng cấp `11` preset V4.1 thành `25` canonical presets + `14` controlled aliases + giữ nguyên tương thích ngược `11` legacy presets (riêng `-Preset office` luôn phân giải đủ `pdf, docx, pptx, xlsx`).
 - Cả Codex CLI và Antigravity dùng chung đường dẫn discovery `<Project>\.agents\skills\<skill-name>\SKILL.md`.

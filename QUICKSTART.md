@@ -1,17 +1,17 @@
 # Hướng dẫn nhanh trong 5 phút (`QUICKSTART.md`)
 
-Tài liệu này giúp bạn dùng **Personal AI Skills Library V5.0-RC3-Hardened** *(Controlled Use)* mà không cần nhớ nhiều lệnh. Mọi ví dụ đều đã đối chiếu với tham số thực tế của `use-skills.ps1`.
+Tài liệu này giúp bạn dùng **Personal AI Skills Library `V5.0-RC3-Hardened` (`domain-skill-builder` `5.0.0-db4` Follow-up)** *(phiên bản chính sử dụng cá nhân — `CONDITIONAL GO`)* mà không cần nhớ nhiều lệnh. Mọi ví dụ đều đã đối chiếu với tham số thực tế của `use-skills.ps1`.
 
 ---
 
 ## 1. Thư viện này là gì?
 
-Đây là bộ **33 kỹ năng (Agent Skills)** và **24 preset** dùng cho **Codex CLI** và **Antigravity**, được cài **cục bộ vào từng project** (`<Project>\.agents\skills\`). Thư viện dùng **tiếng Anh kỹ thuật cho hướng dẫn nội bộ** và **mặc định trả lời bằng tiếng Việt** (tự động cài `.agents\rules\language-policy.md` và `AGENTS.md` nếu project chưa có; không bao giờ ghi đè `AGENTS.md` cá nhân).
+Đây là bộ **34 kỹ năng (Agent Skills)** và **25 preset** dùng cho **Codex CLI** và **Antigravity**, được cài **cục bộ vào từng project** (`<Project>\.agents\skills\`). Thư viện dùng **tiếng Anh kỹ thuật cho hướng dẫn nội bộ** và **mặc định trả lời bằng tiếng Việt** (tự động cài `.agents\rules\language-policy.md` và `AGENTS.md` nếu project chưa có; không bao giờ ghi đè `AGENTS.md` cá nhân).
 
 ## 2. Cách tải về
 
-- Clone repository này hoặc giải nén gói `Personal-AI-Skills-Library-V5.0-RC3-Hardened-Promoted.zip` vào một thư mục cố định.
-- Có thể tự kiểm tra toàn vẹn bằng `CHECKSUMS.sha256` đi kèm **bên trong** thư mục gốc.
+- Clone trực tiếp nhánh `main` từ GitHub (`https://github.com/nguyenthanhsang2306/newversion.git`) hoặc tải về một thư mục cố định trên máy (hoặc cài riêng `domain-skill-builder` qua `npx skills add nguyenthanhsang2306/newversion --skill domain-skill-builder --agent antigravity codex --copy`).
+- Tự kiểm tra toàn vẹn bằng `CHECKSUMS.sha256` đi kèm **bên trong** thư mục gốc (`$env:REQUIRE_INTERNAL_CHECKSUMS='1'; python -B -m unittest tests/test_release_integrity.py`).
 - Không cần quyền Administrator, không cần cài global.
 
 > **Nâng cấp project cũ (`OUTDATED`):** Chạy `.\use-skills.ps1 -Verify -Target "D:\DuAn"` để kiểm tra trạng thái (`UP-TO-DATE`/`OUTDATED`/`MODIFIED`/`UNMANAGED`/`CONFLICT`/`MISSING`/`VERIFIED`), sau đó chạy `.\use-skills.ps1 -Upgrade -Target "D:\DuAn" -Preview` trước khi nâng cấp thật (hoặc chọn mục **`13`** trong menu).
@@ -56,8 +56,16 @@ Hoặc chọn mục **`1`** / **`2`** trong menu tương tác.
 ## 6. Cách chọn preset
 
 ```powershell
-# Liệt kê 24 canonical presets, 14 aliases và 11 preset V4.1 legacy
+# Liệt kê 25 canonical presets, 14 aliases và 11 preset V4.1 legacy
 .\use-skills.ps1 -ListPresets
+
+# Tự nghiên cứu & sinh bộ skill/KB cục bộ cho môn học hoặc project mới (QUICK / STANDARD mặc định / DEEP)
+.\use-skills.ps1 -Preset domain-builder -Target "D:\HocTap\DigitalLogic" -Preview
+.\use-skills.ps1 -Skill domain-skill-builder -Target "D:\HocTap\DigitalLogic" -Preview
+# Sau khi cài vào project, dùng câu lệnh tự nhiên để chọn chế độ:
+# - QUICK:    "Nghiên cứu nhanh môn Digital Logic và tạo skill cơ bản từ slide."
+# - STANDARD: "Tìm tài liệu chính thống và tạo skill firmware cho ESP32-S3 Camera."
+# - DEEP:     "Nghiên cứu chuyên sâu toàn văn PEFT Continual Learning phục vụ viết paper."
 
 # Mặc định chỉ cài tầng primary + token-budget-guard
 .\use-skills.ps1 -Preset continual-learning -Target "D:\DuAn\MyPaper" -Preview
@@ -89,7 +97,7 @@ Sau đó mở project `D:\DuAn\MyApp` trong Codex CLI; Codex sẽ quét thư m�
 ## 9. Cách sử dụng với project có sẵn (An toàn Git)
 
 1. Luôn chạy `-Preview` (hoặc `-WhatIf`) trước để kiểm tra xem có xung đột với thư mục tự viết trong `.agents\skills\` hay không.
-2. Installer **không** sửa `.gitignore` chung; nó chỉ tự động thêm `/.agents/` và `/.agents-tx/` vào `.git/info/exclude` cục bộ.
+2. Installer **không** sửa `.gitignore` chung; nó chỉ tự động thêm `/.agents/`, `/.agents-tx/` và `/.domain-kb/` vào `.git/info/exclude` cục bộ. Ngoài ra `domain-skill-builder` tự kiểm tra trạng thái Git cục bộ qua `git_privacy.py` trước khi ghi `.domain-kb/`.
 3. Nếu project là **Git linked worktree**, thêm `-AllowSharedGitExclude`; nếu project nằm sâu trong **thư mục con của repo cha**, thêm `-AllowParentGitExclude`; hoặc bỏ qua bằng `-SkipGitExclude`.
 4. Kiểm tra toàn vẹn sau khi cài:
    ```powershell

@@ -1,7 +1,7 @@
 {
   "schema_version": "5.0.0",
   "release_version": "V5.0-RC3-Hardened",
-  "canonical_presets_count": 24,
+  "canonical_presets_count": 25,
   "controlled_aliases_count": 14,
   "legacy_v4_1_presets_count": 11,
   "default_install_tiers": [
@@ -662,6 +662,35 @@
         ],
         "optional": [
           "plan-first-debugger"
+        ]
+      }
+    },
+    {
+      "canonical_id": "domain-builder",
+      "purpose": "Autonomous domain research, provenance-tracked local knowledge base (.domain-kb/), and specialized project-local Agent Skills generation/maintenance.",
+      "aliases": [],
+      "default_install_tiers": [
+        "primary",
+        "required_safety_deps"
+      ],
+      "tiers": {
+        "primary": [
+          "domain-skill-builder"
+        ],
+        "required_safety_deps": [
+          "token-budget-guard"
+        ],
+        "supporting": [
+          "skill-architect",
+          "sota-radar-researcher",
+          "citation-verification",
+          "scientific-research-methodology"
+        ],
+        "optional": [
+          "first-principles-tutor",
+          "exam-and-lab-strategist",
+          "paper-dissector-reproducer",
+          "scientific-dl-experiment-rigor"
         ]
       }
     }

@@ -296,10 +296,9 @@ function Get-GitValue($Dir,[string[]]$Arguments) {
     $ErrorActionPreference = 'Continue'
     $result = & git -C $Dir rev-parse @Arguments 2>$null
     if ($LASTEXITCODE -ne 0) {
-        # A non-repository normally returns 128. Git probes are advisory.
         $code = $LASTEXITCODE
         $global:LASTEXITCODE = 0
-        if ($code -eq 128 -and $Arguments[0] -eq '--is-inside-work-tree') { return }
+        if ($code -eq 128 -and $Arguments[0] -eq '--is-inside-work-tree' -and -not (Test-Path -LiteralPath (Join-Path $Dir '.git'))) { return }
         throw "Git rev-parse $Arguments failed (exit $code)."
     }
     if ($result -is [string]) { return $result }
@@ -328,8 +327,8 @@ function Get-LinkedGitCommonDir($Top,$DotGit) {
 
 function Sync-GitLocalExclude([bool]$Plan) {
     if ($SkipGitExclude -or -not (Get-Command git -CommandType Application -ErrorAction SilentlyContinue)) { return }
-    if ($env:GIT_DIR -or $env:GIT_WORK_TREE -or $env:GIT_COMMON_DIR) {
-        Write-Warning 'Skipping Git exclude with Git directory overrides.'
+    if ($env:GIT_DIR -or $env:GIT_WORK_TREE -or $env:GIT_COMMON_DIR -or $env:GIT_INDEX_FILE) {
+        Write-Warning 'Skipping Git exclude with Git directory/index overrides.'
         return
     }
     $probe = $Target
@@ -362,24 +361,202 @@ function Sync-GitLocalExclude([bool]$Plan) {
         if ($prefix -match '[\[\]*?\\\r\n]') { throw 'Unsafe characters in Git exclude path.' }
         $prefix += '/'
     }
-    $content = ''
-    if ([IO.File]::Exists($path)) {
-        $file = Get-Item -LiteralPath $path -Force
-        if ($file.LinkType) { throw "Linked Git exclude refused: $path" }
-        $content = [IO.File]::ReadAllText($path,$utf8)
+    $kbRel = "${prefix}.domain-kb"
+    $skRel = "${prefix}.agents/skills"
+    $ErrorActionPreference = 'Continue'
+    $pathspecs = @(":(literal)$kbRel",":(literal)${kbRel}/")
+    $skPathspecs = @(":(literal)$skRel",":(literal)${skRel}/")
+    $trackedKb = & git -C $top -c core.quotePath=false ls-files -z -- @pathspecs 2>$null
+    $lsCode = $LASTEXITCODE
+    $global:LASTEXITCODE = 0
+    if ($lsCode -ne 0) {
+        $ErrorActionPreference = 'Stop'
+        throw "Git ls-files probe failed for $kbRel (exit $lsCode)."
     }
-    $lines = $content -split '\r?\n'
-    $rules = "/${prefix}.agents/","/${prefix}.agents-tx/"
-    $add = @($rules | Where-Object { $lines -cnotcontains $_ })
-    if (-not $add.Count) { Write-Output 'GIT unchanged'; return }
-    Write-Output "GIT append $path [$($add -join ', ')]"
-    if ($Plan) { return }
-    Assert-Physical $path
-    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path))
-    $nl = [Environment]::NewLine
-    $start = ''
-    if ($content -and -not $content.EndsWith([string][char]10)) { $start = $nl }
-    [IO.File]::AppendAllText($path,($start + ($add -join $nl) + $nl),$utf8)
+    $rawTrackedSk = & git -C $top -c core.quotePath=false ls-files -z -- @skPathspecs 2>$null
+    $lsSkCode = $LASTEXITCODE
+    $global:LASTEXITCODE = 0
+    if ($lsSkCode -ne 0) {
+        $ErrorActionPreference = 'Stop'
+        throw "Git ls-files probe failed for $skRel (exit $lsSkCode)."
+    }
+    $headCheck = & git -C $top rev-parse --verify HEAD 2>$null
+    $hasHead = ($LASTEXITCODE -eq 0)
+    $global:LASTEXITCODE = 0
+    $stagedKb = if ($hasHead) {
+        & git -C $top -c core.quotePath=false diff --cached --name-only -z -- @pathspecs 2>$null
+    } else {
+        & git -C $top -c core.quotePath=false ls-files --stage -z -- @pathspecs 2>$null
+    }
+    $stCode = $LASTEXITCODE
+    $global:LASTEXITCODE = 0
+    $rawStagedSk = if ($hasHead) {
+        & git -C $top -c core.quotePath=false diff --cached --name-only -z -- @skPathspecs 2>$null
+    } else {
+        & git -C $top -c core.quotePath=false ls-files --stage -z -- @skPathspecs 2>$null
+    }
+    $stSkCode = $LASTEXITCODE
+    $global:LASTEXITCODE = 0
+    $ErrorActionPreference = 'Stop'
+    if ($stCode -ne 0 -or $stSkCode -ne 0) {
+        throw "Git staging probe failed for $kbRel / $skRel (exit $stCode / $stSkCode)."
+    }
+
+    function Test-BuilderScopedSkillGitPath([string]$RelGitPath) {
+        $norm = $RelGitPath.Replace('\','/')
+        if ($norm -eq $skRel) { return $true }
+        $skPref = "${skRel}/"
+        if (-not $norm.StartsWith($skPref,$comparison)) { return $false }
+        $rest = $norm.Substring($skPref.Length)
+        $slug = ($rest -split '/',2)[0]
+        if (-not $slug) { return $true }
+        $metaPath = Join-Path (Join-Path (Join-Path $Target '.agents/skills') $slug) '.domain-builder-meta.json'
+        $hasMeta = [IO.File]::Exists($metaPath)
+        $isManaged = $false
+        if ($owners -is [System.Collections.IDictionary]) {
+            foreach ($ok in $owners.Keys) { if ([string]$ok -ieq $slug) { $isManaged = $true; break } }
+        }
+        $isCentral = $false
+        if ($catalog -is [System.Collections.IDictionary]) {
+            foreach ($ck in $catalog.Keys) { if ([string]$ck -ieq $slug) { $isCentral = $true; break } }
+        }
+        if (($isManaged -or $isCentral) -and -not $hasMeta) { return $false }
+        return $true
+    }
+
+    $trackedSkHits = @()
+    if ($rawTrackedSk) {
+        foreach ($entry in (($rawTrackedSk -join '') -split [char]0)) {
+            if ($entry -and (Test-BuilderScopedSkillGitPath $entry)) { $trackedSkHits += $entry }
+        }
+    }
+    $stagedSkHits = @()
+    if ($rawStagedSk) {
+        foreach ($entry in (($rawStagedSk -join '') -split [char]0)) {
+            if (-not $entry) { continue }
+            $p = if (-not $hasHead -and $entry.Contains([char]9)) { ($entry -split [char]9,2)[1] } else { $entry }
+            if ($p -and (Test-BuilderScopedSkillGitPath $p)) { $stagedSkHits += $p }
+        }
+    }
+    if ($trackedKb -or $stagedKb) {
+        Write-Warning "TRACKED_PRIVATE_KNOWLEDGE: $kbRel is tracked or staged in Git index; exclude rules alone will NOT hide already-tracked files."
+    }
+    if ($trackedSkHits.Count -or $stagedSkHits.Count) {
+        Write-Warning "TRACKED_PRIVATE_KNOWLEDGE: $skRel contains tracked or staged builder-scoped skill file(s) in Git index; exclude rules alone will NOT hide already-tracked files."
+    }
+
+    function Test-EffectiveIgnore([string]$RepoTop,[string[]]$Probes) {
+        $ErrorActionPreference = 'Continue'
+        try {
+            $ciOut = @(& git -C $RepoTop -c core.quotePath=false check-ignore --no-index -- @Probes 2>$null | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+            $ciCode = $LASTEXITCODE
+            $global:LASTEXITCODE = 0
+            if ($ciCode -eq 1) { return $false }
+            if ($ciCode -ne 0) { throw "Git check-ignore failed (exit $ciCode)." }
+            foreach ($pTarget in $Probes) {
+                if ($ciOut -cnotcontains $pTarget) { return $false }
+            }
+            return $true
+        } finally { $ErrorActionPreference = 'Stop' }
+    }
+
+    $probes = @(
+        "${prefix}.domain-kb/__privacy_probe__",
+        "${prefix}.domain-kb/state.json",
+        "${prefix}.domain-kb/source-registry.json",
+        "${prefix}.domain-kb/claims.json",
+        "${prefix}.domain-kb/research-state.json",
+        "${prefix}.domain-kb/index.json",
+        "${prefix}.domain-kb/kb.sqlite",
+        "${prefix}.domain-kb/conflicts.md",
+        "${prefix}.domain-kb/topics/__privacy_probe__.md",
+        "${prefix}.agents/__privacy_probe__",
+        "${prefix}.agents/skills/__privacy_probe__.md",
+        "${prefix}.agents/skills/__privacy_probe__/SKILL.md",
+        "${prefix}.agents-tx/__privacy_probe__"
+    )
+    $rules = "/${prefix}.agents/","/${prefix}.agents-tx/","/${prefix}.domain-kb/"
+
+    if ($Plan) {
+        $content = ''
+        if ([IO.File]::Exists($path)) {
+            $file = Get-Item -LiteralPath $path -Force
+            if ($file.LinkType) { throw "Linked Git exclude refused: $path" }
+            $content = [IO.File]::ReadAllText($path,$utf8)
+        }
+        $lines = $content -split '\r?\n'
+        $add = @($rules | Where-Object { $lines -cnotcontains $_ })
+        if (-not $add.Count) {
+            if (-not (Test-EffectiveIgnore $top $probes)) {
+                throw "NEGATED_BY_GITIGNORE: .domain-kb/, .agents/, or .agents-tx/ is un-ignored despite info/exclude."
+            }
+            Write-Output 'GIT unchanged'
+            return
+        }
+        Write-Output "GIT append $path [$($add -join ', ')]"
+        return
+    }
+
+    Assert-Physical $gitRoot
+    $infoDir = Join-Path $gitRoot 'info'
+    Assert-Physical $infoDir
+    [void][IO.Directory]::CreateDirectory($infoDir)
+    Assert-Physical $infoDir
+    $lockPath = Join-Path $infoDir '.domain-skill-builder-exclude.lock'
+    if ([IO.File]::Exists($lockPath) -or [IO.Directory]::Exists($lockPath)) { Assert-Physical $lockPath }
+    $lockStream = $null
+    for ($attempt = 0; $attempt -lt 20; $attempt++) {
+        try {
+            $lockStream = [IO.File]::Open($lockPath,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+            break
+        } catch [IO.IOException] {
+            if ([IO.File]::Exists($lockPath)) { Assert-Physical $lockPath }
+            Start-Sleep -Milliseconds 50
+        }
+    }
+    if (-not $lockStream) { throw "Could not acquire shared Git exclude lock: $lockPath" }
+    try {
+        $pidBytes = $utf8.GetBytes("$PID`n")
+        $lockStream.Write($pidBytes,0,$pidBytes.Length)
+        $lockStream.Flush()
+        $lockStream.Dispose()
+        $lockStream = $null
+
+        if ([IO.File]::Exists($path)) {
+            Assert-Physical $path
+            $file = Get-Item -LiteralPath $path -Force
+            if ($file.LinkType) { throw "Linked Git exclude refused: $path" }
+            $content = [IO.File]::ReadAllText($path,$utf8)
+        }
+        $lines = $content -split '\r?\n'
+        $add = @($rules | Where-Object { $lines -cnotcontains $_ })
+        if (-not $add.Count) {
+            Write-Output 'GIT unchanged'
+        } else {
+            Write-Output "GIT append $path [$($add -join ', ')]"
+            $nl = [Environment]::NewLine
+            $start = ''
+            if ($content -and -not $content.EndsWith([string][char]10)) { $start = $nl }
+            $newContent = $content + $start + ($add -join $nl) + $nl
+            $tmpExclude = Join-Path $infoDir (".exclude." + [IO.Path]::GetRandomFileName() + ".tmp")
+            [IO.File]::WriteAllText($tmpExclude,$newContent,$utf8)
+            try {
+                if ([IO.File]::Exists($path)) {
+                    [IO.File]::Replace($tmpExclude,$path,[NullString]::Value)
+                } else {
+                    [IO.File]::Move($tmpExclude,$path)
+                }
+            } finally {
+                if ([IO.File]::Exists($tmpExclude)) { [IO.File]::Delete($tmpExclude) }
+            }
+        }
+    } finally {
+        if ($lockStream) { $lockStream.Dispose() }
+        if ([IO.File]::Exists($lockPath)) { [IO.File]::Delete($lockPath) }
+    }
+    if (-not (Test-EffectiveIgnore $top $probes)) {
+        throw "NEGATED_BY_GITIGNORE: .domain-kb/, .agents/, or .agents-tx/ is un-ignored despite info/exclude."
+    }
 }
 
 function Read-Owners {
@@ -1081,8 +1258,8 @@ try {
         if ($Verify) { Test-Installed; return }
         $changes = @(Get-Changes)
         if (-not $changes.Count) {
-            # Allow a second invocation to opt in after a default linked-worktree skip.
-            if ($install -and $AllowSharedGitExclude -and -not $SkipGitExclude) {
+            # Allow a second invocation to opt in or backfill missing /.domain-kb/ exclude when builder is active.
+            if ($install -and -not $SkipGitExclude -and ($AllowSharedGitExclude -or $AllowParentGitExclude -or $selected.Contains('domain-skill-builder'))) {
                 if ($dry -or $PSCmdlet.ShouldProcess($Target,'Sync Git exclude')) {
                     Sync-GitLocalExclude $dry
                 }

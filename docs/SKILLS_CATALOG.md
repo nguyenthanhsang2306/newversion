@@ -1,6 +1,6 @@
-# Danh mục 33 Agent Skills (`SKILLS_CATALOG.md`)
+# Danh mục 34 Agent Skills (`SKILLS_CATALOG.md`)
 
-Dữ liệu sinh trực tiếp từ [../manifests/skills-manifest.json](../manifests/skills-manifest.json) (release `V5.0-RC3`).
+Dữ liệu sinh trực tiếp từ [../manifests/skills-manifest.json](../manifests/skills-manifest.json) (release `V5.0-RC3-Hardened`).
 
 | # | Skill | Nhóm (`category`) | Phiên bản triển khai | License | Offline | Xác minh | Mô tả ngắn |
 |---:|---|---|---|---|---|---|---|
@@ -37,8 +37,9 @@ Dữ liệu sinh trực tiếp từ [../manifests/skills-manifest.json](../manif
 | 31 | `software-engineering-workflow` | `software-engineering` | `5.0.0-rc2` | `MIT-Custom` | `FULL_OFFLINE` | `V5.0-RC3` | Use when implementing features with Test-Driven Development (TDD), planning software changes, refactoring, conducting code revi... |
 | 32 | `stm32-firmware` | `stm32` | `5.0.0-rc2` | `MIT-Custom` | `FULL_OFFLINE` | `V5.0-RC3` | Use when writing or auditing STM32 / ARM Cortex-M firmware with STM32CubeMX (.ioc), HAL/LL/CMSIS, ARM-GCC CMake, FreeRTOS NVIC ... |
 | 33 | `scientific-visualization` | `visualization` | `5.0.0-rc2` | `MIT-Custom` | `FULL_OFFLINE` | `V5.0-RC3` | Use when designing or generating publication-quality scientific figures (Matplotlib/Seaborn/Plotly vector PDF/SVG, confusion ma... |
+| 34 | `domain-skill-builder` | `skills-management` | `5.0.0-db4` | `MIT-Custom` | `CORE_OFFLINE_OPTIONAL_NET` | `V5.0-RC3-Hardened` | Use when building, updating, or auditing a project-local domain knowledge base and specialized Agent Skills from courses, resear... |
 
-## Quy tắc phân tách 8 cặp dễ nhầm lẫn (`CP-01..08`)
+## Quy tắc phân tách 9 cặp dễ nhầm lẫn (`CP-01..09`)
 
 1. **`CP-01` Bài báo LaTeX vs Báo cáo đồ án:** `.tex`/`.bib` dùng `latex-paper-workflow`; `.docx`/`.pdf` khóa luận/thực tập dùng `academic-report-and-paper-writer`.
 2. **`CP-02` Phản biện vs Tái lập:** Đóng vai reviewer/rebuttal dùng `academic-peer-review`; mổ xẻ phương trình & hyperparameter thiếu dùng `paper-dissector-reproducer`.
@@ -48,3 +49,4 @@ Dữ liệu sinh trực tiếp từ [../manifests/skills-manifest.json](../manif
 6. **`CP-06` FPGA RTL vs Embedded C:** `always_ff`/CDC/FIFO/ModelSim dùng `rtl-systemverilog-mentor`; firmware C/C++ dùng `esp32-firmware` hoặc `stm32-firmware`.
 7. **`CP-07` Hình vẽ bài báo vs Phân tích dữ liệu:** Vector PDF/Okabe-Ito/TikZ dùng `scientific-visualization`; EDA CSV/pandas dùng `analytics-data-analysis`.
 8. **`CP-08` Học hiểu vs Luyện thi/Anki/Lab:** Bản chất khái niệm dùng `first-principles-tutor`; Anki TSV/đề thử/Packet Tracer/IELTS dùng `exam-and-lab-strategist`.
+9. **`CP-09` Xây dựng KB/skill theo lĩnh vực vs Kiến trúc skill trung tâm:** Nghiên cứu lĩnh vực, theo dõi nguồn `.domain-kb/`, cập nhật 3 chiều và sinh `domain-*` cục bộ dùng `domain-skill-builder`; sửa schema/preset thư viện trung tâm, lint `SKILL.md` chung hoặc viết eval tổng thể dùng `skill-architect`.

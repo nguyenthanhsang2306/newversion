@@ -618,8 +618,8 @@ class TestReleaseIntegrity(unittest.TestCase):
     def test_catalog_counts_and_hashes(self) -> None:
         m = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
         self.assertEqual(m["library_version"], "V5.0-RC3-Hardened")
-        self.assertEqual(len(m["skills"]), 33)
-        self.assertEqual(len(m["presets"]), 24)
+        self.assertEqual(len(m["skills"]), 34)
+        self.assertEqual(len(m["presets"]), 25)
         aliases = [a for p in m["presets"] for a in p["aliases"]]
         self.assertEqual(len(aliases), 14)
         self.assertEqual(len(set(aliases)), 14)

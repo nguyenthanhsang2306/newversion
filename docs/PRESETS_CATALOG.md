@@ -1,8 +1,8 @@
-# Danh mục 24 Canonical Presets, 14 Aliases & 11 Legacy V4.1 (`PRESETS_CATALOG.md`)
+# Danh mục 25 Canonical Presets, 14 Aliases & 11 Legacy V4.1 (`PRESETS_CATALOG.md`)
 
 Dữ liệu sinh trực tiếp từ [../manifests/skills-manifest.json](../manifests/skills-manifest.json). Mặc định `-Preset <tên>` chỉ cài **`primary` + `required_safety_deps`** (`token-budget-guard`).
 
-## 1. 24 Canonical Presets & 14 Controlled Aliases
+## 1. 25 Canonical Presets & 14 Controlled Aliases
 
 | # | Preset | Aliases | `primary` | `required_safety_deps` | `supporting` | `optional` | Mục đích |
 |---:|---|---|---|---|---|---|---|
@@ -30,6 +30,7 @@ Dữ liệu sinh trực tiếp từ [../manifests/skills-manifest.json](../manif
 | 22 | `fpga` | — | `rtl-systemverilog-mentor` | `token-budget-guard` | `software-engineering-workflow`, `plan-first-debugger` | `embedded-bringup`, `sim-to-real-edge-ai` | Synthesizable Verilog/SystemVerilog/VHDL RTL architecture, self-checking testbenches, simulation, and STA. |
 | 23 | `edge-ai` | `embedded` | `sim-to-real-edge-ai`, `embedded-bringup` | `token-budget-guard` | `esp32-firmware`, `stm32-firmware`, `computer-vision-workflow` | `scientific-dl-experiment-rigor`, `plan-first-debugger` | TinyML, INT8/INT4 quantization, ESP-DL/STM32Cube.AI parity checks, and MCU deployment constraints. |
 | 24 | `ai-hardware` | `fpga-ai` | `rtl-systemverilog-mentor`, `sim-to-real-edge-ai` | `token-budget-guard` | `scientific-dl-experiment-rigor`, `math-engineering-verification` | `plan-first-debugger` | FPGA-based quantized CNN/transformer accelerators, systolic arrays, fixed-point RTL, and verification. |
+| 25 | `domain-builder` | — | `domain-skill-builder` | `token-budget-guard` | `skill-architect`, `sota-radar-researcher`, `citation-verification`, `scientific-research-methodology` | `first-principles-tutor`, `exam-and-lab-strategist`, `paper-dissector-reproducer`, `scientific-dl-experiment-rigor` | Autonomous domain research, provenance-tracked local knowledge base (`.domain-kb/`), and specialized project-local Agent Skills generation/maintenance. |
 
 ## 2. 11 Legacy Presets V4.1 (`-LegacyCompat`)
 

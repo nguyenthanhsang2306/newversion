@@ -211,7 +211,7 @@ function Show-Header {
     Write-Host '  8. Kiểm tra skill đã cài'
     Write-Host '  9. Gỡ skill'
     Write-Host ' 10. Backup và Restore / Rollback'
-    Write-Host ' 11. Kiểm tra tính toàn vẹn thư viện (33/33 SHA-256)'
+    Write-Host ' 11. Kiểm tra tính toàn vẹn thư viện (SHA-256 theo manifest)'
     Write-Host ' 12. Hướng dẫn sử dụng'
     Write-Host ' 13. Nâng cấp skill đã cài (-Upgrade)'
     Write-Host '  0. Thoát'
@@ -259,7 +259,7 @@ while ($true) {
             }
         }
         '4' {
-            Write-Host "`n--- DANH SÁCH 24 CANONICAL PRESETS, 14 ALIASES & 11 LEGACY V4.1 ---" -ForegroundColor Green
+            $mCount = Get-ManifestData; Write-Host "`n--- DANH SÁCH $($mCount.presets.Count) CANONICAL PRESETS, $(@($mCount.presets | ForEach-Object { $_.aliases }).Count) ALIASES & $(@($mCount.legacy_v4_1_presets.PSObject.Properties).Count) LEGACY V4.1 ---" -ForegroundColor Green
             [void](Invoke-EngineSafe @{ ListPresets = $true })
         }
         '5' {

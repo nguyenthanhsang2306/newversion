@@ -1,10 +1,22 @@
-# Release Notes — Personal AI Skills Library `V5.0-RC3-Hardened`
+# Release Notes — Personal AI Skills Library `V5.0-RC3-Hardened` (`5.0.0-db4` Follow-up)
 
-**Ngày cập nhật:** `2026-12-23`
-**Trạng thái:** **`V5.0-RC3-Hardened` — PHIÊN BẢN CHÍNH (PROMOTED, THAY THẾ `V4.1`)**
-**Ghi chú:** Không gắn tag `V5.0 Stable`, không phát triển `RC4`. Bản sao lưu độc lập `V4.1` (`243` tệp, ZIP + Git bundle) và gói ZIP Hardened pre-language-policy (`3649679f...`) đã được lưu trữ ngoài repository.
+**Ngày cập nhật:** `2026-12-24`
+**Trạng thái:** **`V5.0-RC3-Hardened` + `domain-skill-builder` (`5.0.0-db4` Follow-up) — PHIÊN BẢN CHÍNH SỬ DỤNG CÁ NHÂN (`CONDITIONAL GO`)**
+**Ghi chú:** Thăng cấp lên nhánh `main` thay thế bản `V5.0-RC3-Hardened` `33` skill (commit `8da3636`). Giữ nguyên `library_version: "V5.0-RC3-Hardened"` và bảo toàn nguyên vẹn `33/33` skill cũ; giữ duy nhất một bản sao lưu rollback ngoài repository (`Previous-Main.zip` cho commit `8da3636`); chưa gắn tag `V5.0 Stable`.
 
-## Điểm mới so với bản `V5.0-RC3-Hardened` pre-promotion (`3649679f...`)
+## Điểm mới trong đợt thăng cấp `5.0.0-db4` Follow-up (`2026-12-24`)
+1. **Skill thứ 34 `domain-skill-builder` (`5.0.0-db4`, `31` tệp / `740,064` B, `tree_sha256: 65ff96f7723df587822c95f9acbc56d0abc6ec4a3f00f675a796e94e6c353480`) & Preset thứ 25 `domain-builder`:**
+   - Hoàn thiện **Local-First Knowledge Policy**, ba chế độ nghiên cứu trực giao (`QUICK` / `STANDARD` mặc định / `DEEP`), trích xuất đa định dạng (`extract_document.py`), ma trận bằng chứng 10 chiều (`_evidence.py`), kiểm tra Git privacy fail-closed (`git_privacy.py`), chỉ mục tìm kiếm Schema `2.2.0` (SQLite FTS5 + gập `đ/Đ → d/D` + JSON fallback), và cập nhật tăng dần bảo toàn chỉnh sửa người dùng 3 chiều.
+   - Đóng dứt điểm `LF-01..LF-05`, bản vá hậu Round 2 (`R2-01..R2-23`), và hậu kiểm độc lập **`DB4-01..DB4-04`** + **`R2-12`/`R2-15`** (đối soát live state/hash khi truy xuất cả `VERIFIED_ELIGIBLE` lẫn `HISTORICAL_ONLY`, tách chủ đề con khỏi câu hỏi và tên chủ đề bao hàm nhau như `reset` vs `asynchronous reset`, cô lập mô phỏng Windows & báo thiếu PowerShell).
+2. **Bảo toàn tuyệt đối di sản & bộ đánh giá:**
+   - `33/33` skill nền (`279` tệp) giữ nguyên byte-identical so với commit `8da3636`; giữ nguyên `7/7` bộ eval khóa SHA-256 (`Locked92`, `Holdout30`, `V5_48`, `Supplementary24`, `Language36`, `Discovery64`, `ResearchModes40`), chính sách tiếng Anh nội bộ / tiếng Việt mặc định, `use-skills.ps1 -Upgrade`, và đầy đủ bản quyền/attribution Apache-2.0 (`THIRD_PARTY_NOTICES.md`).
+3. **Kết quả kiểm thử & Giới hạn trung thực (`CONDITIONAL GO` / `HOLD` public):**
+   - `243/243` tests PASS trên Windows (`242/243` sandbox + `1/1` authorized NTFS hardlink; `137` domain-builder tests), `8/8` `test_release_integrity.py` (`REQUIRE_INTERNAL_CHECKSUMS=1`), `24/24` independent review tests (`3/3` suites), và `4/4` runnable synthetic Local-First demos (`SIMULATED_SYNTHETIC_FIXTURES`).
+   - **Giới hạn mở bắt buộc giữ nguyên:** Codex CLI Round 3 cho `5.0.0-db4` bị **`BLOCKED` do hết credit workspace** (**không** tuyên bố Round 3 pass); chưa chạy LLM evaluation/billing benchmark trực tiếp (`LOCKED_OFFLINE_ONLY`, token theo `ESTIMATED_CHARS_DIV_4`); bản chính sẵn sàng cho sử dụng cá nhân (`CONDITIONAL GO`) và **`HOLD`** cho phát hành công khai/production rộng rãi.
+
+---
+
+## Điểm mới trong nền `V5.0-RC3-Hardened` (`8da3636`) so với pre-promotion (`3649679f...`)
 1. **Chính sách ngôn ngữ dùng chung (`English internal + Vietnamese default responses`):**
    - `policies/language-policy.md` (`725` B) là nguồn duy nhất; kích hoạt tự động qua `AGENTS.md` (gốc thư viện & project đích cho Codex CLI/Antigravity) và `.agents/rules/language-policy.md` (Antigravity).
    - Không lặp khối hướng dẫn trong `33` skill (`0` byte tăng thêm trên `SKILL.md`); giữ nguyên `7/7` skill Apache-2.0.

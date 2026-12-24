@@ -1,6 +1,8 @@
 # Python cache
 __pycache__/
 *.py[cod]
+*.pyc
+*.pyo
 *$py.class
 .pytest_cache/
 
@@ -8,14 +10,18 @@ __pycache__/
 /_v5_workspace/
 /_v5_workspace.zip
 /backups/
+/backup/
 /backup-*/
 /external-repositories/
 /sandbox/
+/scratch/
 /scratch_prompts/
+/staging/
 
 # Local Agent discovery & transaction state (never commit user installs)
 /.agents/
 /.agents-tx/
+/.domain-kb/
 
 # Virtual environments & secrets
 .venv/

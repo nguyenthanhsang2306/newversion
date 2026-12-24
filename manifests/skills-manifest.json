@@ -1,7 +1,7 @@
 {
   "schema_version": "5.0.0",
   "library_version": "V5.0-RC3-Hardened",
-  "generated_utc": "2026-12-23T09:39:09Z",
+  "generated_utc": "2026-12-24T11:15:00Z",
   "upstream_lock_ref": "manifests/upstream-lock.json",
   "skills": [
     {
@@ -3177,6 +3177,83 @@
         "tier1_tokens_chars4": 77,
         "tier2_target_max_tokens": 1000
       }
+    },
+    {
+      "skill_id": "domain-skill-builder",
+      "skill_name": "domain-skill-builder",
+      "version": "5.0.0",
+      "category": "skills-management",
+      "description": "Use when building, updating, or auditing a project-local domain knowledge base and specialized Agent Skills from courses, research topics, repositories, PDFs, slides, datasheets, or workspace sources, especially when source traceability and incremental maintenance matter. Not for generic skill authoring, central library maintenance, standalone document processing, tutoring, literature reviews, citation checks, or direct application development.",
+      "original_source": "Custom V5 Feature Synthesis",
+      "source_commit": "v5-domain-builder",
+      "license": "MIT-Custom",
+      "local_path": "skills/domain-skill-builder",
+      "dependencies": [],
+      "agent_compatibility": {
+        "codex": "COMPATIBLE",
+        "antigravity": "COMPATIBLE",
+        "notes": "Verified .agents/skills/<name>/SKILL.md dual-agent discovery layout and standalone copy support."
+      },
+      "required_api": [],
+      "offline_capability": "CORE_OFFLINE_OPTIONAL_NET",
+      "validation_status": "RUNTIME TESTED",
+      "verification_evidence": {
+        "structural_level": "STRUCTURALLY VALID",
+        "release_candidate": "V5.0-RC3",
+        "release_version": "V5.0-RC3-Hardened",
+        "implementation_version": "5.0.0-db4",
+        "last_verified_version": "V5.0-RC3-Hardened",
+        "verification_scope": [
+          "structural_hash_domain_builder",
+          "synthetic_16_workspace_suite",
+          "eval_64_locked_integrity"
+        ],
+        "environment": "Windows-11-PS5.1-Python3.12-Node24 (no soffice/pdflatex/idf.py/arm-none-eabi-gcc/tiktoken/pytest/jsonschema)",
+        "skill_tree_sha256": "65ff96f7723df587822c95f9acbc56d0abc6ec4a3f00f675a796e94e6c353480",
+        "test_records": [
+          {
+            "scope": "structural_hash_domain_builder",
+            "status": "STRUCTURALLY VALID (31 files / 740,064 B: SKILL.md 5,696 B / 5,139 trimmed body chars ~1,284.75 est tok <=1,300, 12 refs 74,410 B, 10 stdlib scripts + optional pymupdf 647,704 B, 8 templates 12,254 B, 0 __pycache__/.pyc/reparse points)",
+            "version": "5.0.0-db4",
+            "environment": "Windows-11-PS5.1-Python3.12-Node24 (no soffice/pdflatex/idf.py/arm-none-eabi-gcc/tiktoken/pytest/jsonschema)",
+            "evidence_ref": "manifests/skills-manifest.json; docs/DOMAIN_BUILDER_ARCHITECTURE.md",
+            "evidence_origin": "standalone_release"
+          },
+          {
+            "scope": "synthetic_16_workspace_suite",
+            "status": "RUNTIME TESTED (137 domain-builder tests: 38 baseline/workspace/RC3 + 39 Research Intelligence + 60 Local-First/Findings 01-05/LF-01..LF-05/Codex-db4-R1/R2/DB4-01..DB4-04/R2-12/R2-15 regression tests)",
+            "version": "5.0.0-db4",
+            "environment": "Windows-11-PS5.1-Python3.12-Node24 (no soffice/pdflatex/idf.py/arm-none-eabi-gcc/tiktoken/pytest/jsonschema)",
+            "evidence_ref": "tests/test_domain_skill_builder.py; tests/test_domain_builder_research_upgrade.py; tests/test_domain_builder_local_first_and_review_fixes.py; docs/DOMAIN_BUILDER_TEST_REPORT.md",
+            "evidence_origin": "standalone_release"
+          },
+          {
+            "scope": "demos_and_local_npx_parity",
+            "status": "RUNTIME TESTED (4/4 runnable synthetic Local-First demos PASS: Digital Logic QUICK / ESP32-S3-N16R8 STANDARD + safety override / PEFT-CL DEEP upgrade / Software Repo Mode H, all_ready=true, all_vgs_valid=true, all_git_clean=true, mechanical citation/primary-attribution checks PASS; semantic entailment NOT mechanically proven; local use-skills.ps1 verified; promoted to main for personal use [CONDITIONAL GO; Codex R3 BLOCKED])",
+            "version": "5.0.0-db4",
+            "environment": "Windows-11-PS5.1-Python3.12-Node24 (no soffice/pdflatex/idf.py/arm-none-eabi-gcc/tiktoken/pytest/jsonschema)",
+            "evidence_ref": "examples/domain-skill-builder-demos/run_local_first_demos.py; docs/DOMAIN_BUILDER_TEST_REPORT.md; docs/DOMAIN_BUILDER_RETRIEVAL_BENCHMARK.md",
+            "evidence_origin": "standalone_release"
+          },
+          {
+            "scope": "eval_64_locked_integrity",
+            "status": "LOCKED_PRE_FINAL_TRIGGER (64 discovery prompts + 40 research-mode prompts SHA-locked byte-identical, 0 overlap vs 5 historical suites, offline routing PASS; live LLM eval NOT run)",
+            "version": "5.0.0-db4",
+            "environment": "Windows-11-PS5.1-Python3.12-Node24 (no soffice/pdflatex/idf.py/arm-none-eabi-gcc/tiktoken/pytest/jsonschema)",
+            "evidence_ref": "evals/DOMAIN_BUILDER_DISCOVERY_EVALS.json; evals/DOMAIN_BUILDER_RESEARCH_MODES_EVALS.json",
+            "evidence_origin": "standalone_release"
+          }
+        ]
+      },
+      "security_status": "PASS_STATIC_LOCAL",
+      "checksum": "65ff96f7723df587822c95f9acbc56d0abc6ec4a3f00f675a796e94e6c353480",
+      "last_reviewed": "2026-12-24",
+      "v5_decision": "ADD",
+      "lineage_notes": "Clean-room autonomous domain research, Local-First knowledge policy, Findings 01-05 & LF-01..LF-05 hardening (citation-driven authority, mixed provenance separation/exclusion, statement-level primary checks, CLI required primary topics, gap-ID resolution & off-topic exclusion), Schema 2.2.0 SQLite FTS5 + Vietnamese folding + JSON fallback, three-way user-edit preservation, and project-local skill generation. Keeps all 33 existing skills untouched.",
+      "token_budget": {
+        "tier1_tokens_chars4": 117,
+        "tier2_target_max_tokens": 1285
+      }
     }
   ],
   "presets": [
@@ -3833,6 +3910,35 @@
         ],
         "optional": [
           "plan-first-debugger"
+        ]
+      }
+    },
+    {
+      "canonical_id": "domain-builder",
+      "purpose": "Autonomous domain research, provenance-tracked local knowledge base (.domain-kb/), and specialized project-local Agent Skills generation/maintenance.",
+      "aliases": [],
+      "default_install_tiers": [
+        "primary",
+        "required_safety_deps"
+      ],
+      "tiers": {
+        "primary": [
+          "domain-skill-builder"
+        ],
+        "required_safety_deps": [
+          "token-budget-guard"
+        ],
+        "supporting": [
+          "skill-architect",
+          "sota-radar-researcher",
+          "citation-verification",
+          "scientific-research-methodology"
+        ],
+        "optional": [
+          "first-principles-tutor",
+          "exam-and-lab-strategist",
+          "paper-dissector-reproducer",
+          "scientific-dl-experiment-rigor"
         ]
       }
     }
