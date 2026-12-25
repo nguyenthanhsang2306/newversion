@@ -1,10 +1,10 @@
-# Kiến trúc Personal AI Skills Library (`V5.0-RC3`)
+# Kiến trúc Personal AI Skills Library (`V5.1-Hardened`)
 
 ## 1. Mô hình tách 3 tệp trạng thái
 
 | Tệp | Vai trò | Vị trí |
 |---|---|---|
-| `skills-manifest.json` | Danh mục `34` skill, `25` canonical presets, `14` aliases, `11` legacy presets, `verification_evidence` và SHA-256 cây | `manifests/skills-manifest.json` |
+| `skills-manifest.json` | Danh mục `35` skill, `26` canonical presets, `16` aliases, `11` legacy presets, `verification_evidence` và SHA-256 cây | `manifests/skills-manifest.json` |
 | `upstream-lock.json` | Khóa commit SHA, URL và license của `25` repository bên ngoài đã audit | `manifests/upstream-lock.json` |
 | `installed-skills.json` | Sổ theo dõi quyền sở hữu & hash các skill do thư viện cài trong từng project | `<Project>/.agents/installed-skills.json` |
 
@@ -40,6 +40,14 @@ use-skills.ps1 (root launcher)
 
 ## 5. Điểm khác biệt với V4.1
 
-- Mở rộng `23 → 33 → 34` skills (`+10` chuyên môn hóa V5, `+1` `domain-skill-builder` kèm `.domain-kb/` độc lập; xem [DOMAIN_BUILDER_ARCHITECTURE.md](DOMAIN_BUILDER_ARCHITECTURE.md)).
-- Nâng cấp `11` preset V4.1 thành `25` canonical presets + `14` controlled aliases + giữ nguyên tương thích ngược `11` legacy presets (riêng `-Preset office` luôn phân giải đủ `pdf, docx, pptx, xlsx`).
+- Mở rộng `23 → 33 → 34 → 35` skills (`+10` chuyên môn hóa V5, `+1` `domain-skill-builder` kèm `.domain-kb/` độc lập tại [DOMAIN_BUILDER_ARCHITECTURE.md](DOMAIN_BUILDER_ARCHITECTURE.md), `+1` `android-adb-device-ops` chuyên về USB ADB + WAL/rollback + Frida/AVD).
+- Nâng cấp `11` preset V4.1 thành `26` canonical presets + `16` controlled aliases + giữ nguyên tương thích ngược `11` legacy presets (riêng `-Preset office` luôn phân giải đủ `pdf, docx, pptx, xlsx`).
 - Cả Codex CLI và Antigravity dùng chung đường dẫn discovery `<Project>\.agents\skills\<skill-name>\SKILL.md`.
+
+## 6. Nâng cấp bảo trì & kiến trúc module hóa (`V5.1-Hardened`)
+
+- **Routing Policy SSOT:** `policies/skill-routing.md` được chèn cùng `policies/language-policy.md` vào `AGENTS.md` (cả gốc thư viện lẫn project đích qua `use-skills.ps1`) để phân tách rõ các cụm dễ chồng chéo (`skill-architect` vs `domain-skill-builder`; nhóm viết bài/tài liệu; nhóm nghiên cứu/DL/mổ xẻ paper; và `android-adb-device-ops`).
+- **Office Single Source of Truth:** `tools/office_common/` là nguồn gốc duy nhất cho `scripts/office/` (`50` tệp); `tools/sync_office_common.py --check/--apply` giữ đồng bộ byte-for-byte sang `skills/{docx,pptx,xlsx}/scripts/office/` (bảo toàn khả năng cài độc lập từng skill) và được kiểm tra trong `tests/test_release_integrity.py`.
+- **Module hóa dưới `30,000 B/tệp`:** Tách các script lớn của `domain-skill-builder` (`build_knowledge_index.py`, `research_planner.py`, `_evidence.py`, `detect_knowledge_changes.py` -> các submodule `_bki_*`, `_rp_*`, `_evidence_*`, `_dkc_*`), `token-budget-guard/scripts/context_opt.py` (`_ctx_*`) và tách `tests/test_domain_builder_local_first_and_review_fixes.py` (`271 KB`) thành `12` module test nhỏ + `_domain_builder_test_helpers.py`, bảo toàn CLI/public API, các hook monkeypatch đã test và khả năng cài standalone.
+- **Công cụ kiểm tra phát hành thuần stdlib:** `tools/update_release_metadata.py`, `tools/audit_skill_budget.py`, và `tools/verify_release.py` (`--package-smoke` đóng gói ZIP sạch, giải nén ra thư mục độc lập và kiểm thử `android-ops`).
+- **Lưu trữ tài liệu lịch sử (`docs/archive/`):** Giữ `docs/` gọn gàng cho tài liệu hướng dẫn/kiến trúc hiện hành; chuyển `10` báo cáo review/audit lịch sử vào `docs/archive/` và lập chỉ mục tại [INDEPENDENT_REVIEWS.md](INDEPENDENT_REVIEWS.md).

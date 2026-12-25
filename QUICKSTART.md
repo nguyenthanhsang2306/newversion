@@ -1,12 +1,12 @@
 # Hướng dẫn nhanh trong 5 phút (`QUICKSTART.md`)
 
-Tài liệu này giúp bạn dùng **Personal AI Skills Library `V5.0-RC3-Hardened` (`domain-skill-builder` `5.0.0-db4` Follow-up)** *(phiên bản chính sử dụng cá nhân — `CONDITIONAL GO`)* mà không cần nhớ nhiều lệnh. Mọi ví dụ đều đã đối chiếu với tham số thực tế của `use-skills.ps1`.
+Tài liệu này giúp bạn dùng **Personal AI Skills Library `V5.1-Hardened`** *(35 skills, 26 canonical presets)* mà không cần nhớ nhiều lệnh. Mọi ví dụ đều đã đối chiếu với tham số thực tế của `use-skills.ps1`.
 
 ---
 
 ## 1. Thư viện này là gì?
 
-Đây là bộ **34 kỹ năng (Agent Skills)** và **25 preset** dùng cho **Codex CLI** và **Antigravity**, được cài **cục bộ vào từng project** (`<Project>\.agents\skills\`). Thư viện dùng **tiếng Anh kỹ thuật cho hướng dẫn nội bộ** và **mặc định trả lời bằng tiếng Việt** (tự động cài `.agents\rules\language-policy.md` và `AGENTS.md` nếu project chưa có; không bao giờ ghi đè `AGENTS.md` cá nhân).
+Đây là bộ **35 kỹ năng (Agent Skills)** và **26 preset** dùng cho **Codex CLI** và **Antigravity**, được cài **cục bộ vào từng project** (`<Project>\.agents\skills\`). Thư viện dùng **tiếng Anh kỹ thuật cho hướng dẫn nội bộ** và **mặc định trả lời bằng tiếng Việt**: `.agents\rules\language-policy.md` nhận chính sách ngôn ngữ cho Antigravity, còn `AGENTS.md` (cả Codex CLI & Antigravity) nhận khối chính sách ngôn ngữ kèm bảng điều tuyến `policies/skill-routing.md` khi project chưa có `AGENTS.md` riêng. Nếu project đã có `AGENTS.md` do bạn tự quản lý, installer **không bao giờ ghi đè** (bạn có thể tự sao chép bảng trong `policies/skill-routing.md` vào nếu muốn).
 
 ## 2. Cách tải về
 
@@ -56,8 +56,11 @@ Hoặc chọn mục **`1`** / **`2`** trong menu tương tác.
 ## 6. Cách chọn preset
 
 ```powershell
-# Liệt kê 25 canonical presets, 14 aliases và 11 preset V4.1 legacy
+# Liệt kê 26 canonical presets, 16 aliases và 11 preset V4.1 legacy
 .\use-skills.ps1 -ListPresets
+
+# Tự động hóa Android qua USB ADB, WAL optimize/restore an toàn & Frida/AVD hợp lệ (alias: android, adb)
+.\use-skills.ps1 -Preset android-ops -Target "D:\DuAn\AndroidOps" -Preview
 
 # Tự nghiên cứu & sinh bộ skill/KB cục bộ cho môn học hoặc project mới (QUICK / STANDARD mặc định / DEEP)
 .\use-skills.ps1 -Preset domain-builder -Target "D:\HocTap\DigitalLogic" -Preview

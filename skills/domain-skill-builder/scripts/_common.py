@@ -1,16 +1,20 @@
 """Shared pure-stdlib security, hashing, YAML, Unicode, and ownership helpers for domain-skill-builder."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 import hashlib
 import json
 import os
 import re
 import sys
 import tempfile
+import threading
+import time
 import unicodedata
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, Iterator
 from urllib.parse import urlparse
 
 GENERATOR_ID = "domain-skill-builder"
@@ -26,6 +30,7 @@ CENTRAL_V5_SKILL_NAMES: frozenset[str] = frozenset(
         "academic-peer-review",
         "academic-report-and-paper-writer",
         "analytics-data-analysis",
+        "android-adb-device-ops",
         "citation-verification",
         "computer-vision-workflow",
         "docx",
@@ -197,6 +202,7 @@ KB_RUNTIME_FILES: frozenset[str] = frozenset(
         ".tx.lock",
         ".index.lock",
         ".research-state.lock",
+        ".kb-lock.mutex",
         "research-state.json",
     }
 )
@@ -215,6 +221,9 @@ KB_PROTECTED_SYSTEM_FILES: frozenset[str] = frozenset(
         "kb.sqlite-wal",
         "kb.sqlite-shm",
         ".tx.lock",
+        ".index.lock",
+        ".research-state.lock",
+        ".kb-lock.mutex",
     }
 )
 
@@ -340,9 +349,88 @@ def is_pid_alive(pid: int) -> bool:
         return True
 
 
-def try_reclaim_stale_pid_lock(lock_path: Path) -> bool:
-    """Return True if a dead/corrupt PID lockfile (`pid:...`, JSON `{\"pid\":...}`, or bare int) was safely unlinked."""
+_KB_MUTEX_GUARD = threading.Lock()
+_KB_THREAD_LOCKS: dict[str, list[Any]] = {}
+
+
+@contextmanager
+def kb_mutex(kb_dir: Path, project_root: Path | None = None, *, timeout: float = 5.0) -> Iterator[None]:
+    """Process- and thread-reentrant OS mutex serializing lock-file reclaim/acquire/release transitions."""
+    kb_dir.mkdir(parents=True, exist_ok=True)
+    if project_root is not None:
+        mutex_path = safe_resolve_within(project_root, kb_dir / ".kb-lock.mutex", allow_missing=True, refuse_hardlink=True)
+    else:
+        mutex_path = kb_dir / ".kb-lock.mutex"
+        if os.path.lexists(mutex_path) and is_reparse_point(mutex_path):
+            raise ValueError(f"ReparsePoint mutex refused: {mutex_path}")
+    key = str(mutex_path.resolve())
+    with _KB_MUTEX_GUARD:
+        entry = _KB_THREAD_LOCKS.get(key)
+        if entry is None:
+            entry = [threading.RLock(), 0]
+            _KB_THREAD_LOCKS[key] = entry
+        rlock = entry[0]
+    rlock.acquire()
+    fd: int | None = None
+    locked = False
+    is_outer = False
     try:
+        with _KB_MUTEX_GUARD:
+            is_outer = entry[1] == 0
+            entry[1] += 1
+        if is_outer:
+            fd = os.open(str(mutex_path), os.O_CREAT | os.O_RDWR, 0o600)
+            if os.fstat(fd).st_size < 1:
+                os.write(fd, b"\0")
+            deadline = time.monotonic() + max(0.1, float(timeout))
+            while True:
+                try:
+                    if sys.platform == "win32":
+                        import msvcrt
+
+                        os.lseek(fd, 0, os.SEEK_SET)
+                        msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                    else:
+                        import fcntl
+
+                        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    locked = True
+                    break
+                except OSError as exc:
+                    if time.monotonic() >= deadline:
+                        raise RuntimeError(f"Timed out waiting for OS KB mutex: {mutex_path.name}") from exc
+                    time.sleep(0.02)
+        yield
+    finally:
+        try:
+            if is_outer and locked and fd is not None:
+                try:
+                    if sys.platform == "win32":
+                        import msvcrt
+
+                        os.lseek(fd, 0, os.SEEK_SET)
+                        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+                    else:
+                        import fcntl
+
+                        fcntl.flock(fd, fcntl.LOCK_UN)
+                except OSError:
+                    pass
+            if fd is not None:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+        finally:
+            with _KB_MUTEX_GUARD:
+                entry[1] -= 1
+            rlock.release()
+
+
+def _try_reclaim_stale_pid_lock_unlocked(lock_path: Path, *, corrupt_grace_seconds: float = 2.0) -> bool:
+    """Unlocked reclaim helper invoked only under kb_mutex."""
+    try:
+        st = os.lstat(lock_path)
         raw = lock_path.read_text(encoding="utf-8", errors="replace").strip()
     except OSError:
         return False
@@ -363,11 +451,121 @@ def try_reclaim_stale_pid_lock(lock_path: Path) -> bool:
         pid = int(raw)
     if pid is not None and is_pid_alive(pid):
         return False
+    if pid is None and (time.time() - st.st_mtime) < corrupt_grace_seconds:
+        return False
     try:
+        st2 = os.lstat(lock_path)
+        if (st2.st_ino, getattr(st2, "st_mtime_ns", int(st2.st_mtime)), st2.st_size) != (
+            st.st_ino,
+            getattr(st, "st_mtime_ns", int(st.st_mtime)),
+            st.st_size,
+        ):
+            return False
         lock_path.unlink()
         return True
     except OSError:
         return False
+
+
+def try_reclaim_stale_pid_lock(lock_path: Path, *, corrupt_grace_seconds: float = 2.0) -> bool:
+    """Return True if a dead/aged-corrupt lockfile was safely unlinked under OS kb_mutex."""
+    if lock_path.parent.is_dir() and not is_reparse_point(lock_path.parent):
+        with kb_mutex(lock_path.parent):
+            return _try_reclaim_stale_pid_lock_unlocked(lock_path, corrupt_grace_seconds=corrupt_grace_seconds)
+    return _try_reclaim_stale_pid_lock_unlocked(lock_path, corrupt_grace_seconds=corrupt_grace_seconds)
+
+
+def _release_owned_lock_unlocked(lock_path: Path, owner_token: str) -> None:
+    """Unlocked token-verified unlink helper invoked only under kb_mutex."""
+    if not owner_token or not lock_path.exists():
+        return
+    try:
+        st = os.lstat(lock_path)
+        raw = lock_path.read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        return
+    file_token: str | None = None
+    if raw.startswith("{"):
+        try:
+            obj = json.loads(raw)
+            if isinstance(obj, dict) and isinstance(obj.get("token"), str):
+                file_token = obj["token"]
+        except (ValueError, json.JSONDecodeError):
+            file_token = None
+    elif ":" in raw:
+        parts = raw.split(":", 2)
+        if len(parts) >= 2:
+            file_token = parts[1].strip()
+    if file_token != owner_token:
+        return
+    try:
+        st2 = os.lstat(lock_path)
+        if (st2.st_ino, getattr(st2, "st_mtime_ns", int(st2.st_mtime)), st2.st_size) != (
+            st.st_ino,
+            getattr(st, "st_mtime_ns", int(st.st_mtime)),
+            st.st_size,
+        ):
+            return
+        lock_path.unlink()
+    except OSError:
+        pass
+
+
+def release_owned_lock(lock_path: Path, owner_token: str) -> None:
+    """Unlink lock_path only when its parsed token field matches owner_token under OS kb_mutex."""
+    if not owner_token or not lock_path.exists():
+        return
+    if lock_path.parent.is_dir() and not is_reparse_point(lock_path.parent):
+        with kb_mutex(lock_path.parent):
+            _release_owned_lock_unlocked(lock_path, owner_token)
+        return
+    _release_owned_lock_unlocked(lock_path, owner_token)
+
+
+@contextmanager
+def kb_file_lock(
+    kb_dir: Path,
+    project_root: Path,
+    lock_name: str,
+    *,
+    allow_stale_reclaim: bool = False,
+    retries: int = 25,
+    delay: float = 0.05,
+    err_msg: str | None = None,
+    corrupt_grace_seconds: float = 2.0,
+) -> Iterator[None]:
+    """Acquire and release an exclusive lockfile inside kb_dir with atomic OS-mutex reclaim/release."""
+    kb_dir.mkdir(parents=True, exist_ok=True)
+    lock_p = safe_resolve_within(project_root, kb_dir / lock_name, allow_missing=True, refuse_hardlink=True)
+    owner_token = uuid.uuid4().hex
+    acquired = False
+    try:
+        for attempt in range(max(1, int(retries))):
+            with kb_mutex(kb_dir, project_root):
+                fd: int | None = None
+                try:
+                    fd = os.open(str(lock_p), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+                    payload = json.dumps({"pid": os.getpid(), "token": owner_token, "created_utc": utc_now_iso()}) + "\n"
+                    os.write(fd, payload.encode("utf-8"))
+                    acquired = True
+                    break
+                except FileExistsError:
+                    if allow_stale_reclaim and _try_reclaim_stale_pid_lock_unlocked(
+                        lock_p, corrupt_grace_seconds=corrupt_grace_seconds
+                    ):
+                        continue
+                finally:
+                    if fd is not None:
+                        os.close(fd)
+            if attempt + 1 < max(1, int(retries)) and delay > 0:
+                time.sleep(delay)
+        if not acquired:
+            raise RuntimeError(err_msg or f"Concurrent lock held ({kb_dir.name}/{lock_name})")
+        yield
+    finally:
+        if acquired:
+            with kb_mutex(kb_dir, project_root):
+                _release_owned_lock_unlocked(lock_p, owner_token)
 
 
 def estimate_tokens_chars4(text: str) -> float:

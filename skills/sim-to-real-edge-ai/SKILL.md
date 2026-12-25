@@ -37,7 +37,7 @@ Classical PID-only firmware skips neural parity checks and retains all
 sensor, controller, safety and timing checks.
 
 Use [TinyML deployment](references/tinyml-deployment.md) for INT8/INT4,
-QAT, runtime constraints, RAM budgets and camera or audio deadlines.
+QAT, runtime constraints, RAM budgets and camera or audio deadlines; for hybrid PID + Deep RL (PPO/MuJoCo) hardware deployment, see [PID + Deep RL hardware checklist](references/pid-deeprl-mujoco-to-embedded.md).
 Keep task accuracy separate from bit parity. Never quietly fall back to
 float or change calibration to make a comparison pass.
 

@@ -1,7 +1,7 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-Launcher goc cho Personal AI Skills Library V5.0-RC3-Hardened.
+Launcher goc cho Personal AI Skills Library V5.1-Hardened.
 .DESCRIPTION
 - Chay khong tham so (hoac voi -Menu): mo menu tuong tac tieng Viet.
 - Chay kem tham so CLI (-List, -Preset, -Skill, -Upgrade, -Preview, -Verify, -Backup, -Restore, -Rollback, -Recover, -Remove...):

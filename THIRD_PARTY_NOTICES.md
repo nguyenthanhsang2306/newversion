@@ -1,16 +1,16 @@
 # Third-Party Notices & Attribution (`THIRD_PARTY_NOTICES.md`)
 
-Tài liệu này liệt kê đầy đủ nguồn gốc, license và thông báo sửa đổi cho các thành phần bên thứ ba đi kèm **Personal AI Skills Library V5.0-RC3**, cũng như phân biệt rõ nhóm repo **được phép phân phối**, **chỉ chưng cất khái niệm (clean-room)** và **chỉ tham khảo / bị loại trừ**.
+Tài liệu này liệt kê đầy đủ nguồn gốc, license và thông báo sửa đổi cho các thành phần bên thứ ba đi kèm **Personal AI Skills Library V5.1-Hardened**, cũng như phân biệt rõ nhóm repo **được phép phân phối**, **chỉ chưng cất khái niệm (clean-room)** và **chỉ tham khảo / bị loại trừ**.
 
 ---
 
-## 1. Thành phần bên thứ ba ĐƯỢC PHÂN PHỐI trong release (`7/33` skills — Apache-2.0)
+## 1. Thành phần bên thứ ba ĐƯỢC PHÂN PHỐI trong release (`7/35` skills — Apache-2.0)
 
 | Skill trong thư viện | Upstream Repo & Đường dẫn | Commit đã khóa | License | Trạng thái & Thông báo sửa đổi (Apache-2.0 §4(b)) |
 |---|---|---|---|---|
 | `skills/docx` | `https://github.com/anthropics/skills` (`skills/docx`) | `c82f95bc9d46711013adb11f692bcd915f559ce0` | **Apache-2.0** (`skills/docx/LICENSE.txt`) | **ĐÃ SỬA ĐỔI (`5.0.0-patched`):** `scripts/office/soffice.py` (`patches/soffice_hardening.patch`) và `scripts/accept_changes.py` (`patches/accept_changes_hardening.patch`) để cô lập profile LibreOffice tạm, stage đầu ra trước khi `os.replace` nguyên tử (Round 2 `F-07`), kiểm tra no-op/`mtime_ns`/SHA-256 và hậu điều kiện OOXML không còn tracked changes (Round 3 `R3-04`), và báo lỗi tường minh. |
 | `skills/pdf` | `https://github.com/anthropics/skills` (`skills/pdf`) | `c82f95bc9d46711013adb11f692bcd915f559ce0` | **Apache-2.0** (`skills/pdf/LICENSE.txt`) | Nguyên bản chưa sửa đổi (`VERIFIED_UNMODIFIED`). |
-| `skills/pptx` | `https://github.com/anthropics/skills` (`skills/pptx`) | `c82f95bc9d46711013adb11f692bcd915f559ce0` | **Apache-2.0** (`skills/pptx/LICENSE.txt`) | **ĐÃ SỬA ĐỔI (`5.0.0-patched`):** `scripts/office/soffice.py` (`patches/soffice_hardening.patch`). |
+| `skills/pptx` | `https://github.com/anthropics/skills` (`skills/pptx`) | `c82f95bc9d46711013adb11f692bcd915f559ce0` | **Apache-2.0** (`skills/pptx/LICENSE.txt`) | **ĐÃ SỬA ĐỔI (`5.0.0-patched`, cập nhật `V5.1-Hardened`):** `scripts/office/soffice.py` (`patches/soffice_hardening.patch`), và tinh gọn `SKILL.md` bằng cách tổ chức lại phần tổng quan và di chuyển hướng dẫn chi tiết/ví dụ từ `SKILL.md` sang `references/*.md` theo chuẩn progressive disclosure (giữ nguyên YAML frontmatter và nội dung kỹ thuật cốt lõi). |
 | `skills/xlsx` | `https://github.com/anthropics/skills` (`skills/xlsx`) | `c82f95bc9d46711013adb11f692bcd915f559ce0` | **Apache-2.0** (`skills/xlsx/LICENSE.txt`) | **ĐÃ SỬA ĐỔI (`5.0.0-patched`):** `scripts/office/soffice.py` (`patches/soffice_hardening.patch`). |
 | `skills/internal-comms` | `https://github.com/anthropics/skills` (`skills/internal-comms`) | `c82f95bc9d46711013adb11f692bcd915f559ce0` | **Apache-2.0** (`skills/internal-comms/LICENSE.txt`) | Nguyên bản chưa sửa đổi (`VERIFIED_UNMODIFIED`). |
 | `skills/analytics-data-analysis` | `https://github.com/Mindrally/skills` (`analytics-data-analysis`) | `7682ca77710e0971eab4e0ae5dddfa281aea0ba5` | **Apache-2.0** (`skills/analytics-data-analysis/LICENSE.txt`, SHA-256 `1eb85fc9...` từ root repo upstream) | Nội dung `SKILL.md` nguyên bản chưa sửa đổi (`VERIFIED_UNMODIFIED`); bổ sung bản sao `LICENSE.txt` Apache-2.0 vào thư mục skill ở bản đóng gói Round 2 (`F-16`) để tuân thủ §4(a) khi cài lẻ. |

@@ -1,8 +1,8 @@
 {
   "schema_version": "5.0.0",
-  "release_version": "V5.0-RC3-Hardened",
-  "canonical_presets_count": 25,
-  "controlled_aliases_count": 14,
+  "release_version": "V5.1-Hardened",
+  "canonical_presets_count": 26,
+  "controlled_aliases_count": 16,
   "legacy_v4_1_presets_count": 11,
   "default_install_tiers": [
     "primary",
@@ -691,6 +691,34 @@
           "exam-and-lab-strategist",
           "paper-dissector-reproducer",
           "scientific-dl-experiment-rigor"
+        ]
+      }
+    },
+    {
+      "canonical_id": "android-ops",
+      "purpose": "Safe Android USB ADB device operations, 4-tier package protection, WAL optimize/restore conflict handling, and authorized Frida/AVD workflows.",
+      "aliases": [
+        "android",
+        "adb"
+      ],
+      "default_install_tiers": [
+        "primary",
+        "required_safety_deps"
+      ],
+      "tiers": {
+        "primary": [
+          "android-adb-device-ops"
+        ],
+        "required_safety_deps": [
+          "token-budget-guard"
+        ],
+        "supporting": [
+          "plan-first-debugger",
+          "git-branch-hygiene"
+        ],
+        "optional": [
+          "software-engineering-workflow",
+          "embedded-bringup"
         ]
       }
     }

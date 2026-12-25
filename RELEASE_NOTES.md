@@ -1,3 +1,17 @@
+# Release Notes — Personal AI Skills Library `V5.1-Hardened`
+
+**Ngày cập nhật:** `2026-12-25`
+**Trạng thái:** **`V5.1-Hardened` Release Candidate (35 skills, 26 canonical presets, 16 aliases, 11 legacy)**
+
+## Điểm mới trong `V5.1-Hardened` (`2026-12-25`)
+1. **Routing & Progressive Disclosure (Phase 1):** Bổ sung bảng `Skill Routing & Negative Triggers` vào `policies/skill-routing.md` và `AGENTS.md`; tinh gọn `skills/pptx/SKILL.md` từ `28,636` B xuống `5,761` B trên đĩa (`1,224.25` est. body tokens `<= 1,300`) kèm 3 tài liệu `skills/pptx/references/*.md`.
+2. **Office Single Source of Truth (Phase 2):** Đồng bộ `tools/office_common/` (`50` tệp) sang `skills/{docx,pptx,xlsx}/scripts/office/` qua `tools/sync_office_common.py --check/--apply` và kiểm tra parity trong `tests/test_release_integrity.py`.
+3. **Module hóa an toàn `< 30 KB/tệp` (Phase 3):** Tách `build_knowledge_index.py`, `research_planner.py`, `_evidence.py`, `detect_knowledge_changes.py`, `context_opt.py` và bộ test `test_domain_builder_local_first_and_review_fixes.py` thành các module nhỏ gọn bảo toàn 100% API/CLI/standalone installability.
+4. **Mở rộng năng lực thực tế (Phase 4):** Bổ sung Skill #35 `android-adb-device-ops` + Preset #26 `android-ops` (`android`, `adb`), mở rộng `references/` cho `rtl-systemverilog-mentor` (Vivado AXI-Stream/DMA, PYNQ-Z2/Kria K26), `scientific-dl-experiment-rigor` (PEFT/LoRA/QLoRA T4 VRAM), `sim-to-real-edge-ai` (PID + PPO MuJoCo sang nhúng). *(Thiết bị Android thật / AVD / FPGA / GPU thật ở trạng thái `NOT TESTED` trong bản build offline này.)*
+5. **Tài liệu, Eval & Tự động hóa bảo trì (Phase 5):** Chuyển `10` báo cáo lịch sử vào `docs/archive/`, bổ sung `tools/audit_skill_budget.py`, `tools/verify_release.py`, `tests/test_maintenance_tools.py`, `evals/V5_ROUTING_AND_ANDROID_EVALS.json` (`28` ca, khóa SHA-256) và `tests/test_routing_and_android_evals.py`.
+
+---
+
 # Release Notes — Personal AI Skills Library `V5.0-RC3-Hardened` (`5.0.0-db4` Follow-up)
 
 **Ngày cập nhật:** `2026-12-24`
@@ -26,7 +40,7 @@
    - Trình cài đặt hiển thị rõ `UP-TO-DATE`, `OUTDATED`, `MODIFIED`, `UNMANAGED`, `CONFLICT`, `MISSING`, `VERIFIED` và bổ sung `-Upgrade` (có `-Preview`, backup, kiểm tra SHA-256, `-Rollback`) cùng mục **`13`** trong menu tiếng Việt.
 3. **Bộ đánh giá ngôn ngữ độc lập & đính chính rubric:**
    - Thêm `evals/RC3_LANGUAGE_POLICY_EVALS.json` (`36` ca `LANG-01..LANG-36`, `17` nhóm, khóa SHA-256, `0` trùng lặp).
-   - Đính chính điểm rubric 14 tiêu chí: `8.01 / 10` → **`8.04 / 10`** (`8.038`) trong `docs/RC3_FINAL_RELEASE_DECISION.md`.
+   - Đính chính điểm rubric 14 tiêu chí: `8.01 / 10` → **`8.04 / 10`** (`8.038`) trong `docs/archive/RC3_FINAL_RELEASE_DECISION.md`.
    - Ghi nhận kiểm chứng độc lập của ChatGPT trên ZIP `3649679f...` (`346/346` checksum, `91` Linux PASS / `9` PS skipped, `92/92` CLI cases, `48/48` P1 residual cases, LaTeX smoke test OK) tách biệt rõ với bộ test hậu promotion.
 
 ## Nền tảng Hardening đã bao gồm
@@ -34,4 +48,4 @@
 - `tests/test_release_integrity.py`: parser Markdown bỏ qua inline/fenced/indented code, Windows dot-path guard, 3 scope cô lập (`standalone_release`/`dev_workspace`/`audit_installed_project`), `CHECKSUMS.sha256` nội bộ.
 - `scientific-dl-experiment-rigor` & 5 skill phần cứng: gỡ giả định cứng adapter-only/`ln(C)`/`loss -> 0`, thêm 6 mức bằng chứng phần cứng, guard riêng tư `computer-vision-workflow`.
 
-*Chi tiết: `docs/LANGUAGE_POLICY_AND_TOKEN_EFFICIENCY.md`, `docs/CHATGPT_FINDINGS_RESOLUTION.md`, `docs/RC3_HARDENING_REPORT.md`, `docs/RC3_SKILL_QUALITY_MATRIX.md`, `docs/RC3_FINAL_RELEASE_DECISION.md`, `docs/INDEPENDENT_REVIEWS.md`, `docs/CODEX_FINAL_REVIEW.md`.*
+*Chi tiết: `docs/LANGUAGE_POLICY_AND_TOKEN_EFFICIENCY.md`, `docs/archive/CHATGPT_FINDINGS_RESOLUTION.md`, `docs/archive/RC3_HARDENING_REPORT.md`, `docs/archive/RC3_SKILL_QUALITY_MATRIX.md`, `docs/archive/RC3_FINAL_RELEASE_DECISION.md`, `docs/INDEPENDENT_REVIEWS.md`, `docs/archive/CODEX_FINAL_REVIEW.md`.*

@@ -232,14 +232,30 @@
       },
       "status": "PATCHED",
       "changed_files": [
+        "SKILL.md",
         "scripts/office/soffice.py"
+      ],
+      "added_files": [
+        {
+          "path": "references/pptxgenjs-and-structured-decks.md",
+          "source": "Extracted from upstream skills/pptx/SKILL.md and organized into focused reference guide for V5.1 progressive disclosure (Apache-2.0 §4(b))"
+        },
+        {
+          "path": "references/editing-and-templates.md",
+          "source": "Extracted from upstream skills/pptx/SKILL.md and organized into focused reference guide for V5.1 progressive disclosure (Apache-2.0 §4(b))"
+        },
+        {
+          "path": "references/design-typography-and-qa.md",
+          "source": "Extracted from upstream skills/pptx/SKILL.md and organized into focused reference guide for V5.1 progressive disclosure (Apache-2.0 §4(b))"
+        }
       ],
       "upstream_sha256": "4c7552b67f201639be3a4460a9dc6e3e1962f3b94a373232e0c7b89b6a97127d",
       "patched_sha256": "bc068f8db3c96d9b288837a0755784b25c9a80ad25d05a764f280e7e3bbde210",
       "patch": "patches/soffice_hardening.patch",
       "patched_source_tree_sha256": "0a9e21e697a894825d815a3552fe1f50c32aff820f39c5c0417ecec6b91dfd64",
-      "release_tree_sha256": "0a9e21e697a894825d815a3552fe1f50c32aff820f39c5c0417ecec6b91dfd64",
-      "release_file_count": 58
+      "release_tree_sha256": "ff7565916ce0017f779f4f071c2610e00b2a94333e74eaa959624fc74f6ba9f0",
+      "release_file_count": 61,
+      "release_patch_note": "V5.1 progressive-disclosure refactor: reorganized SKILL.md (28,636 B -> 5,761 B on disk / 1,224.25 est. body tokens) into concise core orchestration + 3 references/*.md files per Apache-2.0 §4(b)."
     },
     {
       "skill_name": "xlsx",

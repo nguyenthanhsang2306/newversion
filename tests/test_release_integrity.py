@@ -1,4 +1,4 @@
-"""Standalone integrity, link, privacy, and PowerShell syntax checks for V5.0-RC3-Hardened."""
+"""Standalone integrity, link, privacy, and PowerShell syntax checks for V5.1-Hardened."""
 from __future__ import annotations
 
 import hashlib
@@ -33,16 +33,33 @@ FORBIDDEN_RELEASE_DIRS = frozenset(
         "_" + "v5_workspace",
         "external-repositories",
         "sandbox",
+        "backup",
         "backups",
+        "scratch",
+        "staging",
+        "dist",
+        "build",
         ".venv",
         "venv",
         ".agents",
         ".agents-tx",
+        ".domain-kb",
+        "node_modules",
+        ".pytest_cache",
+        ".mypy_cache",
         "quarantine",
         "scratch_prompts",
     }
 )
-ALLOWED_FIXTURE_DIRS = frozenset({"tests/fixtures/synthetic_repo/.venv"})
+FORBIDDEN_DIR_PREFIXES = ("_" + "v5_", "backup-", "backup_", "scratch_")
+ALLOWED_FIXTURE_DIRS = frozenset(
+    {
+        "tests/fixtures/synthetic_repo/.venv",
+        "tests/fixtures/synthetic_repo/node_modules",
+        "tests/fixtures/synthetic_repo/build",
+    }
+)
+ALLOWED_FIXTURE_LOG_PREFIX = "tests/fixtures/synthetic_repo/logs/"
 LIBRARY_TREES = ("skills", "manifests", "tools", "presets", "policies", "docs", "tests", "patches", "examples", "evals")
 
 _FENCE_OPEN_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
@@ -71,10 +88,13 @@ def _is_root_git(p: Path, root: Path = ROOT) -> bool:
 
 
 def _resolve_powershell_exe() -> str:
-    """On Windows always require powershell.exe (never silently skip real failures)."""
+    """Resolve powershell.exe / powershell / pwsh consistently across Windows and non-Windows hosts."""
     if sys.platform == "win32":
-        return "powershell.exe"
-    pwsh = shutil.which("pwsh")
+        exe = shutil.which("powershell.exe") or shutil.which("powershell") or shutil.which("pwsh")
+        if exe:
+            return exe
+        raise AssertionError("No PowerShell executable (powershell.exe/powershell/pwsh) found on Windows host")
+    pwsh = shutil.which("pwsh") or shutil.which("powershell.exe")
     if pwsh:
         return pwsh
     raise unittest.SkipTest("BLOCKED_ENVIRONMENT: powershell.exe/pwsh unavailable on non-Windows host")
@@ -447,7 +467,7 @@ def _scan_dir_hygiene(root: Path, base: Path, *, check_forbidden: bool) -> list[
             if dl == ".git":
                 issues.append(f"Nested .git found: {rel}")
                 continue
-            if check_forbidden and dl in FORBIDDEN_RELEASE_DIRS and rel not in ALLOWED_FIXTURE_DIRS:
+            if check_forbidden and (dl in FORBIDDEN_RELEASE_DIRS or dl.startswith(FORBIDDEN_DIR_PREFIXES)) and rel.lower() not in ALLOWED_FIXTURE_DIRS:
                 issues.append(f"Forbidden dev/workspace dir in release tree: {rel}")
                 continue
             kept_dirs.append(d)
@@ -460,6 +480,13 @@ def _scan_dir_hygiene(root: Path, base: Path, *, check_forbidden: bool) -> list[
                 issues.append(f"Symlink/reparse point found: {rel}")
             elif fnl == ".git":
                 issues.append(f"Nested .git file found: {rel}")
+            elif (
+                fnl == ".env"
+                or fnl.startswith((".env.", "_" + "v5_"))
+                or fnl.endswith((".pem", ".key", ".bak", ".tmp", ".swp", ".orig"))
+                or (fnl.endswith(".log") and not rel.lower().startswith(ALLOWED_FIXTURE_LOG_PREFIX))
+            ):
+                issues.append(f"Forbidden/secret artifact found: {rel}")
             elif fnl.endswith(".pyc"):
                 issues.append(f".pyc found: {rel}")
     return issues
@@ -617,13 +644,19 @@ def verify_internal_checksums(root: Path, *, require_present: bool = False) -> l
 class TestReleaseIntegrity(unittest.TestCase):
     def test_catalog_counts_and_hashes(self) -> None:
         m = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
-        self.assertEqual(m["library_version"], "V5.0-RC3-Hardened")
-        self.assertEqual(len(m["skills"]), 34)
-        self.assertEqual(len(m["presets"]), 25)
+        self.assertEqual(m["library_version"], "V5.1-Hardened")
+        self.assertEqual(len(m["skills"]), 35)
+        self.assertEqual(len(m["presets"]), 26)
         aliases = [a for p in m["presets"] for a in p["aliases"]]
-        self.assertEqual(len(aliases), 14)
-        self.assertEqual(len(set(aliases)), 14)
+        self.assertEqual(len(aliases), 16)
+        self.assertEqual(len(set(aliases)), 16)
         self.assertEqual(len(m["legacy_v4_1_presets"]), 11)
+
+        dsb_scripts = str(ROOT / "skills" / "domain-skill-builder" / "scripts")
+        if dsb_scripts not in sys.path:
+            sys.path.insert(0, dsb_scripts)
+        import _common as dsb_common
+        self.assertEqual(dsb_common.CENTRAL_V5_SKILL_NAMES, frozenset(s["skill_name"] for s in m["skills"]))
 
         # Dependency cycle check
         deps = {s["skill_name"]: s["dependencies"] for s in m["skills"]}
@@ -650,7 +683,7 @@ class TestReleaseIntegrity(unittest.TestCase):
             self.assertEqual(actual, ve["skill_tree_sha256"], f"Evidence SHA mismatch: {sn}")
             for req in ("release_version", "implementation_version", "last_verified_version", "verification_scope", "environment", "test_records"):
                 self.assertIn(req, ve, f"Missing {req} in {sn}")
-            self.assertEqual(ve["release_version"], "V5.0-RC3-Hardened")
+            self.assertEqual(ve["release_version"], "V5.1-Hardened")
             for rec in ve["test_records"]:
                 origin = rec.get("evidence_origin")
                 self.assertIn(origin, ("standalone_release", "historical_staging_archive"), f"Invalid evidence_origin in {sn}: {rec}")
@@ -672,6 +705,25 @@ class TestReleaseIntegrity(unittest.TestCase):
             expected = s.get("release_tree_sha256") or s["candidate_tree_sha256"]
             self.assertEqual(actual, expected, sn)
             self.assertTrue((skill_dir / "LICENSE.txt").is_file(), f"Missing bundled LICENSE.txt in {sn}")
+
+    def test_office_common_parity(self) -> None:
+        common_dir = ROOT / "tools" / "office_common"
+        self.assertTrue(common_dir.is_dir(), "Missing tools/office_common SSOT directory")
+        self.assertFalse(_is_reparse_point(common_dir), "Reparse point refused in tools/office_common")
+        expected_hash = tree_sha256(common_dir)
+        for sk in ("docx", "pptx", "xlsx"):
+            office_dir = ROOT / "skills" / sk / "scripts" / "office"
+            self.assertTrue(office_dir.is_dir(), f"Missing {office_dir}")
+            self.assertEqual(
+                tree_sha256(office_dir),
+                expected_hash,
+                f"Office scripts drift between tools/office_common and skills/{sk}/scripts/office",
+            )
+        proc = subprocess.run(
+            [sys.executable, "-B", str(ROOT / "tools" / "sync_office_common.py"), "--check"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30, check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stdout + "\n" + proc.stderr)
 
     def test_clean_tree_no_cache_git_or_symlinks(self) -> None:
         scope = os.environ.get("RELEASE_INTEGRITY_SCOPE", "standalone_release")

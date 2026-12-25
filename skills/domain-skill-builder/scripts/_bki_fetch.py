@@ -1,0 +1,217 @@
+"""Verified chunk fetching and tamper/staleness validation for build_knowledge_index."""
+from __future__ import annotations
+
+import json
+import sqlite3
+import sys
+from pathlib import Path
+from typing import Any
+
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+import _bki_authority as _ba  # noqa: E402
+import _bki_live_state as _bls  # noqa: E402
+import _bki_ranking as _brk  # noqa: E402
+import _bki_search as _bs  # noqa: E402
+import _common as C  # noqa: E402
+
+
+def _sqlite_row_to_chunk(row: sqlite3.Row) -> dict[str, Any]:
+    keys = row.keys()
+    return {
+        "chunk_id": row["chunk_id"],
+        "rel_path": row["rel_path"],
+        "section_title": row["section_title"],
+        "chunk_type": row["chunk_type"],
+        "is_metadata_only": bool(row["is_metadata_only"]),
+        "evidence_posture": row["evidence_posture"],
+        "provenance_status": row["provenance_status"] if "provenance_status" in keys else "",
+        "source_role": row["source_role"] if "source_role" in keys else "UNVERIFIED",
+        "source_origin": row["source_origin"] if "source_origin" in keys else "UNKNOWN",
+        "primary_source_ids": _brk._json_or_list(row["primary_source_ids"]) if "primary_source_ids" in keys else [],
+        "linked_primary_source_ids": _brk._json_or_list(row["linked_primary_source_ids"]) if "linked_primary_source_ids" in keys else [],
+        "supplementary_source_ids": _brk._json_or_list(row["supplementary_source_ids"]) if "supplementary_source_ids" in keys else [],
+        "conflict_status": row["conflict_status"] if "conflict_status" in keys else "NONE",
+        "has_safety_warning": bool(row["has_safety_warning"]) if "has_safety_warning" in keys else False,
+        "canonical_work_ids": _brk._json_or_list(row["canonical_work_ids"]) if "canonical_work_ids" in keys else [],
+        "role_directive_warning": row["role_directive_warning"] if "role_directive_warning" in keys else "",
+        "body": row["body"],
+        "body_ascii": row["body_ascii"],
+        "identifiers": row["identifiers"],
+        "epistemic_tags": _brk._json_or_list(row["epistemic_tags"]),
+        "source_ids": _brk._json_or_list(row["source_ids"]),
+        "content_sha256": row["content_sha256"],
+    }
+
+
+def _verify_chunk_metadata_against_body(
+    chunk: dict[str, Any],
+    kb_dir: Path,
+    project_root: Path,
+    scope: str,
+    *,
+    reg_res: dict[str, Any] | None = None,
+    reg_loaded: bool = False,
+) -> None:
+    if not reg_loaded:
+        reg_res, _ = _bls._load_live_registry_only(kb_dir)
+    err = _bls._verify_chunk_live_authority(chunk, reg_res, scope)
+    if err is not None:
+        raise ValueError(err)
+
+
+def fetch_chunk(
+    project_root: Path,
+    chunk_id: str,
+    kb_rel: str = ".domain-kb",
+    *,
+    expected_generation: str | None = None,
+    expected_sha256: str | None = None,
+    scope: str | None = None,
+) -> dict[str, Any]:
+    if scope is not None and scope not in _ba.SEARCH_SCOPES:
+        raise ValueError(f"Invalid fetch scope '{scope}' (expected one of {_ba.SEARCH_SCOPES})")
+    kb_dir = C.resolve_kb_dir(project_root, kb_rel, allow_missing=False, allow_subdirs=False)
+    strict_scope = scope in ("local_only", "supplementary_only")
+    idx_path = kb_dir / "index.json"
+    db_path = kb_dir / "kb.sqlite"
+    has_idx = idx_path.is_file() and not C.is_reparse_point(idx_path)
+    has_db = db_path.is_file() and not C.is_reparse_point(db_path)
+
+    if not has_idx and not has_db:
+        raise FileNotFoundError("Missing index.json; run 'build' first")
+
+    actual_gen = ""
+    target_chunk: dict[str, Any] | None = None
+    db_row_check: sqlite3.Row | None = None
+    json_ver: str | None = None
+    json_gen: str | None = None
+    idx_hash_matched_sqlite = False
+    indexed_source_hashes: dict[str, Any] = {}
+
+    if has_db:
+        conn = sqlite3.connect(str(db_path))
+        conn.row_factory = sqlite3.Row
+        try:
+            r_ver = conn.execute("SELECT value FROM kb_meta WHERE key='index_schema_version'").fetchone()
+            r_gen = conn.execute("SELECT value FROM kb_meta WHERE key='index_generation_id'").fetchone()
+            r_idx_sha = conn.execute("SELECT value FROM kb_meta WHERE key='index_json_sha256'").fetchone()
+            r_src_hashes = conn.execute("SELECT value FROM kb_meta WHERE key='indexed_source_hashes'").fetchone()
+            if r_src_hashes and r_src_hashes[0]:
+                try:
+                    loaded_sh = json.loads(str(r_src_hashes[0]))
+                    if isinstance(loaded_sh, dict):
+                        indexed_source_hashes = loaded_sh
+                except json.JSONDecodeError:
+                    indexed_source_hashes = {}
+            db_ver = str(r_ver[0]) if r_ver else ""
+            db_gen = str(r_gen[0]) if r_gen else ""
+            if strict_scope and _ba._parse_semver(db_ver) < (2, 2, 0):
+                raise ValueError("INDEX_REBUILD_REQUIRED: strict scope requires SQLite index schema >= 2.2.0")
+            if has_idx and _ba._parse_semver(db_ver) >= (2, 2, 0) and r_idx_sha and r_idx_sha[0]:
+                idx_hash_matched_sqlite = (C.sha256_file(idx_path) == str(r_idx_sha[0]))
+            if has_idx and not idx_hash_matched_sqlite:
+                json_ver, json_gen, _ = _bs._read_index_json_header_meta(idx_path)
+                if strict_scope and _ba._parse_semver(json_ver or "") < (2, 2, 0):
+                    raise ValueError("INDEX_REBUILD_REQUIRED: strict scope requires index schema >= 2.2.0")
+                if json_gen is not None and db_gen != json_gen:
+                    raise ValueError(f"INDEX_GENERATION_MISMATCH: sqlite={db_gen} != json={json_gen}")
+            actual_gen = db_gen or str(json_gen or "")
+            if expected_generation and actual_gen != expected_generation:
+                raise ValueError(f"INDEX_GENERATION_MISMATCH: expected {expected_generation} != actual {actual_gen}")
+            if _ba._parse_semver(db_ver) >= (2, 2, 0):
+                row = conn.execute("SELECT * FROM chunks WHERE chunk_id = ?", (chunk_id,)).fetchone()
+                if (not has_idx) or idx_hash_matched_sqlite:
+                    if row is None:
+                        return {"status": "NOT_FOUND", "index_generation_id": actual_gen, "chunk_id": chunk_id}
+                    target_chunk = _sqlite_row_to_chunk(row)
+                else:
+                    db_row_check = row
+        finally:
+            conn.close()
+    elif has_idx:
+        json_ver, json_gen, _ = _bs._read_index_json_header_meta(idx_path)
+        if strict_scope and _ba._parse_semver(json_ver or "") < (2, 2, 0):
+            raise ValueError("INDEX_REBUILD_REQUIRED: strict scope requires index schema >= 2.2.0")
+        actual_gen = str(json_gen or "")
+        if expected_generation and actual_gen != expected_generation:
+            raise ValueError(f"INDEX_GENERATION_MISMATCH: expected {expected_generation} != actual {actual_gen}")
+
+    if target_chunk is None:
+        if not has_idx:
+            raise FileNotFoundError("Missing index.json; run 'build' first")
+        data = json.loads(idx_path.read_text(encoding="utf-8"))
+        if isinstance(data.get("indexed_source_hashes"), dict):
+            indexed_source_hashes = data["indexed_source_hashes"]
+        actual_gen = str(data.get("index_generation_id") or "")
+        if strict_scope and _ba._parse_semver(str(data.get("schema_version") or "")) < (2, 2, 0):
+            raise ValueError("INDEX_REBUILD_REQUIRED: strict scope requires index schema >= 2.2.0")
+        if expected_generation and actual_gen != expected_generation:
+            raise ValueError(f"INDEX_GENERATION_MISMATCH: expected {expected_generation} != actual {actual_gen}")
+        for c in data.get("chunks", []):
+            if c.get("chunk_id") == chunk_id:
+                target_chunk = c
+                break
+        if target_chunk is None:
+            return {"status": "NOT_FOUND", "index_generation_id": actual_gen, "chunk_id": chunk_id}
+
+    if db_row_check is not None and target_chunk.get("content_sha256") and db_row_check["content_sha256"]:
+        if (
+            str(db_row_check["body"] or "") != str(target_chunk.get("body") or "")
+            or str(db_row_check["content_sha256"] or "") != str(target_chunk.get("content_sha256") or "")
+        ):
+            raise ValueError(f"CHUNK_SHA256_TAMPERED: {chunk_id} sqlite row diverges from index.json")
+
+    reg_res, reg_load_errs = _bls._load_live_registry_only(kb_dir)
+    if scope is not None:
+        if not _bls._is_chunk_in_scope(target_chunk, scope):
+            raise ValueError(
+                f"SCOPE_VIOLATION: chunk {chunk_id} (source_role={target_chunk.get('source_role', 'UNVERIFIED')}, "
+                f"provenance_status={target_chunk.get('provenance_status', '')}) is excluded under scope '{scope}'"
+            )
+        _verify_chunk_metadata_against_body(target_chunk, kb_dir, project_root, scope, reg_res=reg_res, reg_loaded=True)
+
+    body_text = str(target_chunk.get("body") or "")
+    recomputed_sha = C.sha256_bytes(body_text.encode("utf-8"))
+    stored_sha = str(target_chunk.get("content_sha256") or "")
+    if stored_sha and recomputed_sha != stored_sha:
+        raise ValueError(f"CHUNK_SHA256_TAMPERED: {chunk_id} recomputed hash != stored hash")
+    if expected_sha256 and recomputed_sha != expected_sha256:
+        raise ValueError(f"CHUNK_SHA256_MISMATCH: {chunk_id} content changed")
+
+    fetch_source_cache: dict[str, dict[str, Any]] = {}
+    fetch_file_cache: dict[str, dict[str, Any]] = {}
+    drifts = _bls._detect_chunk_live_source_drift(
+        target_chunk,
+        reg_res=reg_res,
+        reg_load_errs=reg_load_errs,
+        project_root=project_root,
+        indexed_source_hashes=indexed_source_hashes,
+        source_cache=fetch_source_cache,
+        file_cache=fetch_file_cache,
+    )
+    if drifts:
+        summary = "; ".join(f"{d['source_id']}: {d['reason']}" for d in drifts)
+        raise ValueError(
+            f"STALE_SOURCE_DRIFT: chunk {chunk_id} cites changed, missing, or ineligible source(s) ({summary}); "
+            f"update evidence and rebuild index"
+        )
+
+    direct_sids = _bls._direct_chunk_source_ids(target_chunk, reg_res)
+    reconciled_posture = _bls._reconcile_historical_chunk_posture(target_chunk, direct_sids, fetch_source_cache)
+    live_reconciled = reconciled_posture is not None
+    if reconciled_posture is not None:
+        target_chunk = dict(target_chunk)
+        target_chunk["evidence_posture"] = reconciled_posture
+        target_chunk["live_eligibility_reconciled"] = True
+
+    return {
+        "status": "FOUND",
+        "index_generation_id": actual_gen,
+        "body_sha256_verified": bool(stored_sha or expected_sha256),
+        "body_sha256_computed": recomputed_sha,
+        "live_eligibility_reconciled": live_reconciled,
+        "chunk": target_chunk,
+    }

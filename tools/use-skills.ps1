@@ -639,6 +639,12 @@ function Get-PolicyPayloads {
     $raw = [IO.File]::ReadAllText($polFile, $utf8).Replace("`r`n","`n").TrimEnd("`n") + "`n"
     $ruleText = "---`ndescription: Shared language policy - English internal instructions, Vietnamese default responses`n---`n`n" + $raw
     $agentsText = "<!-- personal-ai-skills-library:language-policy:start -->`n" + $raw + "<!-- personal-ai-skills-library:language-policy:end -->`n"
+    $routeFile = Join-Path $polDir 'skill-routing.md'
+    if ([IO.File]::Exists($routeFile)) {
+        Assert-Physical $routeFile
+        $routeRaw = [IO.File]::ReadAllText($routeFile, $utf8).Replace("`r`n","`n").TrimEnd("`n") + "`n"
+        $agentsText += "`n<!-- personal-ai-skills-library:skill-routing:start -->`n" + $routeRaw + "<!-- personal-ai-skills-library:skill-routing:end -->`n"
+    }
     return [ordered]@{
         'rules/language-policy.md' = $utf8.GetBytes($ruleText)
         'AGENTS.md' = $utf8.GetBytes($agentsText)

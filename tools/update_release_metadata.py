@@ -1,0 +1,420 @@
+"""Sync computed SHA-256 hashes, file counts, and CHECKSUMS.sha256 for the skills library.
+
+Strict safety guarantee:
+- NEVER alters validation_status, security_status, test_records, or library_version.
+- Only recomputes checksums, verification_evidence.skill_tree_sha256,
+  third_party_audit release_tree_sha256 / release_file_count, and CHECKSUMS.sha256.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import sys
+import tempfile
+from pathlib import Path, PurePosixPath
+
+_TOOLS_DIR = str(Path(__file__).resolve().parent)
+if _TOOLS_DIR not in sys.path:
+    sys.path.insert(0, _TOOLS_DIR)
+
+from sync_office_common import _assert_no_reparse_ancestors, _is_reparse_point, _lexical_abs  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+MANIFEST_PATH = ROOT / "manifests" / "skills-manifest.json"
+AUDIT_PATH = ROOT / "manifests" / "third_party_audit.json"
+CHECKSUMS_PATH = ROOT / "CHECKSUMS.sha256"
+
+_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+FORBIDDEN_DIRS = frozenset(
+    {
+        "__pycache__",
+        ".git",
+        ".venv",
+        "venv",
+        ".agents",
+        ".agents-tx",
+        ".domain-kb",
+        "node_modules",
+        "external-repositories",
+        "sandbox",
+        "backup",
+        "backups",
+        "scratch",
+        "staging",
+        "dist",
+        "build",
+        ".pytest_cache",
+        ".mypy_cache",
+        "quarantine",
+        "scratch_prompts",
+    }
+)
+FORBIDDEN_DIR_PREFIXES = ("_v5_", "backup-", "backup_", "scratch_")
+ALLOWED_FIXTURE_DIRS = frozenset(
+    {
+        "tests/fixtures/synthetic_repo/.venv",
+        "tests/fixtures/synthetic_repo/node_modules",
+        "tests/fixtures/synthetic_repo/build",
+    }
+)
+FORBIDDEN_FILENAMES = frozenset({".git", ".env"})
+FORBIDDEN_FILE_PREFIXES = (".env.", "_v5_")
+FORBIDDEN_SUFFIXES = (".pyc", ".pem", ".key", ".bak", ".tmp", ".swp", ".orig")
+ALLOWED_FIXTURE_LOG_PREFIX = "tests/fixtures/synthetic_repo/logs/"
+
+
+def _walk_fail(exc: OSError) -> None:
+    raise exc
+
+
+def sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest().lower()
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest().lower()
+
+
+def _iter_clean_files(base: Path, *, root_for_git: Path | None = None) -> list[Path]:
+    base_abs = _lexical_abs(base)
+    _assert_no_reparse_ancestors(None, base_abs)
+    git_root_abs = _lexical_abs(root_for_git) if root_for_git is not None else None
+    files: list[Path] = []
+    for cur_root, dirnames, filenames in os.walk(base_abs, topdown=True, followlinks=False, onerror=_walk_fail):
+        wr = Path(cur_root)
+        kept: list[str] = []
+        for d in sorted(dirnames):
+            dp = wr / d
+            dl = d.lower()
+            if git_root_abs is not None and wr == git_root_abs and dl == ".git":
+                continue
+            if _is_reparse_point(dp):
+                raise RuntimeError(f"Reparse point refused: {dp}")
+            rel_dir = dp.relative_to(base_abs).as_posix().lower()
+            if (dl in FORBIDDEN_DIRS or dl.startswith(FORBIDDEN_DIR_PREFIXES)) and rel_dir not in ALLOWED_FIXTURE_DIRS:
+                raise RuntimeError(f"Forbidden directory refused: {dp}")
+            kept.append(d)
+        dirnames[:] = kept
+        for fn in sorted(filenames):
+            fp = wr / fn
+            fnl = fn.lower()
+            rel_file = fp.relative_to(base_abs).as_posix().lower()
+            if _is_reparse_point(fp):
+                raise RuntimeError(f"Reparse point refused: {fp}")
+            if (
+                fnl in FORBIDDEN_FILENAMES
+                or fnl.startswith(FORBIDDEN_FILE_PREFIXES)
+                or fnl.endswith(FORBIDDEN_SUFFIXES)
+                or (fnl.endswith(".log") and not rel_file.startswith(ALLOWED_FIXTURE_LOG_PREFIX))
+            ):
+                raise RuntimeError(f"Forbidden file refused: {fp}")
+            files.append(fp)
+    return files
+
+
+def tree_sha256_and_count(root: Path) -> tuple[str, int]:
+    base_abs = _lexical_abs(root)
+    files = _iter_clean_files(base_abs)
+    entries = sorted((p.relative_to(base_abs).as_posix(), sha256_file(p)) for p in files)
+    digest = hashlib.sha256("".join(f"{r}:{h}\n" for r, h in entries).encode("utf-8")).hexdigest().lower()
+    return digest, len(files)
+
+
+def compute_checksums_lines(root: Path) -> list[str]:
+    base_abs = _lexical_abs(root)
+    checksums_abs = base_abs / "CHECKSUMS.sha256"
+    files = [
+        p for p in _iter_clean_files(base_abs, root_for_git=base_abs)
+        if p != checksums_abs
+    ]
+    rows = sorted((p.relative_to(base_abs).as_posix(), sha256_file(p)) for p in files)
+    return [f"{digest}  {rel}" for rel, digest in rows]
+
+
+def _read_checksums_map(cs_path: Path) -> dict[str, str]:
+    out: dict[str, str] = {}
+    if not cs_path.is_file():
+        return out
+    for line in cs_path.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        m = re.match(r"^([a-fA-F0-9]{64})  (.+)$", stripped)
+        if not m:
+            raise RuntimeError(f"Malformed line in {cs_path.name}: {line!r}")
+        digest, rel = m.group(1).lower(), m.group(2)
+        if ".." in PurePosixPath(rel.replace("\\", "/")).parts:
+            raise RuntimeError(f"Unsafe path in {cs_path.name}: {rel!r}")
+        out[rel] = digest
+    return out
+
+
+def _atomic_write_bytes(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+    tmp = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+def _atomic_write_text(path: Path, text: str) -> None:
+    _atomic_write_bytes(path, text.encode("utf-8"))
+
+
+def _validate_skill_slug(sn: object, skills_resolved: Path) -> tuple[str | None, str | None]:
+    if not isinstance(sn, str) or not _SLUG_RE.fullmatch(sn):
+        return None, f"Invalid skill slug rejected: {sn!r}"
+    skill_dir = skills_resolved.parent / "skills" / sn
+    if not os.path.lexists(skill_dir):
+        return None, f"Missing skill directory: skills/{sn}"
+    if _is_reparse_point(skill_dir):
+        return None, f"Reparse point refused at skills/{sn}"
+    if not skill_dir.is_dir():
+        return None, f"Missing skill directory: skills/{sn}"
+    if skill_dir.resolve().parent != skills_resolved:
+        return None, f"Path traversal outside skills/: {sn!r}"
+    return sn, None
+
+
+def run(*, apply: bool, root: Path = ROOT) -> tuple[int, list[str]]:
+    root_abs = _lexical_abs(root)
+    _assert_no_reparse_ancestors(None, root_abs)
+    structural_errors: list[str] = []
+    issues: list[str] = []
+    manifest_p = root_abs / "manifests" / "skills-manifest.json"
+    audit_p = root_abs / "manifests" / "third_party_audit.json"
+    checksums_p = root_abs / "CHECKSUMS.sha256"
+    skills_dir_root = root_abs / "skills"
+
+    for p in (manifest_p, audit_p, checksums_p, skills_dir_root):
+        if os.path.lexists(p):
+            _assert_no_reparse_ancestors(root_abs, p)
+
+    if not manifest_p.is_file():
+        return 1, [f"Missing manifest file: {manifest_p}"]
+    if not audit_p.is_file():
+        return 1, [f"Missing third-party audit file: {audit_p}"]
+
+    manifest = json.loads(manifest_p.read_text(encoding="utf-8"))
+    audit = json.loads(audit_p.read_text(encoding="utf-8"))
+
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("skills"), list):
+        return 1, ["Manifest must be an object with a skills list"]
+    if not isinstance(audit, dict) or not isinstance(audit.get("skills"), list):
+        return 1, ["third_party_audit must be an object with a skills list"]
+    if not skills_dir_root.is_dir():
+        return 1, [f"Missing skills directory: {skills_dir_root}"]
+    skills_resolved = skills_dir_root.resolve()
+
+    manifest_slugs: set[str] = set()
+    apache_slugs: set[str] = set()
+    for entry in manifest["skills"]:
+        if not isinstance(entry, dict):
+            structural_errors.append("Manifest skill entry must be an object")
+            continue
+        sn_raw = entry.get("skill_name")
+        if not isinstance(sn_raw, str) or not sn_raw:
+            structural_errors.append("Manifest skill entry missing valid skill_name")
+            continue
+        sn, slug_err = _validate_skill_slug(sn_raw, skills_resolved)
+        if slug_err:
+            structural_errors.append(slug_err)
+            continue
+        assert sn is not None
+        if sn in manifest_slugs:
+            structural_errors.append(f"Duplicate manifest skill_name: {sn}")
+            continue
+        manifest_slugs.add(sn)
+        if entry.get("license") == "Apache-2.0":
+            apache_slugs.add(sn)
+        skill_md_p = root_abs / "skills" / sn / "SKILL.md"
+        if not skill_md_p.is_file() or _is_reparse_point(skill_md_p):
+            structural_errors.append(f"Missing or unsafe SKILL.md for skill: skills/{sn}/SKILL.md")
+        if not isinstance(entry.get("verification_evidence"), dict):
+            structural_errors.append(f"Missing verification_evidence object for skill: {sn}")
+
+    if not isinstance(manifest.get("presets"), list):
+        structural_errors.append("Manifest must include a presets list")
+    elif not structural_errors:
+        for preset in manifest["presets"]:
+            if not isinstance(preset, dict):
+                structural_errors.append("Manifest preset entry must be an object")
+                continue
+            tiers = preset.get("tiers")
+            if not isinstance(tiers, dict):
+                structural_errors.append("Manifest preset entry missing tiers dict")
+                continue
+            for tier_name, tier_skills in tiers.items():
+                if not isinstance(tier_skills, list):
+                    structural_errors.append(f"Preset tier '{tier_name}' must be a list")
+                    continue
+                for ref in tier_skills:
+                    if not isinstance(ref, str) or ref not in manifest_slugs:
+                        structural_errors.append(f"Preset references unknown skill: {ref!r}")
+
+    audit_slugs: set[str] = set()
+    for entry in audit["skills"]:
+        if not isinstance(entry, dict):
+            structural_errors.append("third_party_audit entry must be an object")
+            continue
+        sn_raw = entry.get("skill_name")
+        if not isinstance(sn_raw, str) or not sn_raw:
+            structural_errors.append("third_party_audit entry missing valid skill_name")
+            continue
+        sn, slug_err = _validate_skill_slug(sn_raw, skills_resolved)
+        if slug_err:
+            structural_errors.append(f"Missing third-party skill directory: skills/{sn_raw}" if "Missing skill directory" in slug_err else slug_err)
+            continue
+        assert sn is not None
+        if sn in audit_slugs:
+            structural_errors.append(f"Duplicate third_party_audit skill_name: {sn}")
+            continue
+        audit_slugs.add(sn)
+
+    for ap_slug in sorted(apache_slugs - audit_slugs):
+        structural_errors.append(f"Apache-2.0 skill missing from third_party_audit: {ap_slug}")
+
+    if structural_errors:
+        return 1, structural_errors
+
+    # Preflight scan & single-pass hashing of the entire clean release tree BEFORE any write.
+    clean_files = [
+        p for p in _iter_clean_files(root_abs, root_for_git=root_abs)
+        if p != checksums_p
+    ]
+    repo_hashes: dict[str, str] = {
+        p.relative_to(root_abs).as_posix(): sha256_file(p) for p in clean_files
+    }
+
+    def _skill_tree_from_repo_hashes(sn: str) -> tuple[str, int]:
+        prefix = f"skills/{sn}/"
+        sub = sorted((rel[len(prefix):], h) for rel, h in repo_hashes.items() if rel.startswith(prefix))
+        digest = hashlib.sha256("".join(f"{r}:{h}\n" for r, h in sub).encode("utf-8")).hexdigest().lower()
+        return digest, len(sub)
+
+    manifest_changed = False
+    for entry in manifest["skills"]:
+        sn = entry["skill_name"]
+        ve = entry["verification_evidence"]
+        digest, _ = _skill_tree_from_repo_hashes(sn)
+        if entry.get("checksum") != digest:
+            issues.append(f"manifest checksum drift for {sn}: {entry.get('checksum')} != {digest}")
+            if apply:
+                entry["checksum"] = digest
+                manifest_changed = True
+        if ve.get("skill_tree_sha256") != digest:
+            issues.append(f"manifest skill_tree_sha256 drift for {sn}: {ve.get('skill_tree_sha256')} != {digest}")
+            if apply:
+                ve["skill_tree_sha256"] = digest
+                manifest_changed = True
+
+    audit_changed = False
+    for entry in audit["skills"]:
+        sn = entry["skill_name"]
+        digest, fcount = _skill_tree_from_repo_hashes(sn)
+        if entry.get("release_tree_sha256") != digest:
+            issues.append(f"third_party_audit release_tree_sha256 drift for {sn}: {entry.get('release_tree_sha256')} != {digest}")
+            if apply:
+                entry["release_tree_sha256"] = digest
+                audit_changed = True
+        if entry.get("release_file_count") != fcount:
+            issues.append(f"third_party_audit release_file_count drift for {sn}: {entry.get('release_file_count')} != {fcount}")
+            if apply:
+                entry["release_file_count"] = fcount
+                audit_changed = True
+
+    manifest_text: str | None = None
+    audit_text: str | None = None
+    if apply and manifest_changed:
+        manifest_text = json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"
+        repo_hashes["manifests/skills-manifest.json"] = sha256_bytes(manifest_text.encode("utf-8"))
+    if apply and audit_changed:
+        audit_text = json.dumps(audit, indent=2, ensure_ascii=False) + "\n"
+        repo_hashes["manifests/third_party_audit.json"] = sha256_bytes(audit_text.encode("utf-8"))
+
+    # Compute CHECKSUMS.sha256 using staged post-update manifest/audit digests before writing any file.
+    expected_lines = [f"{digest}  {rel}" for rel, digest in sorted(repo_hashes.items())]
+    expected_text = "\n".join(expected_lines) + "\n"
+    actual_text = checksums_p.read_text(encoding="utf-8").replace("\r\n", "\n") if checksums_p.is_file() else ""
+    checksums_changed = actual_text != expected_text
+    if checksums_changed:
+        expected_map = repo_hashes
+        actual_map = _read_checksums_map(checksums_p)
+        added = sorted(set(expected_map) - set(actual_map))
+        removed = sorted(set(actual_map) - set(expected_map))
+        changed = sorted(k for k in (set(expected_map) & set(actual_map)) if expected_map[k] != actual_map[k])
+        issues.append(
+            f"CHECKSUMS.sha256 out of sync (added={len(added)}, removed={len(removed)}, changed={len(changed)})"
+        )
+
+    if apply:
+        staged_writes: list[tuple[Path, str]] = []
+        if manifest_text is not None:
+            staged_writes.append((manifest_p, manifest_text))
+        if audit_text is not None:
+            staged_writes.append((audit_p, audit_text))
+        if checksums_changed:
+            staged_writes.append((checksums_p, expected_text))
+
+        if staged_writes:
+            backups: list[tuple[Path, bytes | None]] = [
+                (p, p.read_bytes() if p.is_file() else None) for p, _ in staged_writes
+            ]
+            written: list[tuple[Path, bytes | None]] = []
+            try:
+                for (target_p, new_text), (_, prev_bytes) in zip(staged_writes, backups):
+                    _atomic_write_text(target_p, new_text)
+                    written.append((target_p, prev_bytes))
+            except BaseException as write_exc:
+                rollback_errors: list[str] = []
+                for rollback_p, prev_bytes in reversed(written):
+                    try:
+                        if prev_bytes is None:
+                            rollback_p.unlink(missing_ok=True)
+                        else:
+                            _atomic_write_bytes(rollback_p, prev_bytes)
+                    except OSError as rb_exc:
+                        rollback_errors.append(f"{rollback_p.name}: {rb_exc}")
+                if rollback_errors:
+                    raise RuntimeError(f"ROLLBACK_INCOMPLETE: {'; '.join(rollback_errors)}") from write_exc
+                raise
+
+        return run(apply=False, root=root_abs)
+    return (0 if not issues else 1), issues
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Check or update release checksums and manifest/audit tree hashes.")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="Read-only check (default).")
+    mode.add_argument("--verify-only", action="store_true", help="Alias for --check.")
+    mode.add_argument("--apply", action="store_true", help="Update computed hashes and CHECKSUMS.sha256.")
+    parser.add_argument("--root", type=Path, default=ROOT, help="Repository root path.")
+    args = parser.parse_args(argv)
+
+    do_apply = bool(args.apply)
+    rc, messages = run(apply=do_apply, root=_lexical_abs(args.root))
+    if rc == 0:
+        print("OK: metadata and CHECKSUMS.sha256 verified." if not do_apply else "UPDATED: metadata and CHECKSUMS.sha256 synced and verified.")
+    else:
+        for msg in messages:
+            print(msg, file=sys.stderr if not do_apply else sys.stdout)
+    return rc
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

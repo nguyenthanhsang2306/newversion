@@ -1,6 +1,6 @@
-# Danh mục 34 Agent Skills (`SKILLS_CATALOG.md`)
+# Danh mục 35 Agent Skills (`SKILLS_CATALOG.md`)
 
-Dữ liệu sinh trực tiếp từ [../manifests/skills-manifest.json](../manifests/skills-manifest.json) (release `V5.0-RC3-Hardened`).
+Dữ liệu sinh trực tiếp từ [../manifests/skills-manifest.json](../manifests/skills-manifest.json) (release `V5.1-Hardened`).
 
 | # | Skill | Nhóm (`category`) | Phiên bản triển khai | License | Offline | Xác minh | Mô tả ngắn |
 |---:|---|---|---|---|---|---|---|
@@ -20,7 +20,7 @@ Dữ liệu sinh trực tiếp từ [../manifests/skills-manifest.json](../manif
 | 14 | `math-engineering-verification` | `math-engineering` | `5.0.0-rc2` | `MIT-Custom` | `FULL_OFFLINE` | `V5.0-RC3` | Use when proving or verifying linear algebra (SVD/Cholesky/QR/Schur/eigen), matrix calculus gradients/Hessians, convex optimiza... |
 | 15 | `docx` | `office-automation` | `5.0.0-patched` | `Apache-2.0` | `FULL_OFFLINE` | `V5.0-RC3` | Use this skill whenever the user wants to create, read, edit, or manipulate Word documents (.docx files) or Word templates (.do... |
 | 16 | `pdf` | `office-automation` | `4.1.0` | `Apache-2.0` | `FULL_OFFLINE` | `V5.0-RC3` | Use this skill whenever the user wants to do anything with PDF files. This includes reading or extracting text/tables from PDFs... |
-| 17 | `pptx` | `office-automation` | `5.0.0-patched` | `Apache-2.0` | `FULL_OFFLINE` | `V5.0-RC3` | Use this skill any time a .pptx or .potx file is involved in any way — as input, output, or both. This includes: creating slide... |
+| 17 | `pptx` | `office-automation` | `5.0.0-patched` | `Apache-2.0` | `FULL_OFFLINE` | `V5.1-Hardened` | Use this skill any time a .pptx or .potx file is involved in any way... *(tinh gọn `SKILL.md` xuống `5,761` B trên đĩa / `1,224.25` est. body tokens + 3 `references/`, `scripts/office/` đồng bộ SSOT từ `tools/office_common/`)* |
 | 18 | `xlsx` | `office-automation` | `5.0.0-patched` | `Apache-2.0` | `FULL_OFFLINE` | `V5.0-RC3` | Use this skill any time a spreadsheet file is the primary input or output. This means any task where the user wants to: open, r... |
 | 19 | `academic-report-and-paper-writer` | `report-documentation` | `5.0.0-rc2` | `MIT-Custom` | `FULL_OFFLINE` | `V5.0-RC3` | Use when drafting or auditing structured academic, lab, capstone, internship, thesis, progress, or engineering reports (Word .d... |
 | 20 | `humanizer` | `report-documentation` | `5.0.0-rc2` | `MIT-Custom` | `FULL_OFFLINE` | `V5.0-RC3` | Use ONLY when revising existing finished prose (emails, essays, narratives, READMEs) to remove robotic AI phrasing while keepin... |
@@ -37,9 +37,10 @@ Dữ liệu sinh trực tiếp từ [../manifests/skills-manifest.json](../manif
 | 31 | `software-engineering-workflow` | `software-engineering` | `5.0.0-rc2` | `MIT-Custom` | `FULL_OFFLINE` | `V5.0-RC3` | Use when implementing features with Test-Driven Development (TDD), planning software changes, refactoring, conducting code revi... |
 | 32 | `stm32-firmware` | `stm32` | `5.0.0-rc2` | `MIT-Custom` | `FULL_OFFLINE` | `V5.0-RC3` | Use when writing or auditing STM32 / ARM Cortex-M firmware with STM32CubeMX (.ioc), HAL/LL/CMSIS, ARM-GCC CMake, FreeRTOS NVIC ... |
 | 33 | `scientific-visualization` | `visualization` | `5.0.0-rc2` | `MIT-Custom` | `FULL_OFFLINE` | `V5.0-RC3` | Use when designing or generating publication-quality scientific figures (Matplotlib/Seaborn/Plotly vector PDF/SVG, confusion ma... |
-| 34 | `domain-skill-builder` | `skills-management` | `5.0.0-db4` | `MIT-Custom` | `CORE_OFFLINE_OPTIONAL_NET` | `V5.0-RC3-Hardened` | Use when building, updating, or auditing a project-local domain knowledge base and specialized Agent Skills from courses, resear... |
+| 34 | `domain-skill-builder` | `skills-management` | `5.0.0-db4` | `MIT-Custom` | `CORE_OFFLINE_OPTIONAL_NET` | `V5.1-Hardened` | Use when building, updating, or auditing a project-local domain knowledge base and specialized Agent Skills from courses, resear... *(đã tách module `<30 KB/file`)* |
+| 35 | `android-adb-device-ops` | `software-engineering` | `5.1.0` | `MIT-Custom` | `FULL_OFFLINE` | `V5.1-Hardened` | Use when automating Android device inspections, USB ADB workflows, safe package disable/restore with WAL state-machine recovery, rollback conflict handling, or authorized Frida and AVD emulator instrumentation. Not for STM32/ESP32 MCU bring-up, kernel driver compilation, generic app bugs, or unauthorized bypass. |
 
-## Quy tắc phân tách 9 cặp dễ nhầm lẫn (`CP-01..09`)
+## Quy tắc phân tách 10 cặp/cụm dễ nhầm lẫn (`CP-01..10`)
 
 1. **`CP-01` Bài báo LaTeX vs Báo cáo đồ án:** `.tex`/`.bib` dùng `latex-paper-workflow`; `.docx`/`.pdf` khóa luận/thực tập dùng `academic-report-and-paper-writer`.
 2. **`CP-02` Phản biện vs Tái lập:** Đóng vai reviewer/rebuttal dùng `academic-peer-review`; mổ xẻ phương trình & hyperparameter thiếu dùng `paper-dissector-reproducer`.
@@ -50,3 +51,4 @@ Dữ liệu sinh trực tiếp từ [../manifests/skills-manifest.json](../manif
 7. **`CP-07` Hình vẽ bài báo vs Phân tích dữ liệu:** Vector PDF/Okabe-Ito/TikZ dùng `scientific-visualization`; EDA CSV/pandas dùng `analytics-data-analysis`.
 8. **`CP-08` Học hiểu vs Luyện thi/Anki/Lab:** Bản chất khái niệm dùng `first-principles-tutor`; Anki TSV/đề thử/Packet Tracer/IELTS dùng `exam-and-lab-strategist`.
 9. **`CP-09` Xây dựng KB/skill theo lĩnh vực vs Kiến trúc skill trung tâm:** Nghiên cứu lĩnh vực, theo dõi nguồn `.domain-kb/`, cập nhật 3 chiều và sinh `domain-*` cục bộ dùng `domain-skill-builder`; sửa schema/preset thư viện trung tâm, lint `SKILL.md` chung hoặc viết eval tổng thể dùng `skill-architect`.
+10. **`CP-10` Thao tác Android USB ADB / WAL / Frida vs Bare-metal MCU / Debug tổng quát:** Tự động hóa ADB theo `-s <SERIAL>`, phân loại `ESSENTIAL`/`PROTECTED`/`OPTIONAL`/`UNKNOWN`, WAL `optimize`/`restore`, xử lý xung đột rollback an toàn (không `--force` mù quáng) hoặc AVD/Frida hợp lệ dùng `android-adb-device-ops`; nạp/bring-up ESP32/STM32 dùng `esp32-firmware`/`stm32-firmware`/`embedded-bringup`; lỗi stack trace Python/Node tổng quát dùng `plan-first-debugger`. (Chi tiết bảng điều tuyến nhanh tại `policies/skill-routing.md` và `AGENTS.md`.)

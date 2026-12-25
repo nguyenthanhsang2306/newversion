@@ -19,7 +19,7 @@
     },
     "library_version": {
       "type": "string",
-      "pattern": "^V?5\\.[0-9]+(\\.[0-9]+)?(-(candidate|RC[0-9]+(-[A-Za-z0-9]+)?))?$"
+      "pattern": "^V?5\\.[0-9]+(\\.[0-9]+)?(-(candidate|Hardened|RC[0-9]+(-[A-Za-z0-9]+)?))?$"
     },
     "generated_utc": {
       "type": "string",

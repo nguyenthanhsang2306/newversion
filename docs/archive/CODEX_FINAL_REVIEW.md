@@ -17,7 +17,7 @@ Tài liệu này tổng hợp đầy đủ và trung thực phiên phản biện
 | **Sandbox / Quyền hạn** | **`read-only`** (`-s read-only`, không chỉnh sửa file, không migration, không đổi Git/cấu hình) |
 | **Số vòng trao đổi thực tế** | **`3` vòng** *(Round 1 Independent Audit: `68` lệnh chỉ đọc → Round 2 Antigravity Evaluation & Remediation → Round 3 Final Independent Review: `48` lệnh chỉ đọc, nối tiếp cùng một phiên)* |
 | **Phạm vi được giữ nguyên** | `33` skills (`0` skill mới), `24` canonical presets (`14` aliases, `11` legacy V4.1), `0` `START.bat`, `0` local promotion/migration sang V4.1, `0` phát triển RC4, `0` chạy lại benchmark live, `0` commit/push |
-| **Trạng thái lịch sử bảo toàn** | Các kết luận tiền đóng gói (M5-TO, RC2 Round 3B, RC3 Round 1/2A và sự cố `QUOTA_EXHAUSTED` trước khi nạp lại credit) được giữ nguyên tại [INDEPENDENT_REVIEWS.md](INDEPENDENT_REVIEWS.md). |
+| **Trạng thái lịch sử bảo toàn** | Các kết luận tiền đóng gói (M5-TO, RC2 Round 3B, RC3 Round 1/2A và sự cố `QUOTA_EXHAUSTED` trước khi nạp lại credit) được giữ nguyên tại [INDEPENDENT_REVIEWS.md](../INDEPENDENT_REVIEWS.md). |
 
 ---
 
@@ -53,8 +53,8 @@ Phân loại tổng thể: **`15 ACCEPT` · `4 PARTIALLY ACCEPT` · `1 DEFER` ·
 | `F-15` | P2 | **PARTIALLY ACCEPT** | **Từ chối sửa** file lock lịch sử `rc3_candidate_hashes.json` để bảo toàn bằng chứng kiểm toán. Bổ sung snapshot thực tế hậu README cuối (`296` file, `4,659,715 B`, `beb7793c...`, `+4,977 B`) trong `RELEASE_MANIFEST.json`. |
 | `F-16` | P2 | **ACCEPT** | Đính kèm nguyên văn `LICENSE.txt` Apache-2.0 từ root `Mindrally/skills` (`1eb85fc9...`) vào `skills/analytics-data-analysis/` và `skills/technical-writing/`; cập nhật `third_party_audit.json`, `THIRD_PARTY_NOTICES.md`, `LICENSE` và kiểm chứng đủ `7/7` skill trong `test_release_integrity.py`. |
 | `F-17` | P2 | **PARTIALLY ACCEPT** | Không sửa JSONL lịch sử hay chạy lại live discovery. Đã tách rõ `self-reported` (`62/72`, `23/24`) vs `SKILL.md opened` (`61/72`, `22/24` — ghi rõ `V5-23`, `MD-01`), đổi tên `72/72`/`24/24` thành `Non-empty & refusal sanity proxy`, và nêu rõ mức `-11.59%` live chủ yếu do `DIRECT`-default và giảm tool call (`19 → 16`). |
-| `F-18` | P2 | **DEFER** | Harness discovery nội bộ nằm ngoài gói standalone và không chạy lại discovery live; đã ghi nhận nguồn gốc `QUOTA_EXHAUSTED` từ probe độc lập và điều kiện tiên quyết phải vá error-event parsing trước mọi lần resume sau này trong [BENCHMARKS_AND_DISCOVERY.md](BENCHMARKS_AND_DISCOVERY.md). |
-| `F-19` | P3 | **ACCEPT** | Cập nhật [tests/README.md](../tests/README.md) liệt kê đủ `3` test staging không đóng gói (bổ sung `test_rc2_round3_agy_crosscheck.py`) và file test mới `test_rc3_round2_fixes.py`. Bảo toàn nguyên trạng các báo cáo lịch sử. |
+| `F-18` | P2 | **DEFER** | Harness discovery nội bộ nằm ngoài gói standalone và không chạy lại discovery live; đã ghi nhận nguồn gốc `QUOTA_EXHAUSTED` từ probe độc lập và điều kiện tiên quyết phải vá error-event parsing trước mọi lần resume sau này trong [BENCHMARKS_AND_DISCOVERY.md](../BENCHMARKS_AND_DISCOVERY.md). |
+| `F-19` | P3 | **ACCEPT** | Cập nhật [tests/README.md](../../tests/README.md) liệt kê đủ `3` test staging không đóng gói (bổ sung `test_rc2_round3_agy_crosscheck.py`) và file test mới `test_rc3_round2_fixes.py`. Bảo toàn nguyên trạng các báo cáo lịch sử. |
 | `F-20` | P3 | **ACCEPT** | Đưa bảng tóm tắt hiệu chuẩn break-even độc lập ngay trong `skills/token-budget-guard/references/token-optimization-protocols.md` và ghi chú raw sweep nằm ở hồ sơ kiểm chứng ngoài gói. |
 
 ### Bằng chứng kiểm chứng Round 2 của Antigravity (trước Round 3)

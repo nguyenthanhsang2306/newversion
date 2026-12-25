@@ -1,5 +1,25 @@
 # Changelog
 
+## `V5.1-Hardened` — Routing, Progressive Disclosure, Office SSOT, Safe Modularization & Android ADB Ops (`2026-12-25`)
+
+- **Phase 1 — Routing & Progressive Disclosure:**
+  - Bổ sung bảng `Skill Routing & Negative Triggers` vào `policies/skill-routing.md` và `AGENTS.md` (đồng thời cập nhật `tools/use-skills.ps1` tự cài vào project đích), phân tách 3 cụm dễ chồng chéo (`skill-architect` vs `domain-skill-builder`; `academic-report-and-paper-writer` vs `latex-paper-workflow` vs `technical-writing`; `scientific-research-methodology` vs `scientific-dl-experiment-rigor` vs `paper-dissector-reproducer`).
+  - Tinh gọn `skills/pptx/SKILL.md` từ `28,636` B xuống `5,761` B trên đĩa (`1,224.25` est. body tokens `<= 1,300`) bằng cách tổ chức lại phần hướng dẫn chi tiết sang `skills/pptx/references/{pptxgenjs-and-structured-decks,editing-and-templates,design-typography-and-qa}.md`.
+- **Phase 2 — Office Single Source of Truth:**
+  - Thiết lập `tools/office_common/` (`50` tệp chuẩn) và `tools/sync_office_common.py` (`--check`, `--apply`, `--dry-run`, chống reparse point, từ chối và giữ nguyên file lạ không tự xóa); bảo toàn `patches/soffice_hardening.patch` và `tests/test_soffice_hardening.py`; bổ sung `test_office_common_parity` trong `tests/test_release_integrity.py`.
+- **Phase 3 — Safe Modularization (`< 30 KB/tệp`):**
+  - Tách `skills/token-budget-guard/scripts/context_opt.py` -> `_ctx_redaction.py`, `_ctx_ledger.py`, `_ctx_read_symbols.py`, `_ctx_log_repo_handoff.py` và façade `context_opt.py`.
+  - Tách `skills/domain-skill-builder/scripts/{_evidence.py,build_knowledge_index.py,research_planner.py,detect_knowledge_changes.py}` -> các module nội bộ `_evidence_*.py`, `_bki_*.py`, `_rp_*.py`, `_dkc_*.py` dưới `30,000 B/tệp`, giữ nguyên toàn bộ CLI entrypoint, public API, private helpers/hooks đã test và khả năng cài standalone qua `use-skills.ps1`.
+  - Tách `tests/test_domain_builder_local_first_and_review_fixes.py` (`271,204` B, `60` tests) -> `tests/_domain_builder_test_helpers.py` + `12` tệp test `< 30,000 B/tệp` (`tests/test_domain_builder_{findings_01_05,local_first_part1..2,db3_fixes_part1..2,db4_round1_part1..2,db4_round2_part1..2,db4_independent_part1..3}.py`).
+- **Phase 4 — Domain Capability Expansion (`35` skills / `26` presets / `16` aliases / `11` legacy):**
+  - Tạo Skill #35 `skills/android-adb-device-ops/` (`SKILL.md` `5,248` B / `1,213.5` est. body tokens + `3` tài liệu `references/`: `real-device-safety-checklist.md`, `wal-state-machine-and-rollback.md`, `frida-and-emulator-workflow.md`) và Preset #26 `android-ops` (`aliases: ["android", "adb"]`).
+  - Mở rộng `references/` cho `rtl-systemverilog-mentor` (`vivado-axi-dma-pynq-kria.md`), `scientific-dl-experiment-rigor` (`peft-lora-qlora-vram-budget.md`), và `sim-to-real-edge-ai` (`pid-deeprl-mujoco-to-embedded.md`).
+  - Cập nhật `manifests/skills-manifest.schema.json` (cho phép `-Hardened`), `presets/presets-index.json`, `manifests/skills-manifest.json`, `use-skills.ps1`, `tools/use-skills-menu.ps1`, `tests/test_release_integrity.py`, `tests/test_rc3_round2_fixes.py` lên `V5.1-Hardened`.
+- **Phase 5 — Docs Archive, Evals, Maintenance Tools & Release Verification:**
+  - Chuyển `10` báo cáo review/audit lịch sử từ `docs/` vào `docs/archive/`, giữ `docs/INDEPENDENT_REVIEWS.md` làm chỉ mục, và sửa toàn bộ liên kết tương đối đạt `0` broken links.
+  - Bổ sung `tools/update_release_metadata.py`, `tools/audit_skill_budget.py`, `tools/verify_release.py` (`--package-smoke`), `tests/test_maintenance_tools.py` (`10` tests), `evals/V5_ROUTING_AND_ANDROID_EVALS.json` (`28` ca + `.sha256`), và `tests/test_routing_and_android_evals.py` (`3` tests).
+  - **Kiểm toán Codex CLI 3 vòng (`gpt-6.3-astra`, `xhigh`, `--sandbox read-only`) & Vá hậu Round 3:** Round 1 (`NO-GO`: `3 P1, 5 P2, 3 P3`), Round 2 (`NO-GO`: `7 CLOSED / 4 PARTIAL`; `4 P1, 5 P2, 2 P3`), Round 3 FINAL (`NO-GO`: `4 CLOSED / 11 PARTIAL`; `4 P1 [R3-01..R3-04], 7 P2 [R3-05..R3-11], 2 P3 [R3-12..R3-13]`). Toàn bộ `R3-01..R3-13` (OS `kb_mutex`, thứ tự `.tx.lock -> .index.lock`, thống nhất rollback & `_sqlite_logical_sig` postcondition, `ContextVar` hooks cho private helpers, siết clean-tree/preflight/PowerShell/ZIP/smoke ledger, và đặc tả `optimize` recovery) được Antigravity vá và bổ sung `tests/test_v51_hardening_regressions.py` (`8` tests; tổng **`265`** unit tests trong `tests/`). Giữ nguyên giới hạn 3 vòng Codex (không mở Round 4) và giữ nguyên trạng thái `NOT TESTED` cho LLM live & phần cứng thật.
+
 ## `domain-skill-builder` (`5.0.0-db4`) — Local-First Provenance & Completion Hardening (`LF-01..LF-05`, `2026-12-24`)
 
 - **Xử lý dứt điểm `5/5` phát hiện `5.0.0-db3` + gia cố kiểm toán Codex CLI `R1-01..R1-36`, `R2-01..R2-23` & hậu kiểm độc lập `DB4-01..DB4-04`, `R2-12`, `R2-15` (`31` tệp / `740,064` B, `tree_sha256: 65ff96f7723df587822c95f9acbc56d0abc6ec4a3f00f675a796e94e6c353480`, `SKILL.md` `5,696` B / `5,139` trimmed body chars = `~1,284.75` est. tokens `<= 1,300`):**

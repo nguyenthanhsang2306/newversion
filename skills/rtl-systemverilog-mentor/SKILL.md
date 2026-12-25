@@ -60,6 +60,7 @@ INT8/INT4 DSP MACs, BRAM tiling, systolic arrays and HLS.
 Require 0 LSB mismatch against Python golden vectors before synthesis.
 Use [simulation and STA](references/sv-testbench-and-quartus.md) for tool
 commands, Vivado/Quartus setup and hold checks, resources and board tests.
+For AMD/Xilinx Vivado AXI-Stream/DMA and PYNQ-Z2/Kria K26 overlay integration, see [Vivado AXI DMA and PYNQ/Kria](references/vivado-axi-dma-pynq-kria.md).
 
 Classify every claim across six tiers: `Assumption`, `Datasheet verified`, `Static analysis`, `Compiled`, `Simulated`, and `Hardware verified`.
 `syntax != simulation != synthesizable != timing-closed != physical HW verified`
