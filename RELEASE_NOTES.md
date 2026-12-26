@@ -1,13 +1,29 @@
-# Release Notes — Personal AI Skills Library `V5.1-Hardened`
+# Release Notes — Personal AI Skills Library `V5.1.1-Hardened` (Final Clean Consolidation)
+
+**Ngày cập nhật:** `2026-12-26`
+**Trạng thái:** **`V5.1.1-Hardened` Final 34-Skill Clean Consolidation (34 skills = 27 custom + 7 Apache-2.0, 25 canonical presets, 14 aliases, 11 legacy)**
+
+## Điểm mới trong `V5.1.1-Hardened` Final (`2026-12-26`)
+1. **Hợp nhất sạch 34 skills trên nền `V5.1-Hardened` (`d0753a8`):**
+   - Gỡ bỏ hoàn toàn `android-adb-device-ops`, preset `android-ops`, aliases `android`/`adb`, và toàn bộ tham chiếu/test WAL/Frida khỏi bản chính.
+   - Bảo toàn **7/7 skill Apache-2.0** byte-identical với `d0753a8` (gồm `pptx` slim `5,761 B` / `1,224.25` est. body tokens + `tools/office_common/` SSOT `50/50 x 3`), **3 tài liệu `references/` V5.1** (`vivado-axi-dma-pynq-kria.md`, `peft-lora-qlora-vram-budget.md`, `pid-deeprl-mujoco-to-embedded.md`), và **toàn bộ từ khóa `V5.1` của 7 skill** (`ICLR`, `Overleaf`, `ICML`, `CVPR`, `Springer`, `Vietnamese`, `Word`, `backtraces`, `INT8-INT4`, `CMSIS-NN`, `idle-line`, `FreeRTOS`, `HAL`, `CubeMX`).
+2. **Tối ưu token & điều tuyến nạp theo nhu cầu:** Thu gọn `AGENTS.md` xuống **`1,524 B`** (`<= 1.5 KB`), giữ `policies/language-policy.md` (`725 B`) và đưa bảng điều tuyến chi tiết sang `policies/skill-routing.md` (cài độc lập tới `.agents/policies/skill-routing.md` kèm verify/upgrade/rollback, không ghi đè `AGENTS.md` người dùng).
+3. **Phục hồi có chọn lọc từ `V4.1` (`7301af2`):** Khôi phục 3 bảng trace cụ thể (PyTorch `Linear`, STM32 `GPIOA->MODER`, SystemVerilog `posedge clk`) trong `first-principles-tutor/references/dry-run-protocol.md` và cây thư mục 4 stack + mẫu `AGENTS.md`/`PROJECT_STATE.md` trong `folder-scaffold-organizer/references/four-stack-blueprints.md`.
+4. **Chọn lọc cải tiến từ `V5.1.1` candidate & vá lỗi tồn đọng:** Tiếp nhận `tools/verify_eval_locks.py`, khóa `V51_ROUTING_HOLDOUT_EVALS.json` + chuẩn hóa tên `V5_ROUTING_AND_ANDROID_EVALS.sha256`, `verify_release.py` (`--zip-only`/`--package-smoke`), tách test & demo `< 30 KB/tệp` (giữ `validate_generated_skills.py` ổn định của V5.1), CI Windows/Linux, sửa nhận diện phạm vi cho Git worktree (`.git` file) & dev copy thiếu `.git`, vá `R3-04` quét đệ quy `.github` trong `.agents/`, và `R3-05` tài liệu hóa `PyYAML`.
+5. **Bảo toàn 8 bộ eval lịch sử + 1 holdout:** Giữ nguyên byte-for-byte toàn bộ dataset khóa SHA-256 và áp dụng miễn trừ schema có phạm vi chính xác chỉ cho `android-adb-device-ops` theo ID ca lịch sử.
+
+---
+
+# Release Notes — Personal AI Skills Library `V5.1-Hardened` (Lịch sử)
 
 **Ngày cập nhật:** `2026-12-25`
-**Trạng thái:** **`V5.1-Hardened` Release Candidate (35 skills, 26 canonical presets, 16 aliases, 11 legacy)**
+**Trạng thái lịch sử:** **`V5.1-Hardened` (`d0753a8`)**
 
 ## Điểm mới trong `V5.1-Hardened` (`2026-12-25`)
-1. **Routing & Progressive Disclosure (Phase 1):** Bổ sung bảng `Skill Routing & Negative Triggers` vào `policies/skill-routing.md` và `AGENTS.md`; tinh gọn `skills/pptx/SKILL.md` từ `28,636` B xuống `5,761` B trên đĩa (`1,224.25` est. body tokens `<= 1,300`) kèm 3 tài liệu `skills/pptx/references/*.md`.
+1. **Routing & Progressive Disclosure (Phase 1):** Bổ sung bảng `Skill Routing & Negative Triggers`; tinh gọn `skills/pptx/SKILL.md` từ `28,636` B xuống `5,761` B trên đĩa (`1,224.25` est. body tokens `<= 1,300`) kèm 3 tài liệu `skills/pptx/references/*.md`.
 2. **Office Single Source of Truth (Phase 2):** Đồng bộ `tools/office_common/` (`50` tệp) sang `skills/{docx,pptx,xlsx}/scripts/office/` qua `tools/sync_office_common.py --check/--apply` và kiểm tra parity trong `tests/test_release_integrity.py`.
 3. **Module hóa an toàn `< 30 KB/tệp` (Phase 3):** Tách `build_knowledge_index.py`, `research_planner.py`, `_evidence.py`, `detect_knowledge_changes.py`, `context_opt.py` và bộ test `test_domain_builder_local_first_and_review_fixes.py` thành các module nhỏ gọn bảo toàn 100% API/CLI/standalone installability.
-4. **Mở rộng năng lực thực tế (Phase 4):** Bổ sung Skill #35 `android-adb-device-ops` + Preset #26 `android-ops` (`android`, `adb`), mở rộng `references/` cho `rtl-systemverilog-mentor` (Vivado AXI-Stream/DMA, PYNQ-Z2/Kria K26), `scientific-dl-experiment-rigor` (PEFT/LoRA/QLoRA T4 VRAM), `sim-to-real-edge-ai` (PID + PPO MuJoCo sang nhúng). *(Thiết bị Android thật / AVD / FPGA / GPU thật ở trạng thái `NOT TESTED` trong bản build offline này.)*
+4. **Mở rộng `references/` (Phase 4):** Mở rộng `references/` cho `rtl-systemverilog-mentor` (Vivado AXI-Stream/DMA, PYNQ-Z2/Kria K26), `scientific-dl-experiment-rigor` (PEFT/LoRA/QLoRA T4 VRAM), `sim-to-real-edge-ai` (PID + PPO MuJoCo sang nhúng). *(Đã bổ sung và sau đó retired `android-adb-device-ops` trong bản Final 34 skills.)*
 5. **Tài liệu, Eval & Tự động hóa bảo trì (Phase 5):** Chuyển `10` báo cáo lịch sử vào `docs/archive/`, bổ sung `tools/audit_skill_budget.py`, `tools/verify_release.py`, `tests/test_maintenance_tools.py`, `evals/V5_ROUTING_AND_ANDROID_EVALS.json` (`28` ca, khóa SHA-256) và `tests/test_routing_and_android_evals.py`.
 
 ---

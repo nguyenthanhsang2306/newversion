@@ -49,16 +49,21 @@ def find_committed_tx_id(proj: Path) -> str:
 class TestLanguagePolicyAndEvalSuite(unittest.TestCase):
     def test_single_source_policy_and_root_agents_md(self) -> None:
         pol = POLICIES / "language-policy.md"
+        route_pol = POLICIES / "skill-routing.md"
         agents = ROOT / "AGENTS.md"
         self.assertTrue(pol.is_file())
+        self.assertTrue(route_pol.is_file())
         self.assertTrue(agents.is_file())
         pol_txt = pol.read_text(encoding="utf-8").replace("\r\n", "\n").strip()
         agents_txt = agents.read_text(encoding="utf-8").replace("\r\n", "\n")
         self.assertLessEqual(len(pol.read_bytes()), 1200)
+        self.assertLessEqual(len(agents.read_bytes()), 1536)
         self.assertIn("<!-- personal-ai-skills-library:language-policy:start -->", agents_txt)
         self.assertIn("<!-- personal-ai-skills-library:language-policy:end -->", agents_txt)
+        self.assertIn("<!-- personal-ai-skills-library:skill-routing:start -->", agents_txt)
+        self.assertIn(".agents/policies/skill-routing.md", agents_txt)
         self.assertIn(pol_txt, agents_txt)
-        # Ensure policy text is not duplicated inside any of the 33 SKILL.md files
+        # Ensure policy text is not duplicated inside any of the 34 SKILL.md files
         for sm in sorted(SKILLS.glob("*/SKILL.md")):
             txt = sm.read_text(encoding="utf-8", errors="replace")
             self.assertNotIn("personal-ai-skills-library:language-policy", txt, sm.parent.name)
@@ -111,12 +116,19 @@ class TestInstallerPolicyAndUpgrade(unittest.TestCase):
             self.assertEqual(p_inst.returncode, 0, p_inst.stdout + p_inst.stderr)
             self.assertTrue((proj / "AGENTS.md").is_file())
             self.assertTrue((proj / ".agents" / "rules" / "language-policy.md").is_file())
+            self.assertTrue((proj / ".agents" / "policies" / "skill-routing.md").is_file())
+            self.assertEqual((proj / "AGENTS.md").read_bytes(), (ROOT / "AGENTS.md").read_bytes())
+            self.assertEqual(
+                (proj / ".agents" / "policies" / "skill-routing.md").read_text(encoding="utf-8").replace("\r\n", "\n"),
+                (POLICIES / "skill-routing.md").read_text(encoding="utf-8").replace("\r\n", "\n"),
+            )
 
             p_ver = run_ps(["-File", str(LAUNCHER), "-Verify", "-Target", str(proj)])
             self.assertEqual(p_ver.returncode, 0, p_ver.stdout + p_ver.stderr)
             self.assertIn("UP-TO-DATE", p_ver.stdout)
             self.assertIn("AGENTS.md", p_ver.stdout)
             self.assertIn("rules/language-policy.md", p_ver.stdout)
+            self.assertIn("policies/skill-routing.md", p_ver.stdout)
 
             tx_id = find_committed_tx_id(proj)
             p_rb = run_ps(["-File", str(LAUNCHER), "-Rollback", tx_id, "-Target", str(proj)])
@@ -136,10 +148,12 @@ class TestInstallerPolicyAndUpgrade(unittest.TestCase):
             self.assertIn("PRESERVE existing user AGENTS.md", p_inst.stdout)
             self.assertEqual((proj / "AGENTS.md").read_text(encoding="utf-8"), user_text)
             self.assertTrue((proj / ".agents" / "rules" / "language-policy.md").is_file())
+            self.assertTrue((proj / ".agents" / "policies" / "skill-routing.md").is_file())
             ledger = json.loads((proj / ".agents" / "installed-skills.json").read_text(encoding="utf-8"))
             inst_paths = [r["path"] for r in ledger.get("managed_instructions", [])]
             self.assertNotIn("AGENTS.md", inst_paths)
             self.assertIn("rules/language-policy.md", inst_paths)
+            self.assertIn("policies/skill-routing.md", inst_paths)
 
     def test_statuses_and_safe_upgrade_from_rc3_original(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -196,6 +210,7 @@ class TestInstallerPolicyAndUpgrade(unittest.TestCase):
             self.assertEqual(p_skip.returncode, 0, p_skip.stdout + p_skip.stderr)
             self.assertIn("SKIP [OUTDATED]", p_skip.stdout)
             self.assertTrue((proj2 / ".agents" / "skills" / "plan-first-debugger" / "OLD_MARKER.txt").is_file())
+            tx_after_skip = find_committed_tx_id(proj2)
 
             # -Upgrade -Preview makes 0 mutations
             p_up_prev = run_ps(["-File", str(LAUNCHER), "-Upgrade", "-Target", str(proj2), "-Preview", "-SkipGitExclude"])
@@ -208,15 +223,21 @@ class TestInstallerPolicyAndUpgrade(unittest.TestCase):
             self.assertEqual(p_up.returncode, 0, p_up.stdout + p_up.stderr)
             self.assertFalse((proj2 / ".agents" / "skills" / "plan-first-debugger" / "OLD_MARKER.txt").exists())
             self.assertTrue((proj2 / "AGENTS.md").is_file())
+            self.assertTrue((proj2 / ".agents" / "policies" / "skill-routing.md").is_file())
             p_ver_ok = run_ps(["-File", str(LAUNCHER), "-Verify", "-Target", str(proj2)])
             self.assertEqual(p_ver_ok.returncode, 0, p_ver_ok.stdout + p_ver_ok.stderr)
             self.assertIn("UP-TO-DATE", p_ver_ok.stdout)
+            self.assertIn("policies/skill-routing.md", p_ver_ok.stdout)
 
-            # Rollback restores previous RC3 state cleanly
+            # Rollback upgrade tx restores previous RC3 skill state cleanly; rolling back prior install tx removes policy too
             tx_id = find_committed_tx_id(proj2)
             p_rb = run_ps(["-File", str(LAUNCHER), "-Rollback", tx_id, "-Target", str(proj2)])
             self.assertEqual(p_rb.returncode, 0, p_rb.stdout + p_rb.stderr)
             self.assertTrue((proj2 / ".agents" / "skills" / "plan-first-debugger" / "OLD_MARKER.txt").is_file())
+            p_rb_skip = run_ps(["-File", str(LAUNCHER), "-Rollback", tx_after_skip, "-Target", str(proj2)])
+            self.assertEqual(p_rb_skip.returncode, 0, p_rb_skip.stdout + p_rb_skip.stderr)
+            self.assertFalse((proj2 / ".agents" / "policies" / "skill-routing.md").exists())
+            self.assertFalse((proj2 / "AGENTS.md").exists())
 
     def test_unmanaged_v4_1_conflict_and_modified_preserved(self) -> None:
         with tempfile.TemporaryDirectory() as td:

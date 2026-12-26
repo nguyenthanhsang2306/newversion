@@ -1,4 +1,4 @@
-"""Read-only release verifier for V5.1-Hardened with optional isolated ZIP extraction smoke check."""
+"""Read-only release verifier for V5.1.1-Hardened with separated eval, ZIP, and standalone smoke checks."""
 from __future__ import annotations
 
 import argparse
@@ -23,15 +23,21 @@ import update_release_metadata as URM  # noqa: E402
 ROOT = TOOLS_DIR.parent
 
 
-def _run_py(script: Path, *args: str, cwd: Path, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+def _scrubbed_env(extra: dict[str, str] | None = None) -> dict[str, str]:
     merged = os.environ.copy()
+    for var in ("PYTHONPATH", "PYTHONOPTIMIZE", "PYTHONSTARTUP"):
+        merged.pop(var, None)
     merged["PYTHONDONTWRITEBYTECODE"] = "1"
-    if env:
-        merged.update(env)
+    if extra:
+        merged.update(extra)
+    return merged
+
+
+def _run_py(script: Path, *args: str, cwd: Path, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, "-B", str(script), *args],
         cwd=str(cwd),
-        env=merged,
+        env=_scrubbed_env(env),
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -86,7 +92,14 @@ def _validate_zip_members(zf: zipfile.ZipFile, extract_dir: Path) -> str | None:
     return None
 
 
-def _verify_smoke_installed_project(extract_dir: Path, proj_dir: Path, packed_files: int) -> dict[str, Any] | None:
+def _verify_smoke_installed_project(
+    extract_dir: Path,
+    proj_dir: Path,
+    packed_files: int,
+    *,
+    expected_skills: set[str] | None = None,
+) -> dict[str, Any] | None:
+    target_skills = expected_skills if expected_skills is not None else {"domain-skill-builder", "token-budget-guard"}
     ledger_p = proj_dir / ".agents" / "installed-skills.json"
     if not ledger_p.is_file():
         return {"status": "FAILED_MISSING_LEDGER", "passed": False, "packed_files": packed_files}
@@ -101,15 +114,14 @@ def _verify_smoke_installed_project(extract_dir: Path, proj_dir: Path, packed_fi
         for row in ledger["managed_skills"]
         if isinstance(row, dict) and isinstance(row.get("skill_name"), str)
     }
-    expected_skills = {"android-adb-device-ops", "token-budget-guard"}
-    if set(managed_map) != expected_skills:
+    if set(managed_map) != target_skills:
         return {
             "status": "FAILED_LEDGER_SKILLS_MISMATCH",
             "passed": False,
             "packed_files": packed_files,
             "found": sorted(managed_map),
         }
-    for sk_name in sorted(expected_skills):
+    for sk_name in sorted(target_skills):
         sk_dir = proj_dir / ".agents" / "skills" / sk_name
         if not sk_dir.is_dir():
             return {"status": f"FAILED_MISSING_SKILL_DIR:{sk_name}", "passed": False, "packed_files": packed_files}
@@ -118,31 +130,106 @@ def _verify_smoke_installed_project(extract_dir: Path, proj_dir: Path, packed_fi
         if managed_map[sk_name].get("tree_sha256") != exp_hash or inst_hash != exp_hash:
             return {"status": f"FAILED_SKILL_HASH:{sk_name}", "passed": False, "packed_files": packed_files}
     agents_p = proj_dir / "AGENTS.md"
-    if not agents_p.is_file():
-        return {"status": "FAILED_MISSING_AGENTS_MD", "passed": False, "packed_files": packed_files}
+    rule_p = proj_dir / ".agents" / "rules" / "language-policy.md"
+    route_p = proj_dir / ".agents" / "policies" / "skill-routing.md"
+    src_route_p = extract_dir / "policies" / "skill-routing.md"
+    if not agents_p.is_file() or not rule_p.is_file() or not route_p.is_file():
+        return {"status": "FAILED_MISSING_POLICY_FILES", "passed": False, "packed_files": packed_files}
+    if route_p.read_text(encoding="utf-8").replace("\r\n", "\n") != src_route_p.read_text(encoding="utf-8").replace("\r\n", "\n"):
+        return {"status": "FAILED_ROUTING_POLICY_MISMATCH", "passed": False, "packed_files": packed_files}
     agents_txt = agents_p.read_text(encoding="utf-8")
     if (
         "<!-- personal-ai-skills-library:language-policy:start -->" not in agents_txt
         or "<!-- personal-ai-skills-library:skill-routing:start -->" not in agents_txt
+        or ".agents/policies/skill-routing.md" not in agents_txt
+        or agents_p.stat().st_size > 1600
     ):
         return {"status": "FAILED_POLICY_MARKERS", "passed": False, "packed_files": packed_files}
     return None
 
 
-def _package_smoke_test(root: Path) -> dict[str, Any]:
-    ps_exe = resolve_powershell_exe()
-    if not ps_exe:
-        return {"status": "BLOCKED_NO_POWERSHELL", "passed": False}
+def _verify_standalone_helper_imports_and_cli(proj_domain: Path) -> dict[str, Any] | None:
+    """Import modular helper groups & run representative CLIs purely from installed project (scrubbed PYTHONPATH)."""
+    dsb_scripts = (proj_domain / ".agents" / "skills" / "domain-skill-builder" / "scripts").resolve()
+    tbg_scripts = (proj_domain / ".agents" / "skills" / "token-budget-guard" / "scripts").resolve()
+    helper_prefixes = ("_bki_", "_rp_", "_evidence_", "_dkc_")
+    dsb_mods = sorted(
+        p.stem for p in dsb_scripts.glob("*.py")
+        if p.stem.startswith(helper_prefixes) or p.stem in ("_common", "_evidence", "inspect_workspace", "research_planner", "validate_generated_skills", "build_knowledge_index", "detect_knowledge_changes")
+    )
+    tbg_mods = sorted(
+        p.stem for p in tbg_scripts.glob("*.py")
+        if p.stem.startswith("_ctx_") or p.stem == "context_opt"
+    )
 
-    with tempfile.TemporaryDirectory(prefix="v51_pkg_smoke_") as td:
+    probe_code = (
+        "import importlib, json, sys\n"
+        "from pathlib import Path\n"
+        "proj = Path(sys.argv[1]).resolve()\n"
+        "dsb_dir = Path(sys.argv[2]).resolve()\n"
+        "tbg_dir = Path(sys.argv[3]).resolve()\n"
+        "dsb_mods = json.loads(sys.argv[4])\n"
+        "tbg_mods = json.loads(sys.argv[5])\n"
+        "sys.path.insert(0, str(dsb_dir))\n"
+        "for m in dsb_mods:\n"
+        "    mod = importlib.import_module(m)\n"
+        "    fp = Path(mod.__file__).resolve()\n"
+        "    if not fp.is_relative_to(dsb_dir):\n"
+        "        print(f'Leak outside installed dsb: {m} -> {fp}', file=sys.stderr)\n"
+        "        sys.exit(1)\n"
+        "sys.path.insert(0, str(tbg_dir))\n"
+        "for m in tbg_mods:\n"
+        "    mod = importlib.import_module(m)\n"
+        "    fp = Path(mod.__file__).resolve()\n"
+        "    if not fp.is_relative_to(tbg_dir):\n"
+        "        print(f'Leak outside installed tbg: {m} -> {fp}', file=sys.stderr)\n"
+        "        sys.exit(1)\n"
+        "print(f'IMPORTED_OK dsb={len(dsb_mods)} tbg={len(tbg_mods)}')\n"
+    )
+    imp_res = subprocess.run(
+        [sys.executable, "-B", "-c", probe_code, str(proj_domain), str(dsb_scripts), str(tbg_scripts), json.dumps(dsb_mods), json.dumps(tbg_mods)],
+        cwd=str(proj_domain),
+        env=_scrubbed_env(),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=60,
+        check=False,
+    )
+    if imp_res.returncode != 0:
+        return {"status": "FAILED_STANDALONE_HELPER_IMPORTS", "passed": False, "stderr": (imp_res.stdout + imp_res.stderr)[:500]}
+
+    cli_calls = [
+        ([sys.executable, "-B", str(dsb_scripts / "inspect_workspace.py"), "--project-root", str(proj_domain), "--format", "compact"], 0),
+        ([sys.executable, "-B", str(dsb_scripts / "research_planner.py"), "select-depth", "--prompt", "Build FPGA Verilog UART FIFO skill", "--format", "compact"], 0),
+        ([sys.executable, "-B", str(dsb_scripts / "validate_generated_skills.py"), "--help"], 0),
+        ([sys.executable, "-B", str(tbg_scripts / "context_opt.py"), "recommend", "--lines", "100", "--task", "symbols", "--format", "compact"], 0),
+    ]
+    for cmd, exp_rc in cli_calls:
+        res = subprocess.run(
+            cmd,
+            cwd=str(proj_domain),
+            env=_scrubbed_env(),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+            check=False,
+        )
+        if res.returncode != exp_rc:
+            return {"status": f"FAILED_STANDALONE_CLI:{Path(cmd[2]).name}", "passed": False, "stderr": (res.stdout + res.stderr)[:500]}
+    return None
+
+
+def _run_package_zip_and_smoke(root: Path, *, run_smoke: bool) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    with tempfile.TemporaryDirectory(prefix="v511_pkg_smoke_") as td:
         td_path = Path(td)
         zip_path = td_path / "release_smoke.zip"
         extract_dir = td_path / "extracted"
-        proj_dir = td_path / "sample_project"
         extract_dir.mkdir(parents=True, exist_ok=True)
-        proj_dir.mkdir(parents=True, exist_ok=True)
 
-        # Reuse exact clean file selection as CHECKSUMS.sha256 so packaged set matches checksums 1:1.
         clean_files = URM._iter_clean_files(root, root_for_git=root)
         packed_files = 0
         with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
@@ -154,36 +241,57 @@ def _package_smoke_test(root: Path) -> dict[str, Any]:
         with zipfile.ZipFile(zip_path, "r") as zf:
             bad = zf.testzip()
             if bad is not None:
-                return {"status": f"CORRUPT_ZIP_ENTRY:{bad}", "passed": False, "packed_files": packed_files}
+                err = {"status": f"CORRUPT_ZIP_ENTRY:{bad}", "passed": False, "packed_files": packed_files}
+                return err, ({"status": "SKIPPED_ZIP_FAILED", "passed": False, "packed_files": packed_files} if run_smoke else None)
             member_err = _validate_zip_members(zf, extract_dir)
             if member_err is not None:
-                return {"status": member_err, "passed": False, "packed_files": packed_files}
+                err = {"status": member_err, "passed": False, "packed_files": packed_files}
+                return err, ({"status": "SKIPPED_ZIP_FAILED", "passed": False, "packed_files": packed_files} if run_smoke else None)
+            if any(
+                PurePosixPath(info.filename.replace("\\", "/")).parts[:1] == (".github",)
+                or info.filename.replace("\\", "/").lower().startswith(".github/")
+                for info in zf.infolist()
+            ):
+                err = {"status": "FORBIDDEN_CI_IN_RELEASE_ZIP", "passed": False, "packed_files": packed_files}
+                return err, ({"status": "SKIPPED_ZIP_FAILED", "passed": False, "packed_files": packed_files} if run_smoke else None)
             zf.extractall(extract_dir)
 
         launcher = extract_dir / "use-skills.ps1"
         if not launcher.is_file() or not (extract_dir / "CHECKSUMS.sha256").is_file():
-            return {"status": "MISSING_LAUNCHER_OR_CHECKSUMS", "passed": False, "packed_files": packed_files}
+            err = {"status": "MISSING_LAUNCHER_OR_CHECKSUMS", "passed": False, "packed_files": packed_files}
+            return err, ({"status": "SKIPPED_ZIP_FAILED", "passed": False, "packed_files": packed_files} if run_smoke else None)
 
-        # Verify ALL extracted checksums + manifest/audit hashes inside isolated extracted copy.
-        meta_res = _run_py(extract_dir / "tools" / "update_release_metadata.py", "--check", cwd=extract_dir)
+        meta_res = _run_py(extract_dir / "tools" / "update_release_metadata.py", "--check", "--scope", "standalone_release", cwd=extract_dir)
         if meta_res.returncode != 0:
-            return {
-                "status": "FAILED_EXTRACTED_CHECKSUMS",
-                "passed": False,
-                "packed_files": packed_files,
-                "stderr": (meta_res.stdout + meta_res.stderr)[:500],
-            }
+            err = {"status": "FAILED_EXTRACTED_CHECKSUMS", "passed": False, "packed_files": packed_files, "stderr": (meta_res.stdout + meta_res.stderr)[:500]}
+            return err, ({"status": "SKIPPED_ZIP_FAILED", "passed": False, "packed_files": packed_files} if run_smoke else None)
 
-        # Verify full standalone test_release_integrity inside extracted copy with explicit standalone scope.
+        eval_res = _run_py(extract_dir / "tools" / "verify_eval_locks.py", "--check-locks", "--check-schemas", cwd=extract_dir)
+        if eval_res.returncode != 0:
+            err = {"status": "FAILED_EXTRACTED_EVAL_LOCKS", "passed": False, "packed_files": packed_files, "stderr": (eval_res.stdout + eval_res.stderr)[:500]}
+            return err, ({"status": "SKIPPED_ZIP_FAILED", "passed": False, "packed_files": packed_files} if run_smoke else None)
+
+        python_integ_code = (
+            "import sys, unittest\n"
+            "import tests.test_release_integrity as tri\n"
+            "import tests.test_ci_and_scopes as tci\n"
+            "import tests.test_routing_and_android_evals as tre\n"
+            "suite = unittest.TestSuite()\n"
+            "loader = unittest.TestLoader()\n"
+            "for name in loader.getTestCaseNames(tri.TestReleaseIntegrity):\n"
+            "    if name == 'test_powershell_syntax_clean':\n"
+            "        continue\n"
+            "    suite.addTest(tri.TestReleaseIntegrity(name))\n"
+            "suite.addTests(loader.loadTestsFromModule(tci))\n"
+            "suite.addTests(loader.loadTestsFromModule(tre))\n"
+            "res = unittest.TextTestRunner(verbosity=1).run(suite)\n"
+            "if not res.wasSuccessful():\n"
+            "    sys.exit(1)\n"
+        )
         integ_res = subprocess.run(
-            [sys.executable, "-B", "-m", "unittest", "tests.test_release_integrity"],
+            [sys.executable, "-B", "-c", python_integ_code],
             cwd=str(extract_dir),
-            env={
-                **os.environ,
-                "REQUIRE_INTERNAL_CHECKSUMS": "1",
-                "PYTHONDONTWRITEBYTECODE": "1",
-                "RELEASE_INTEGRITY_SCOPE": "standalone_release",
-            },
+            env=_scrubbed_env({"REQUIRE_INTERNAL_CHECKSUMS": "1", "RELEASE_INTEGRITY_SCOPE": "standalone_release"}),
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -192,95 +300,114 @@ def _package_smoke_test(root: Path) -> dict[str, Any]:
             check=False,
         )
         if integ_res.returncode != 0:
-            return {
-                "status": "FAILED_EXTRACTED_INTEGRITY",
-                "passed": False,
-                "packed_files": packed_files,
-                "stderr": (integ_res.stdout + integ_res.stderr)[:500],
-            }
+            err = {"status": "FAILED_EXTRACTED_INTEGRITY", "passed": False, "packed_files": packed_files, "stderr": (integ_res.stdout + integ_res.stderr)[:500]}
+            return err, ({"status": "SKIPPED_ZIP_FAILED", "passed": False, "packed_files": packed_files} if run_smoke else None)
 
-        list_res = _run_ps(
-            ps_exe,
-            ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(launcher), "-List"],
-            cwd=extract_dir,
+        zip_rep = {"status": "PASS", "passed": True, "packed_files": packed_files}
+        if not run_smoke:
+            return zip_rep, None
+
+        ps_exe = resolve_powershell_exe()
+        if not ps_exe:
+            return zip_rep, {"status": "BLOCKED_NO_POWERSHELL", "passed": False, "packed_files": packed_files}
+
+        ps_syntax_res = subprocess.run(
+            [sys.executable, "-B", "-m", "unittest", "tests.test_release_integrity.TestReleaseIntegrity.test_powershell_syntax_clean"],
+            cwd=str(extract_dir),
+            env=_scrubbed_env({"REQUIRE_INTERNAL_CHECKSUMS": "1", "RELEASE_INTEGRITY_SCOPE": "standalone_release"}),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+            check=False,
         )
+        if ps_syntax_res.returncode != 0:
+            return zip_rep, {"status": "FAILED_POWERSHELL_SYNTAX", "passed": False, "packed_files": packed_files, "stderr": (ps_syntax_res.stdout + ps_syntax_res.stderr)[:500]}
+
+        list_res = _run_ps(ps_exe, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(launcher), "-List"], cwd=extract_dir)
         if list_res is None:
-            return {"status": "BLOCKED_NO_POWERSHELL", "passed": False, "packed_files": packed_files}
-        if list_res.returncode != 0 or "android-adb-device-ops" not in list_res.stdout:
-            return {
-                "status": "FAILED_LIST",
-                "passed": False,
-                "packed_files": packed_files,
-                "returncode": list_res.returncode,
-                "stderr": list_res.stderr[:500],
-            }
+            return zip_rep, {"status": "BLOCKED_NO_POWERSHELL", "passed": False, "packed_files": packed_files}
+        if (
+            list_res.returncode != 0
+            or "domain-skill-builder" not in list_res.stdout
+            or "token-budget-guard" not in list_res.stdout
+            or "android-adb-device-ops" in list_res.stdout
+        ):
+            return zip_rep, {"status": "FAILED_LIST", "passed": False, "packed_files": packed_files, "returncode": list_res.returncode, "stderr": list_res.stderr[:500]}
 
-        inst_res = _run_ps(
-            ps_exe,
-            [
-                "-NoProfile",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-File",
-                str(launcher),
-                "-Preset",
-                "android-ops",
-                "-Target",
-                str(proj_dir),
-                "-SkipGitExclude",
-            ],
-            cwd=extract_dir,
-        )
-        if inst_res is None:
-            return {"status": "BLOCKED_NO_POWERSHELL", "passed": False, "packed_files": packed_files}
-        if inst_res.returncode != 0:
-            return {
-                "status": "FAILED_INSTALL",
-                "passed": False,
-                "packed_files": packed_files,
-                "returncode": inst_res.returncode,
-                "stderr": inst_res.stderr[:500],
-            }
+        for preset_name, exp_skills in (
+            ("domain-builder", {"domain-skill-builder", "token-budget-guard"}),
+            ("software-engineering", {"software-engineering-workflow", "token-budget-guard"}),
+        ):
+            proj_dir = td_path / f"sample_{preset_name}"
+            proj_dir.mkdir(parents=True, exist_ok=True)
+            inst_res = _run_ps(
+                ps_exe,
+                ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(launcher), "-Preset", preset_name, "-Target", str(proj_dir), "-SkipGitExclude"],
+                cwd=extract_dir,
+            )
+            if inst_res is None:
+                return zip_rep, {"status": "BLOCKED_NO_POWERSHELL", "passed": False, "packed_files": packed_files}
+            if inst_res.returncode != 0:
+                return zip_rep, {"status": f"FAILED_INSTALL:{preset_name}", "passed": False, "packed_files": packed_files, "returncode": inst_res.returncode, "stderr": inst_res.stderr[:500]}
 
-        ver_res = _run_ps(
-            ps_exe,
-            ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(launcher), "-Verify", "-Target", str(proj_dir)],
-            cwd=extract_dir,
-        )
-        if ver_res is None:
-            return {"status": "BLOCKED_NO_POWERSHELL", "passed": False, "packed_files": packed_files}
-        if ver_res.returncode != 0 or "[UP-TO-DATE]" not in ver_res.stdout:
-            return {
-                "status": "FAILED_VERIFY",
-                "passed": False,
-                "packed_files": packed_files,
-                "returncode": ver_res.returncode,
-            }
-        smoke_err = _verify_smoke_installed_project(extract_dir, proj_dir, packed_files)
-        if smoke_err is not None:
-            return smoke_err
-        return {
-            "status": "PASS",
-            "passed": True,
-            "packed_files": packed_files,
-            "returncode": ver_res.returncode,
-        }
+            ver_res = _run_ps(ps_exe, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(launcher), "-Verify", "-Target", str(proj_dir)], cwd=extract_dir)
+            if ver_res is None:
+                return zip_rep, {"status": "BLOCKED_NO_POWERSHELL", "passed": False, "packed_files": packed_files}
+            if ver_res.returncode != 0 or "[UP-TO-DATE]" not in ver_res.stdout:
+                return zip_rep, {"status": f"FAILED_VERIFY:{preset_name}", "passed": False, "packed_files": packed_files, "returncode": ver_res.returncode}
+
+            smoke_err = _verify_smoke_installed_project(extract_dir, proj_dir, packed_files, expected_skills=exp_skills)
+            if smoke_err is not None:
+                return zip_rep, smoke_err
+
+            audit_res = subprocess.run(
+                [sys.executable, "-B", "-c", "import sys; from pathlib import Path; sys.path.insert(0, str(Path(sys.argv[1])/'tests')); import test_release_integrity as tri; iss = tri.audit_installed_project(Path(sys.argv[2])); \nif iss:\n print(iss, file=sys.stderr); sys.exit(1)", str(extract_dir), str(proj_dir)],
+                cwd=str(extract_dir),
+                env=_scrubbed_env(),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=60,
+                check=False,
+            )
+            if audit_res.returncode != 0:
+                return zip_rep, {"status": f"FAILED_AUDIT_INSTALLED:{preset_name}", "passed": False, "packed_files": packed_files, "stderr": (audit_res.stdout + audit_res.stderr)[:500]}
+
+        helper_err = _verify_standalone_helper_imports_and_cli(td_path / "sample_domain-builder")
+        if helper_err is not None:
+            helper_err["packed_files"] = packed_files
+            return zip_rep, helper_err
+
+        return zip_rep, {"status": "PASS", "passed": True, "packed_files": packed_files, "presets_verified": ["domain-builder", "software-engineering"]}
 
 
-def verify_release(root: Path, *, package_smoke: bool = False) -> dict[str, Any]:
+def _package_smoke_test(root: Path) -> dict[str, Any]:
+    zip_rep, smoke_rep = _run_package_zip_and_smoke(root, run_smoke=True)
+    assert smoke_rep is not None
+    out = dict(smoke_rep)
+    out["zip_integrity"] = zip_rep
+    return out
+
+
+def verify_release(root: Path, *, package_smoke: bool = False, zip_only: bool = False) -> dict[str, Any]:
     root_abs = _lexical_abs(root)
     _assert_no_reparse_ancestors(None, root_abs)
     checks: list[dict[str, Any]] = []
     specs = [
-        ("office_common", root_abs / "tools" / "sync_office_common.py", ["--check", "--root", str(root_abs)] if False else ["--check"]),
+        ("office_common", root_abs / "tools" / "sync_office_common.py", ["--check", "--common-dir", str(root_abs / "tools" / "office_common"), "--skills-root", str(root_abs / "skills")]),
         ("release_metadata", root_abs / "tools" / "update_release_metadata.py", ["--check", "--root", str(root_abs)]),
         ("skill_budget", root_abs / "tools" / "audit_skill_budget.py", ["--check", "--root", str(root_abs)]),
+        ("eval_lock_integrity", root_abs / "tools" / "verify_eval_locks.py", ["--check-locks", "--root", str(root_abs)]),
+        ("eval_schema_validation", root_abs / "tools" / "verify_eval_locks.py", ["--check-schemas", "--root", str(root_abs)]),
     ]
-    all_passed = True
+    preflight_passed = True
     for name, script, args in specs:
         res = _run_py(script, *args, cwd=root_abs)
         passed = res.returncode == 0
-        all_passed = all_passed and passed
+        preflight_passed = preflight_passed and passed
         checks.append(
             {
                 "name": name,
@@ -293,18 +420,29 @@ def verify_release(root: Path, *, package_smoke: bool = False) -> dict[str, Any]
 
     smoke_res = None
     blocked = False
-    if package_smoke:
-        if all_passed:
-            smoke_res = _package_smoke_test(root_abs)
-            if str(smoke_res.get("status", "")).startswith("BLOCKED"):
-                blocked = True
-            all_passed = all_passed and bool(smoke_res.get("passed"))
+    all_passed = preflight_passed
+    if package_smoke or zip_only:
+        if preflight_passed:
+            if package_smoke:
+                smoke_res = _package_smoke_test(root_abs)
+                zip_rep = smoke_res.get("zip_integrity")
+                if isinstance(zip_rep, dict):
+                    checks.append({"name": "package_zip_integrity", "passed": bool(zip_rep["passed"]), "status": zip_rep["status"], "returncode": 0 if zip_rep["passed"] else 1, "output": f"files={zip_rep.get('packed_files', 0)}"})
+                checks.append({"name": "standalone_install_smoke", "passed": bool(smoke_res["passed"]), "status": smoke_res["status"], "returncode": 0 if smoke_res["passed"] else 1, "output": f"files={smoke_res.get('packed_files', 0)}"})
+                if str(smoke_res.get("status", "")).startswith("BLOCKED"):
+                    blocked = True
+                all_passed = all_passed and bool(smoke_res.get("passed"))
+            else:
+                zip_rep, _ = _run_package_zip_and_smoke(root_abs, run_smoke=False)
+                checks.append({"name": "package_zip_integrity", "passed": bool(zip_rep["passed"]), "status": zip_rep["status"], "returncode": 0 if zip_rep["passed"] else 1, "output": f"files={zip_rep.get('packed_files', 0)}"})
+                all_passed = all_passed and bool(zip_rep.get("passed"))
+                smoke_res = {"status": "SKIPPED_ZIP_ONLY", "passed": False, "zip_integrity": zip_rep}
         else:
             smoke_res = {"status": "SKIPPED_PREFLIGHT_FAILED", "passed": False}
 
-    overall_status = "PASS" if all_passed else ("BLOCKED" if blocked and all(c["passed"] for c in checks) else "FAIL")
+    overall_status = "PASS" if all_passed else ("BLOCKED" if blocked and all(c["passed"] for c in checks if c["name"] != "standalone_install_smoke") else "FAIL")
     return {
-        "schema_version": "1.0.0",
+        "schema_version": "2.0.0",
         "root": str(root_abs),
         "status": overall_status,
         "checks": checks,
@@ -314,22 +452,20 @@ def verify_release(root: Path, *, package_smoke: bool = False) -> dict[str, Any]
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Verify release parity, checksums, skill budgets, and optional package smoke test.")
+    parser = argparse.ArgumentParser(description="Verify release parity, checksums, eval locks, budgets, ZIP integrity, and standalone smoke.")
     parser.add_argument("--root", type=Path, default=ROOT, help="Repository root.")
-    parser.add_argument("--package-smoke", action="store_true", help="Build temp clean ZIP, extract, verify checksums/integrity, and test android-ops install.")
+    mode_group = parser.add_mutually_exclusive_group()
+    mode_group.add_argument("--zip-only", action="store_true", help="Run pure-Python package_zip_integrity without PowerShell smoke.")
+    mode_group.add_argument("--package-smoke", action="store_true", help="Build temp clean ZIP, extract, verify checksums/evals/integrity, and test domain-builder & software-engineering installs.")
     parser.add_argument("--json", action="store_true", help="Emit JSON report.")
     args = parser.parse_args(argv)
 
-    report = verify_release(_lexical_abs(args.root), package_smoke=args.package_smoke)
+    report = verify_release(_lexical_abs(args.root), package_smoke=args.package_smoke, zip_only=args.zip_only)
     if args.json:
         print(json.dumps(report, indent=2, ensure_ascii=False))
     else:
         for row in report["checks"]:
             print(f"[{row['status']}] {row['name']}: {row['output']}")
-        if report["package_smoke"] is not None:
-            ps = report["package_smoke"]
-            tag = "PASS" if ps["passed"] else ("BLOCKED" if str(ps["status"]).startswith("BLOCKED") else "FAIL")
-            print(f"[{tag}] package_smoke: {ps['status']} (files={ps.get('packed_files', 0)})")
         print(f"RELEASE_VERIFY status={report['status']} passed={report['passed']}")
     if report["passed"]:
         return 0

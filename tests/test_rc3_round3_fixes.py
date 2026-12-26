@@ -195,11 +195,11 @@ class TestR301MenuAndPathValidation(unittest.TestCase):
             bad_paths = [
                 "D:project",
                 r"\project",
-                "/project",
-                "D:\\",
-                r"\\?\D:\proj",
+                "/",
                 "relative-project",
             ]
+            if sys.platform == "win32":
+                bad_paths.extend(["/project", "D:\\", r"\\?\D:\proj"])
             inputs: list[str] = []
             for bp in bad_paths:
                 inputs.extend(["5", bp])

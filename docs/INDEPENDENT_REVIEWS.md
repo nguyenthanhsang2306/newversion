@@ -1,10 +1,18 @@
 # Đánh giá Độc lập (`INDEPENDENT_REVIEWS.md`)
 
-Tài liệu này là trang chỉ mục ngắn gọn tổng hợp kết quả kiểm chứng và phản biện độc lập cho phiên bản **`V5.1-Hardened`**, đồng thời dẫn chiếu tới các báo cáo lịch sử V5.0 đã được lưu trữ tại `docs/archive/`. Không giả lập kết quả hoặc suy diễn các vòng bị chặn bởi quota.
+Tài liệu này là trang chỉ mục tổng hợp kết quả kiểm chứng và phản biện độc lập cho **`V5.1.1-Hardened` (Final 34-Skill Clean Consolidation)** cùng lịch sử kiểm toán **`V5.1-Hardened`** và **`V5.0-RC3` / `domain-skill-builder` (`docs/archive/`)**. Không giả lập kết quả hoặc suy diễn các vòng bị chặn bởi quota.
 
 ---
 
-## 1. Kiểm toán độc lập `V5.1-Hardened` (`Codex CLI`, `gpt-6.3-astra`, `xhigh`, `read-only`)
+## 1. Hợp nhất `V5.1.1-Hardened` Final (34 Skills) & Kiểm toán So sánh Lịch sử
+
+- **Kiểm toán lịch sử `V4.1 -> RC3 -> DB4 -> V5.1 -> V5.1.1`:** Phát hiện việc chép bảng routing vào `AGENTS.md` ở `V5.1`/`V5.1.1` làm phình `always-on` (`4,001 B -> 7,233 B`), sửa 7 `SKILL.md` description ở `V5.1.1` làm rơi từ khóa (`ICLR`, `Overleaf`, `backtraces`, `CMSIS-NN`, `idle-line`), và lỗi `TRI._default_scope()` trên dev copy thiếu `.git`. Tham khảo phản biện so sánh độc lập qua Codex CLI (`gpt-6.3-astra`, `xhigh`, `read-only`, Round 1/1, session `01a2b2b6-2e13-7212-8d4a-9575cb3ea8c7`).
+- **Hợp nhất sạch theo Phương án 1 (`release/v5.1.1-hardened-final` từ `d0753a8`):** Gỡ bỏ `android-adb-device-ops` (`34` skills / `25` presets / `14` aliases / `11` legacy), giữ nguyên `7/7` Apache-2.0 byte-identical, giữ 3 `references/` mới & 7 description `V5.1`, khôi phục bảng trace & blueprint `V4.1` vào `references/`, thu gọn `AGENTS.md` (`1,524 B` + `.agents/policies/skill-routing.md` nạp theo nhu cầu), giữ test split `<30 KB` + `verify_eval_locks.py` + `verify_release.py`, và vá scope detection / `R3-04` / `R3-05`.
+- **Kiểm toán đóng chốt cuối (`Codex CLI`, `gpt-6.3-astra`, `xhigh`, `read-only`, tối đa 1 vòng):** xem báo cáo Final User Checkpoint sau khi chạy xong phiên kiểm chứng & đóng gói.
+
+---
+
+## 2. Lịch sử kiểm toán `V5.1-Hardened` (`Codex CLI`, `gpt-6.3-astra`, `xhigh`, `read-only`)
 
 | Vòng | Trọng tâm | Phán quyết Codex | Tổng kết thực tế |
 |---|---|---|---|
@@ -13,11 +21,11 @@ Tài liệu này là trang chỉ mục ngắn gọn tổng hợp kết quả ki�
 | **V5.1 Round 3 (FINAL)** | Final review & release readiness (tối đa 3 vòng) | `NO-GO` | Pre-R2 disposition: `4 CLOSED`, `11 PARTIALLY_CLOSED`, `0 STILL_OPEN`. Findings mới Round 3: `0 P0`, `4 P1` (`R3-01..R3-04` về rollback retry/concurrent edits/`rollback_force`/OS lock race), `7 P2` (`R3-05..R3-11`), `2 P3` (`R3-12..R3-13`). |
 
 > [!NOTE]
-> **Xử lý hậu Round 3 & Trạng thái phát hành:** Toàn bộ `R3-01..R3-13` (gồm OS-kernel `kb_mutex`, thống nhất recovery & postcondition rollback + `_sqlite_logical_sig`, kiểm tra `rollback_force` & `recovery_origin`, hook private `R3-09`, và siết clean-tree/preflight/smoke ledger) đã được Antigravity triển khai và kiểm chứng bằng `tests/test_v51_hardening_regressions.py` (`8` tests) cùng bộ hồi quy `265` tests. Do quy trình giới hạn tối đa **3 vòng Codex CLI**, các bản vá hậu Round 3 **chưa qua Codex CLI Round 4**, đồng thời LLM live discovery `35` skills và phần cứng Android/AVD/FPGA/GPU/embedded vẫn là `NOT TESTED` — bản `V5.1-Hardened` dừng ở trạng thái **`CONDITIONAL GO` (sử dụng/kiểm thử cục bộ cá nhân)** và **`HOLD` (thăng cấp/push chính thức)** tại Final User Checkpoint.
+> Toàn bộ `R3-01..R3-13` (gồm OS-kernel `kb_mutex`, thống nhất recovery & postcondition rollback + `_sqlite_logical_sig`, kiểm tra `rollback_force` & `recovery_origin`, hook private `R3-09`, và siết clean-tree/preflight/smoke ledger) đã được Antigravity triển khai trong `V5.1` (`d0753a8`) và giữ nguyên trong bản hợp nhất `V5.1.1-Hardened` Final 34 skills.
 
 ---
 
-## 2. Lưu trữ báo cáo & quyết định lịch sử (`docs/archive/`)
+## 3. Lưu trữ báo cáo & quyết định lịch sử (`docs/archive/`)
 
 Toàn bộ `10` báo cáo review/audit/decision từ các chu kỳ V5.0-RC3 và `domain-skill-builder` đã được lưu trữ nguyên vẹn trong `docs/archive/`:
 

@@ -29,8 +29,11 @@ UPSTREAM_BODY_EXEMPTIONS: frozenset[str] = frozenset(
 MODULARIZED_PYTHON_DIRS: tuple[Path, ...] = (
     Path("skills/domain-skill-builder/scripts"),
     Path("skills/token-budget-guard/scripts"),
+    Path("examples/domain-skill-builder-demos"),
 )
 
+# Shared core / monolithic utilities kept whole where splitting raises regression risk > benefit
+# (e.g., _common.py is a 44.7 KB security-critical leaf imported directly by 30+ scripts and tests).
 LEGACY_UNSPLIT_SCRIPTS: frozenset[str] = frozenset(
     {
         "skills/domain-skill-builder/scripts/_common.py",
@@ -180,7 +183,17 @@ def audit_budgets(
     tests_dir = root_abs / "tests"
     if tests_dir.exists():
         _assert_no_reparse_ancestors(root_abs, tests_dir)
-    split_patterns = ("_domain_builder_test_helpers.py", "test_domain_builder_findings_*.py", "test_domain_builder_local_first_*.py", "test_domain_builder_db3_*.py", "test_domain_builder_db4_*.py")
+    split_patterns = (
+        "_domain_builder_test_helpers.py",
+        "test_domain_builder_findings_*.py",
+        "test_domain_builder_local_first_*.py",
+        "test_domain_builder_db3_*.py",
+        "test_domain_builder_db4_*.py",
+        "_domain_builder_core_*.py",
+        "test_domain_skill_builder.py",
+        "_domain_builder_upgrade_*.py",
+        "test_domain_builder_research_upgrade.py",
+    )
     seen_tests: set[Path] = set()
     for pat in split_patterns:
         for tp in sorted(tests_dir.glob(pat)):

@@ -1,6 +1,6 @@
-# Danh mục 35 Agent Skills (`SKILLS_CATALOG.md`)
+# Danh mục 34 Agent Skills (`SKILLS_CATALOG.md`)
 
-Dữ liệu sinh trực tiếp từ [../manifests/skills-manifest.json](../manifests/skills-manifest.json) (release `V5.1-Hardened`).
+Dữ liệu sinh trực tiếp từ [../manifests/skills-manifest.json](../manifests/skills-manifest.json) (release `V5.1.1-Hardened`, gồm `27` skill `MIT-Custom` + `7` skill `Apache-2.0`).
 
 | # | Skill | Nhóm (`category`) | Phiên bản triển khai | License | Offline | Xác minh | Mô tả ngắn |
 |---:|---|---|---|---|---|---|---|
@@ -37,10 +37,9 @@ Dữ liệu sinh trực tiếp từ [../manifests/skills-manifest.json](../manif
 | 31 | `software-engineering-workflow` | `software-engineering` | `5.0.0-rc2` | `MIT-Custom` | `FULL_OFFLINE` | `V5.0-RC3` | Use when implementing features with Test-Driven Development (TDD), planning software changes, refactoring, conducting code revi... |
 | 32 | `stm32-firmware` | `stm32` | `5.0.0-rc2` | `MIT-Custom` | `FULL_OFFLINE` | `V5.0-RC3` | Use when writing or auditing STM32 / ARM Cortex-M firmware with STM32CubeMX (.ioc), HAL/LL/CMSIS, ARM-GCC CMake, FreeRTOS NVIC ... |
 | 33 | `scientific-visualization` | `visualization` | `5.0.0-rc2` | `MIT-Custom` | `FULL_OFFLINE` | `V5.0-RC3` | Use when designing or generating publication-quality scientific figures (Matplotlib/Seaborn/Plotly vector PDF/SVG, confusion ma... |
-| 34 | `domain-skill-builder` | `skills-management` | `5.0.0-db4` | `MIT-Custom` | `CORE_OFFLINE_OPTIONAL_NET` | `V5.1-Hardened` | Use when building, updating, or auditing a project-local domain knowledge base and specialized Agent Skills from courses, resear... *(đã tách module `<30 KB/file`)* |
-| 35 | `android-adb-device-ops` | `software-engineering` | `5.1.0` | `MIT-Custom` | `FULL_OFFLINE` | `V5.1-Hardened` | Use when automating Android device inspections, USB ADB workflows, safe package disable/restore with WAL state-machine recovery, rollback conflict handling, or authorized Frida and AVD emulator instrumentation. Not for STM32/ESP32 MCU bring-up, kernel driver compilation, generic app bugs, or unauthorized bypass. |
+| 34 | `domain-skill-builder` | `skills-management` | `5.0.0-db4` | `MIT-Custom` | `CORE_OFFLINE_OPTIONAL_NET` | `V5.1.1-Hardened` | Use when building, updating, or auditing a project-local domain knowledge base and specialized Agent Skills from courses, resear... *(đã tách module `<30 KB/file`)* |
 
-## Quy tắc phân tách 10 cặp/cụm dễ nhầm lẫn (`CP-01..10`)
+## Quy tắc phân tách 9 cặp/cụm dễ nhầm lẫn (`CP-01..09`)
 
 1. **`CP-01` Bài báo LaTeX vs Báo cáo đồ án:** `.tex`/`.bib` dùng `latex-paper-workflow`; `.docx`/`.pdf` khóa luận/thực tập dùng `academic-report-and-paper-writer`.
 2. **`CP-02` Phản biện vs Tái lập:** Đóng vai reviewer/rebuttal dùng `academic-peer-review`; mổ xẻ phương trình & hyperparameter thiếu dùng `paper-dissector-reproducer`.
@@ -50,5 +49,4 @@ Dữ liệu sinh trực tiếp từ [../manifests/skills-manifest.json](../manif
 6. **`CP-06` FPGA RTL vs Embedded C:** `always_ff`/CDC/FIFO/ModelSim dùng `rtl-systemverilog-mentor`; firmware C/C++ dùng `esp32-firmware` hoặc `stm32-firmware`.
 7. **`CP-07` Hình vẽ bài báo vs Phân tích dữ liệu:** Vector PDF/Okabe-Ito/TikZ dùng `scientific-visualization`; EDA CSV/pandas dùng `analytics-data-analysis`.
 8. **`CP-08` Học hiểu vs Luyện thi/Anki/Lab:** Bản chất khái niệm dùng `first-principles-tutor`; Anki TSV/đề thử/Packet Tracer/IELTS dùng `exam-and-lab-strategist`.
-9. **`CP-09` Xây dựng KB/skill theo lĩnh vực vs Kiến trúc skill trung tâm:** Nghiên cứu lĩnh vực, theo dõi nguồn `.domain-kb/`, cập nhật 3 chiều và sinh `domain-*` cục bộ dùng `domain-skill-builder`; sửa schema/preset thư viện trung tâm, lint `SKILL.md` chung hoặc viết eval tổng thể dùng `skill-architect`.
-10. **`CP-10` Thao tác Android USB ADB / WAL / Frida vs Bare-metal MCU / Debug tổng quát:** Tự động hóa ADB theo `-s <SERIAL>`, phân loại `ESSENTIAL`/`PROTECTED`/`OPTIONAL`/`UNKNOWN`, WAL `optimize`/`restore`, xử lý xung đột rollback an toàn (không `--force` mù quáng) hoặc AVD/Frida hợp lệ dùng `android-adb-device-ops`; nạp/bring-up ESP32/STM32 dùng `esp32-firmware`/`stm32-firmware`/`embedded-bringup`; lỗi stack trace Python/Node tổng quát dùng `plan-first-debugger`. (Chi tiết bảng điều tuyến nhanh tại `policies/skill-routing.md` và `AGENTS.md`.)
+9. **`CP-09` Xây dựng KB/skill theo lĩnh vực vs Kiến trúc skill trung tâm:** Nghiên cứu lĩnh vực, theo dõi nguồn `.domain-kb/`, cập nhật 3 chiều và sinh `domain-*` cục bộ dùng `domain-skill-builder`; sửa schema/preset thư viện trung tâm, lint `SKILL.md` chung hoặc viết eval tổng thể dùng `skill-architect`. (Chi tiết bảng điều tuyến nhanh tại `policies/skill-routing.md`, nạp theo nhu cầu qua `.agents/policies/skill-routing.md`.)

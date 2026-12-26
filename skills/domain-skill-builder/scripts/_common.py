@@ -30,7 +30,6 @@ CENTRAL_V5_SKILL_NAMES: frozenset[str] = frozenset(
         "academic-peer-review",
         "academic-report-and-paper-writer",
         "analytics-data-analysis",
-        "android-adb-device-ops",
         "citation-verification",
         "computer-vision-workflow",
         "docx",

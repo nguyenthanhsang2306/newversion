@@ -32,6 +32,7 @@ FORBIDDEN_DIRS = frozenset(
     {
         "__pycache__",
         ".git",
+        ".github",
         ".venv",
         "venv",
         ".agents",
@@ -64,6 +65,127 @@ FORBIDDEN_FILENAMES = frozenset({".git", ".env"})
 FORBIDDEN_FILE_PREFIXES = (".env.", "_v5_")
 FORBIDDEN_SUFFIXES = (".pyc", ".pem", ".key", ".bak", ".tmp", ".swp", ".orig")
 ALLOWED_FIXTURE_LOG_PREFIX = "tests/fixtures/synthetic_repo/logs/"
+_CI_WORKFLOW_RE = re.compile(r"^\.github/workflows/[A-Za-z0-9._-]+\.ya?ml$")
+VALID_SCOPES = ("standalone_release", "dev_workspace")
+_DEV_WORKSPACE_MARKERS: tuple[str, ...] = (
+    ".github/workflows/verify-library.yml",
+    "manifests/skills-manifest.json",
+    "tools/verify_release.py",
+    "tests/test_release_integrity.py",
+    ".gitattributes",
+    ".gitignore",
+)
+_GITDIR_POINTER_RE = re.compile(r"^gitdir:\s+\S")
+
+
+def _is_valid_root_git(root: Path) -> bool:
+    """Return True iff root/.git is a physical directory or a safe single-line worktree pointer file."""
+    dot_git = root / ".git"
+    if not os.path.lexists(dot_git) or _is_reparse_point(dot_git):
+        return False
+    if dot_git.is_dir():
+        return True
+    if not dot_git.is_file():
+        return False
+    try:
+        raw = dot_git.read_bytes()
+    except OSError:
+        return False
+    if len(raw) > 4096 or b"\x00" in raw:
+        return False
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    return len(lines) == 1 and bool(_GITDIR_POINTER_RE.match(lines[0]))
+
+
+def resolve_default_scope(root: Path) -> str:
+    """Resolve 'dev_workspace' vs 'standalone_release' without blindly trusting arbitrary .github dirs."""
+    env_scope = os.environ.get("RELEASE_INTEGRITY_SCOPE")
+    if env_scope:
+        if env_scope not in VALID_SCOPES:
+            raise ValueError(f"Unsupported RELEASE_INTEGRITY_SCOPE: {env_scope!r}")
+        return env_scope
+    root_abs = _lexical_abs(root)
+    if _is_valid_root_git(root_abs):
+        return "dev_workspace"
+    if os.path.lexists(root_abs / ".git"):
+        return "standalone_release"
+    if all(
+        os.path.lexists(root_abs / rel)
+        and not _is_reparse_point(root_abs / rel)
+        and (root_abs / rel).is_file()
+        for rel in _DEV_WORKSPACE_MARKERS
+    ):
+        if not validate_dev_ci_workflows(root_abs):
+            return "dev_workspace"
+    return "standalone_release"
+
+
+def validate_dev_ci_workflows(root: Path) -> list[str]:
+    """Validate optional .github/workflows/*.yml files strictly (dev_workspace only)."""
+    root_abs = _lexical_abs(root)
+    gh_dir = root_abs / ".github"
+    if not os.path.lexists(gh_dir):
+        return []
+    if _is_reparse_point(gh_dir) or not gh_dir.is_dir():
+        return ["Invalid or reparse .github directory"]
+
+    issues: list[str] = []
+    wf_files: list[Path] = []
+    for cur_root, dirnames, filenames in os.walk(gh_dir, topdown=True, followlinks=False, onerror=_walk_fail):
+        wr = Path(cur_root)
+        for d in sorted(dirnames):
+            dp = wr / d
+            if _is_reparse_point(dp):
+                issues.append(f"Reparse point refused in .github: {dp.relative_to(root_abs).as_posix()}")
+                continue
+            rel_d = dp.relative_to(root_abs).as_posix()
+            if rel_d != ".github/workflows":
+                issues.append(f"Forbidden directory under .github (dev CI allowlist only permits .github/workflows/): {rel_d}")
+        dirnames[:] = [d for d in sorted(dirnames) if (wr / d).relative_to(root_abs).as_posix() == ".github/workflows" and not _is_reparse_point(wr / d)]
+        for fn in sorted(filenames):
+            fp = wr / fn
+            if _is_reparse_point(fp):
+                issues.append(f"Reparse point refused in .github: {fp.relative_to(root_abs).as_posix()}")
+                continue
+            rel_f = fp.relative_to(root_abs).as_posix()
+            if not _CI_WORKFLOW_RE.fullmatch(rel_f):
+                issues.append(f"Forbidden non-workflow or nested file under .github/: {rel_f}")
+                continue
+            wf_files.append(fp)
+
+    try:
+        import yaml  # type: ignore[import-untyped]
+    except ImportError:
+        yaml = None
+
+    for wf in wf_files:
+        rel_w = wf.relative_to(root_abs).as_posix()
+        txt = wf.read_text(encoding="utf-8", errors="replace")
+        if "secrets." in txt or "write-all" in txt:
+            issues.append(f"Disallowed secret or write-all reference in workflow: {rel_w}")
+        if yaml is None:
+            issues.append(f"PyYAML required for fail-closed workflow parsing ({rel_w})")
+            continue
+        try:
+            parsed = yaml.safe_load(txt)
+        except Exception as exc:
+            issues.append(f"Invalid YAML in workflow {rel_w}: {exc}")
+            continue
+        if not isinstance(parsed, dict) or parsed.get("permissions") != {"contents": "read"}:
+            issues.append(f"Workflow {rel_w} must enforce top-level permissions: contents: read")
+            continue
+        jobs = parsed.get("jobs")
+        if isinstance(jobs, dict):
+            for jname, jcfg in jobs.items():
+                if isinstance(jcfg, dict) and "permissions" in jcfg:
+                    jperm = jcfg["permissions"]
+                    if not isinstance(jperm, dict) or any(v not in ("read", "none") for v in jperm.values()):
+                        issues.append(f"Job {jname!r} in {rel_w} escalates permissions beyond read/none: {jperm!r}")
+    return issues
 
 
 def _walk_fail(exc: OSError) -> None:
@@ -82,10 +204,13 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest().lower()
 
 
-def _iter_clean_files(base: Path, *, root_for_git: Path | None = None) -> list[Path]:
+def _iter_clean_files(base: Path, *, root_for_git: Path | None = None, scope: str | None = None) -> list[Path]:
     base_abs = _lexical_abs(base)
     _assert_no_reparse_ancestors(None, base_abs)
     git_root_abs = _lexical_abs(root_for_git) if root_for_git is not None else None
+    eff_scope = scope if scope is not None else (resolve_default_scope(git_root_abs) if git_root_abs is not None else "standalone_release")
+    if eff_scope not in VALID_SCOPES:
+        raise ValueError(f"Unsupported scope: {eff_scope!r}")
     files: list[Path] = []
     for cur_root, dirnames, filenames in os.walk(base_abs, topdown=True, followlinks=False, onerror=_walk_fail):
         wr = Path(cur_root)
@@ -94,6 +219,15 @@ def _iter_clean_files(base: Path, *, root_for_git: Path | None = None) -> list[P
             dp = wr / d
             dl = d.lower()
             if git_root_abs is not None and wr == git_root_abs and dl == ".git":
+                if _is_reparse_point(dp):
+                    raise RuntimeError(f"Reparse point refused: {dp}")
+                if eff_scope == "dev_workspace":
+                    continue
+                raise RuntimeError(f"Forbidden directory refused in {eff_scope}: {dp}")
+            if git_root_abs is not None and wr == git_root_abs and dl == ".github" and eff_scope == "dev_workspace":
+                ci_issues = validate_dev_ci_workflows(git_root_abs)
+                if ci_issues:
+                    raise RuntimeError(f"Invalid CI workflow in dev_workspace: {'; '.join(ci_issues)}")
                 continue
             if _is_reparse_point(dp):
                 raise RuntimeError(f"Reparse point refused: {dp}")
@@ -108,6 +242,10 @@ def _iter_clean_files(base: Path, *, root_for_git: Path | None = None) -> list[P
             rel_file = fp.relative_to(base_abs).as_posix().lower()
             if _is_reparse_point(fp):
                 raise RuntimeError(f"Reparse point refused: {fp}")
+            if git_root_abs is not None and wr == git_root_abs and fnl == ".git":
+                if eff_scope == "dev_workspace" and _is_valid_root_git(git_root_abs):
+                    continue
+                raise RuntimeError(f"Forbidden file refused in {eff_scope}: {fp}")
             if (
                 fnl in FORBIDDEN_FILENAMES
                 or fnl.startswith(FORBIDDEN_FILE_PREFIXES)
@@ -127,11 +265,11 @@ def tree_sha256_and_count(root: Path) -> tuple[str, int]:
     return digest, len(files)
 
 
-def compute_checksums_lines(root: Path) -> list[str]:
+def compute_checksums_lines(root: Path, *, scope: str | None = None) -> list[str]:
     base_abs = _lexical_abs(root)
     checksums_abs = base_abs / "CHECKSUMS.sha256"
     files = [
-        p for p in _iter_clean_files(base_abs, root_for_git=base_abs)
+        p for p in _iter_clean_files(base_abs, root_for_git=base_abs, scope=scope)
         if p != checksums_abs
     ]
     rows = sorted((p.relative_to(base_abs).as_posix(), sha256_file(p)) for p in files)
@@ -190,7 +328,7 @@ def _validate_skill_slug(sn: object, skills_resolved: Path) -> tuple[str | None,
     return sn, None
 
 
-def run(*, apply: bool, root: Path = ROOT) -> tuple[int, list[str]]:
+def run(*, apply: bool, root: Path = ROOT, scope: str | None = None) -> tuple[int, list[str]]:
     root_abs = _lexical_abs(root)
     _assert_no_reparse_ancestors(None, root_abs)
     structural_errors: list[str] = []
@@ -293,7 +431,7 @@ def run(*, apply: bool, root: Path = ROOT) -> tuple[int, list[str]]:
 
     # Preflight scan & single-pass hashing of the entire clean release tree BEFORE any write.
     clean_files = [
-        p for p in _iter_clean_files(root_abs, root_for_git=root_abs)
+        p for p in _iter_clean_files(root_abs, root_for_git=root_abs, scope=scope)
         if p != checksums_p
     ]
     repo_hashes: dict[str, str] = {
@@ -393,7 +531,9 @@ def run(*, apply: bool, root: Path = ROOT) -> tuple[int, list[str]]:
                     raise RuntimeError(f"ROLLBACK_INCOMPLETE: {'; '.join(rollback_errors)}") from write_exc
                 raise
 
-        return run(apply=False, root=root_abs)
+        if scope is None:
+            return run(apply=False, root=root_abs)
+        return run(apply=False, root=root_abs, scope=scope)
     return (0 if not issues else 1), issues
 
 
@@ -404,10 +544,12 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--verify-only", action="store_true", help="Alias for --check.")
     mode.add_argument("--apply", action="store_true", help="Update computed hashes and CHECKSUMS.sha256.")
     parser.add_argument("--root", type=Path, default=ROOT, help="Repository root path.")
+    parser.add_argument("--scope", choices=("auto", *VALID_SCOPES), default="auto", help="Validation scope.")
     args = parser.parse_args(argv)
 
     do_apply = bool(args.apply)
-    rc, messages = run(apply=do_apply, root=_lexical_abs(args.root))
+    eff_scope = None if args.scope == "auto" else args.scope
+    rc, messages = run(apply=do_apply, root=_lexical_abs(args.root), scope=eff_scope)
     if rc == 0:
         print("OK: metadata and CHECKSUMS.sha256 verified." if not do_apply else "UPDATED: metadata and CHECKSUMS.sha256 synced and verified.")
     else:

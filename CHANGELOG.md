@@ -1,6 +1,21 @@
 # Changelog
 
-## `V5.1-Hardened` — Routing, Progressive Disclosure, Office SSOT, Safe Modularization & Android ADB Ops (`2026-12-25`)
+## `V5.1.1-Hardened` (Final Clean Consolidation — `34` Skills, `2026-12-26`)
+
+- **Hợp nhất sạch trên nền `V5.1-Hardened` (`d0753a8`):**
+  - Đạt kiểm kê chính xác **`34` skills (`27` `MIT-Custom` + `7` `Apache-2.0`) / `25` canonical presets / `14` aliases / `11` legacy V4.1 presets**.
+  - Gỡ bỏ hoàn toàn skill đã retired `android-adb-device-ops`, preset `android-ops`, aliases `android`/`adb`, WAL schema/tests, và các tham chiếu Android khỏi `AGENTS.md`, `policies/skill-routing.md`, menu, catalogs, `verify_release.py` và `audit_skill_budget.py`.
+  - Giữ nguyên **7/7 skill Apache-2.0** byte-identical với `d0753a8`, **3 tài liệu `references/` mới của `V5.1`** (`vivado-axi-dma-pynq-kria.md`, `peft-lora-qlora-vram-budget.md`, `pid-deeprl-mujoco-to-embedded.md`), toàn bộ từ khóa routing trong `7` skill (`ICLR`, `Overleaf`, `ICML`, `CVPR`, `Springer`, `Vietnamese`, `Word`, `backtraces`, `INT8-INT4`, `CMSIS-NN`, `idle-line`, `FreeRTOS`, `HAL`, `CubeMX`), và `validate_generated_skills.py` của V5.1 (không mang `_vgs_statements.py` thừa).
+- **Tối ưu token & điều tuyến nạp theo nhu cầu:**
+  - Thu gọn `AGENTS.md` xuống **`1,524 B`** (`<= 1.5 KB`, `380.50` est. tokens; tổng always-on `3,606.75` est. tokens theo `ESTIMATED_CHARS_DIV_4`), giữ `policies/language-policy.md` (`725 B`) và đưa bảng điều tuyến chi tiết sang `policies/skill-routing.md`, được `tools/use-skills.ps1` cài vào `<Project>/.agents/policies/skill-routing.md` kèm verify/upgrade/rollback và bảo toàn `AGENTS.md` có sẵn của người dùng.
+- **Phục hồi có chọn lọc từ `V4.1` (`7301af2`) vào `references/`:**
+  - Phục hồi 3 bảng trace (PyTorch, STM32/Embedded C, SystemVerilog/RTL) vào `skills/first-principles-tutor/references/dry-run-protocol.md` và 4 cây thư mục ASCII + mẫu `AGENTS.md`/`PROJECT_STATE.md` tương thích V5 vào `skills/folder-scaffold-organizer/references/four-stack-blueprints.md`.
+- **Chọn lọc cải tiến từ `V5.1.1` candidate & sửa hồi quy:**
+  - Chuyển `tools/verify_eval_locks.py`, chuẩn hóa `V5_ROUTING_AND_ANDROID_EVALS.sha256`, thêm holdout `V51_ROUTING_HOLDOUT_EVALS.json` (+ `.sha256`), `verify_release.py` (`--zip-only`/`--package-smoke`), tách module `<30 KB` cho `tests/` & `examples/domain-skill-builder-demos/`, và CI `.github/workflows/verify-library.yml`.
+  - Sửa nhận diện phạm vi `URM.resolve_default_scope()` / `TRI._default_scope()` để hỗ trợ Git repo chuẩn, Git worktree (`.git` file), dev copy thiếu `.git` (chỉ khi đủ dấu hiệu + workflow hợp lệ), `standalone_release` và installed project.
+  - Vá **`R3-04`** (quét đệ quy `.github` mọi cấp/biến thể chữ hoa-thường & reparse point trong `.agents/`, không ảnh hưởng `.github/` hợp lệ ở root project), **`R3-05`** (đồng bộ tài liệu yêu cầu `PyYAML`), và áp dụng miễn trừ schema có phạm vi chính xác cho 8 bộ eval lịch sử + holdout (chỉ miễn trừ ID ca liên quan tới `android-adb-device-ops`, mọi skill thiếu khác fail-closed).
+
+## `V5.1-Hardened` — Routing, Progressive Disclosure, Office SSOT, Safe Modularization & Android ADB Ops (`2026-12-25`, lịch sử)
 
 - **Phase 1 — Routing & Progressive Disclosure:**
   - Bổ sung bảng `Skill Routing & Negative Triggers` vào `policies/skill-routing.md` và `AGENTS.md` (đồng thời cập nhật `tools/use-skills.ps1` tự cài vào project đích), phân tách 3 cụm dễ chồng chéo (`skill-architect` vs `domain-skill-builder`; `academic-report-and-paper-writer` vs `latex-paper-workflow` vs `technical-writing`; `scientific-research-methodology` vs `scientific-dl-experiment-rigor` vs `paper-dissector-reproducer`).

@@ -1,10 +1,10 @@
-Licensing Scope Notice — Personal AI Skills Library V5.0-RC3
-================================================================
+Licensing Scope Notice — Personal AI Skills Library V5.1.1-Hardened
+=======================================================================
 
 This repository contains components under distinct license scopes.
 No single license is asserted over third-party or unverified-license material.
 
-1. First-Party Components (26 custom skills, installer scripts, manifests,
+1. First-Party Components (27 custom skills, installer scripts, manifests,
    tests, documentation, and examples — labeled `MIT-Custom` in manifests):
 
    MIT License

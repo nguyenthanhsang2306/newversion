@@ -1,12 +1,12 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-Launcher goc cho Personal AI Skills Library V5.1-Hardened.
+Launcher goc cho Personal AI Skills Library V5.1.1-Hardened.
 .DESCRIPTION
 - Chay khong tham so (hoac voi -Menu): mo menu tuong tac tieng Viet.
 - Chay kem tham so CLI (-List, -Preset, -Skill, -Upgrade, -Preview, -Verify, -Backup, -Restore, -Rollback, -Recover, -Remove...):
   chuyen tiep nguyen ven sang tools\use-skills.ps1 voi duong dan tuong doi ($PSScriptRoot).
-- Tu dong cai chinh sach ngon ngu (English internal + Vietnamese default responses) vao .agents\rules\language-policy.md va AGENTS.md (khong ghi de AGENTS.md cua nguoi dung). Dung -SkipLanguagePolicy de bo qua.
+- Tu dong cai chinh sach ngon ngu (English internal + Vietnamese default responses) vao .agents\rules\language-policy.md, bang dieu tuyen theo nhu cau vao .agents\policies\skill-routing.md, va AGENTS.md gon nhe (khong ghi de AGENTS.md cua nguoi dung). Dung -SkipLanguagePolicy de bo qua.
 - Ho tro Windows PowerShell 5.1+. Khong yeu cau Administrator. Khong cai global.
 #>
 [CmdletBinding(SupportsShouldProcess=$true, PositionalBinding=$false)]

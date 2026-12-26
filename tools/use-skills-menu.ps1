@@ -1,7 +1,7 @@
 ﻿#requires -Version 5.1
 <#
 .SYNOPSIS
-Menu tương tác tiếng Việt cho Personal AI Skills Library V5.0-RC3 (Controlled Use).
+Menu tương tác tiếng Việt cho Personal AI Skills Library V5.1.1-Hardened.
 .DESCRIPTION
 Tái sử dụng hoàn toàn tools\use-skills.ps1. Không cài global, không yêu cầu quyền Admin,
 không thay đổi ExecutionPolicy hệ thống. Luôn chạy -Preview và hỏi xác nhận trước khi ghi.
@@ -59,9 +59,13 @@ function Read-AgentChoice {
 
 function Test-FullyQualifiedPath([string]$Path) {
     if ([string]::IsNullOrWhiteSpace($Path) -or $Path -match '[\r\n]') { return $false }
-    $isDrive = ($Path -match '^[A-Za-z]:[\\/]')
-    $isUnc = ($Path -match '^\\\\(?![?.](?:[\\/]|$))[^\\/]+[\\/][^\\/]+')
-    if (-not ($isDrive -or $isUnc)) { return $false }
+    if ([IO.Path]::DirectorySeparatorChar -eq '/') {
+        if ($Path -notmatch '^/[^/\r\n]+') { return $false }
+    } else {
+        $isDrive = ($Path -match '^[A-Za-z]:[\\/]')
+        $isUnc = ($Path -match '^\\\\(?![?.](?:[\\/]|$))[^\\/]+[\\/][^\\/]+')
+        if (-not ($isDrive -or $isUnc)) { return $false }
+    }
     try {
         $full = [IO.Path]::GetFullPath($Path)
         $root = [IO.Path]::GetPathRoot($full)
@@ -198,7 +202,7 @@ function Show-PresetSelection([object[]]$Presets) {
 function Show-Header {
     Write-Host ''
     Write-Host '============================================================' -ForegroundColor Cyan
-    Write-Host '  Personal AI Skills Library V5.1-Hardened' -ForegroundColor Cyan
+    Write-Host '  Personal AI Skills Library V5.1.1-Hardened' -ForegroundColor Cyan
     Write-Host '  Cài theo từng project · Không cài global · Không cần Admin'
     Write-Host '============================================================' -ForegroundColor Cyan
     Write-Host '  1. Xem toàn bộ skills'
@@ -475,7 +479,7 @@ while ($true) {
             Write-Host '3. Cả Codex CLI và Antigravity dùng chung <Project>\.agents\skills\.'
             Write-Host '4. Lệnh mẫu: .\use-skills.ps1 -Preset continual-learning -Target "D:\DuAn" -Preview'
             Write-Host '5. Mặc định chỉ nạp primary + token-budget-guard; không cài global; không tự sửa project thật.'
-            Write-Host '6. Lưu ý: Mức kiểm chứng hiện tại là V5.1-Hardened (xem docs/INDEPENDENT_REVIEWS.md).'
+            Write-Host '6. Lưu ý: Mức kiểm chứng hiện tại là V5.1.1-Hardened (xem docs/INDEPENDENT_REVIEWS.md).'
         }
         '13' {
             $tgt = Read-TargetProject
