@@ -230,6 +230,7 @@ function Import-Catalog($Data) {
 }
 
 $selected = [ordered]@{}
+$script:retiredSkills = @('android-adb-device-ops')
 $script:ledgerRequiredSafetyDeps = @()
 $script:activeRequiredSafetyDeps = @()
 $script:ledgerLegacyCompat = $false
@@ -247,6 +248,13 @@ function Resolve-Selection {
     if ($Upgrade -and -not $Preset -and -not $Skill) {
         if (-not $owners.Count) { throw 'No managed skills found to upgrade. Install with -Preset or -Skill first.' }
         foreach ($n in ($owners.Keys | Sort-Object)) {
+            if ($script:retiredSkills -contains $n) {
+                Write-Warning "MIGRATION [RETIRED]: '$n' was retired after V5.1; preserving local files and ledger entry without reinstalling. Run -Remove $n if you wish to remove it."
+                continue
+            }
+            if (-not $catalog.ContainsKey($n)) {
+                throw "Unknown skill reference in ledger: '$n'"
+            }
             $t = if ($owners[$n].tier) { [string]$owners[$n].tier } else { 'explicit' }
             Add-Selection $n $t
         }
@@ -621,7 +629,10 @@ function Get-SkillState($OwnerRow, $Entry, $ActualHash) {
     }
     if (-not $ActualHash) { return 'MISSING' }
     if ($ActualHash -cne $OwnerRow.tree_sha256) { return 'MODIFIED' }
-    if (-not $Entry) { return 'CONFLICT' }
+    if (-not $Entry) {
+        if ($script:retiredSkills -contains $OwnerRow.skill_name) { return 'RETIRED-PRESERVED' }
+        return 'CONFLICT'
+    }
     $exp = Get-ExpectedMeta $Entry
     $implOk = [bool]$OwnerRow.implementation_version -and ($OwnerRow.implementation_version -ceq $exp.impl)
     $relOk = [bool]$OwnerRow.release_version -and ($OwnerRow.release_version -ceq $exp.rel)
@@ -685,6 +696,11 @@ function Get-PolicyChanges {
         }
         if ($before -and $managed) {
             if ($before -cne $managed.sha256) {
+                if ($key -eq 'AGENTS.md') {
+                    Write-Warning "CONFLICT [MODIFIED]: user-modified AGENTS.md preserved (use manual diff against .agents/rules/language-policy.md & .agents/policies/skill-routing.md; -Force does not overwrite user-edited AGENTS.md)."
+                    Write-Host "PRESERVE existing user AGENTS.md (MODIFIED - untouched; manual merge required, even with -Force)"
+                    continue
+                }
                 if (-not $Force) {
                     Write-Host "PRESERVE existing user $key (MODIFIED - untouched; use -Force to back up and replace)"
                     continue
@@ -710,6 +726,13 @@ function Get-PolicyChanges {
 }
 
 function Get-RequiredSkills($Name) {
+    if (-not $catalog.ContainsKey($Name)) {
+        $rowMissing = $owners[$Name]
+        if ($rowMissing -and -not $script:ledgerLegacyCompat -and $rowMissing.tier -in 'primary','supporting','optional') {
+            foreach ($dep in $script:ledgerRequiredSafetyDeps) { $dep }
+        }
+        return
+    }
     foreach ($dep in $catalog[$Name].dependencies) { $dep }
     $row = $owners[$Name]
     if (-not $script:ledgerLegacyCompat -and $row -and $row.tier -in 'primary','supporting','optional') {
@@ -744,6 +767,9 @@ function Test-Installed {
         }
         if ($state -eq 'UP-TO-DATE' -and $depsOk) {
             Write-Output "VERIFIED $n $actual [UP-TO-DATE]"
+        } elseif ($state -eq 'RETIRED-PRESERVED') {
+            Write-Warning "RETIRED-PRESERVED $n (retired in V5.1.1; local files and ledger entry preserved - run -Remove $n if no longer needed)"
+            Write-Output "VERIFIED $n $actual [RETIRED-PRESERVED]"
         } elseif ($state -eq 'OUTDATED') {
             $exp = Get-ExpectedMeta $entry
             Write-Warning "OUTDATED $n (installed $($owners[$n].release_version)/$($owners[$n].implementation_version), library $($exp.rel)/$($exp.impl) - run -Upgrade -Preview)"
@@ -902,6 +928,10 @@ function Get-LedgerText {
                 foreach ($remName in $owners.Keys) {
                     $remRow = $owners[$remName]
                     if ($remRow.tier -notin 'primary','supporting','optional') { continue }
+                    if (-not $catalog.ContainsKey($remName)) {
+                        $stillNeeded = $true
+                        break
+                    }
                     foreach ($p in $manifest.presets) {
                         if (($p.tiers.primary -contains $remName -or $p.tiers.supporting -contains $remName -or $p.tiers.optional -contains $remName) -and
                             ($p.tiers.required_safety_deps -contains $dep)) {

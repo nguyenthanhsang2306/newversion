@@ -55,6 +55,56 @@ RETIRED_EVAL_NEGATIVE_CASE_IDS: dict[str, frozenset[str]] = {
     "V5_ROUTING_AND_ANDROID_EVALS.json": frozenset({"RND-23", "RND-24", "RND-28"}),
     "V51_ROUTING_HOLDOUT_EVALS.json": frozenset({"HLD-04", "HLD-26", "HLD-27", "HLD-28"}),
 }
+EXPECTED_EVAL_DATASET_INVENTORY: dict[str, dict[str, Any]] = {
+    "DOMAIN_BUILDER_DISCOVERY_EVALS.json": {
+        "count": 64,
+        "id_set": frozenset(f"DB-{i:02d}" for i in range(1, 65)),
+        "skill_fields": ("expected_primary", "expected_supporting"),
+    },
+    "DOMAIN_BUILDER_RESEARCH_MODES_EVALS.json": {
+        "count": 40,
+        "id_set": frozenset(f"RM-{i:02d}" for i in range(1, 41)),
+        "skill_fields": (),
+    },
+    "eval_91_prompts_unified.json": {
+        "count": 92,
+        "skill_fields": (
+            "expected_primary_v4_1",
+            "expected_primary_v5_0",
+            "expected_supporting_v5_0",
+            "allowed_supporting_when_primary_null",
+        ),
+    },
+    "rc3_holdout_prompts.json": {
+        "count": 30,
+        "skill_fields": ("expected_primary", "expected_supporting"),
+    },
+    "RC3_LANGUAGE_POLICY_EVALS.json": {
+        "count": 36,
+        "id_set": frozenset(f"LANG-{i:02d}" for i in range(1, 37)),
+        "skill_fields": ("expected_primary",),
+    },
+    "RC3_SUPPLEMENTARY_EVALS.json": {
+        "count": 24,
+        "id_set": frozenset(f"SUP-{i:02d}" for i in range(1, 25)),
+        "skill_fields": ("expected_primary", "expected_supporting"),
+    },
+    "V5_48_prompts.jsonl": {
+        "count": 53,
+        "id_set": frozenset(f"V5-{i:02d}" for i in range(1, 54)),
+        "skill_fields": ("expected_primary_skill", "expected_supporting_skills"),
+    },
+    "V5_ROUTING_AND_ANDROID_EVALS.json": {
+        "count": 28,
+        "id_set": frozenset(f"RND-{i:02d}" for i in range(1, 29)),
+        "skill_fields": ("expected_primary", "negative_skills"),
+    },
+    "V51_ROUTING_HOLDOUT_EVALS.json": {
+        "count": 28,
+        "id_set": frozenset(f"HLD-{i:02d}" for i in range(1, 29)),
+        "skill_fields": ("expected_primary", "negative_skills"),
+    },
+}
 
 _LOCK_LINE_RE = re.compile(r"^([a-fA-F0-9]{64})  ([^\s/\\]+)$")
 
@@ -204,26 +254,122 @@ def check_eval_locks(root: Path) -> dict[str, Any]:
     }
 
 
+def _check_skill_ref(
+    val: Any,
+    *,
+    dataset_name: str,
+    rid: str,
+    field_name: str,
+    skill_names: set[str] | None,
+    allow_null: bool,
+    allow_retired_ids: frozenset[str],
+    errors: list[str],
+    require_str_only: bool = False,
+) -> set[str]:
+    found: set[str] = set()
+    if val is None:
+        if not allow_null:
+            errors.append(f"{dataset_name} ({rid}): null {field_name} on positive case")
+        return found
+    if isinstance(val, str):
+        s = val.strip()
+        if not s:
+            if not allow_null:
+                errors.append(f"{dataset_name} ({rid}): empty {field_name} string on positive case")
+            return found
+        if skill_names is not None and val not in skill_names:
+            if not (val in RETIRED_SKILLS and rid in allow_retired_ids):
+                errors.append(f"{dataset_name} ({rid}): unknown {field_name} {val!r}")
+        found.add(val)
+        return found
+    if isinstance(val, list):
+        if require_str_only:
+            errors.append(f"{dataset_name} ({rid}): holdout {field_name} must be string or null")
+            return found
+        for item in val:
+            if not isinstance(item, str) or not item.strip():
+                errors.append(f"{dataset_name} ({rid}): {field_name} element must be non-empty str, got {item!r}")
+                continue
+            if skill_names is not None and item not in skill_names:
+                if not (item in RETIRED_SKILLS and rid in allow_retired_ids):
+                    errors.append(f"{dataset_name} ({rid}): unknown {field_name} {item!r}")
+            found.add(item)
+        return found
+    errors.append(f"{dataset_name} ({rid}): {field_name} has invalid type {type(val).__name__}")
+    return found
+
+
+def _load_manifest_skill_names(root_abs: Path, errors: list[str]) -> set[str] | None:
+    manifest_dir = root_abs / "manifests"
+    manifest_p = manifest_dir / "skills-manifest.json"
+    try:
+        if os.path.lexists(manifest_dir):
+            _assert_no_reparse_ancestors(root_abs, manifest_dir)
+    except (OSError, RuntimeError, ValueError) as exc:
+        errors.append(f"Unsafe manifests directory for eval schema check: {exc}")
+        return None
+    if not os.path.lexists(manifest_p):
+        errors.append(f"Missing manifest for eval schema check: {manifest_p}")
+        return None
+    if _is_reparse_point(manifest_p) or not manifest_p.is_file():
+        errors.append(f"Unsafe or non-file manifest for eval schema check: {manifest_p}")
+        return None
+    try:
+        mdata = json.loads(manifest_p.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        errors.append(f"Malformed manifest for eval schema check: {exc}")
+        return None
+    if not isinstance(mdata, dict) or not isinstance(mdata.get("skills"), list) or not mdata["skills"]:
+        errors.append("Manifest skills list is missing or empty")
+        return None
+    names: set[str] = set()
+    for idx, entry in enumerate(mdata["skills"]):
+        if not isinstance(entry, dict) or not isinstance(entry.get("skill_name"), str) or not entry["skill_name"].strip():
+            errors.append(f"Malformed skill entry at manifest index {idx}")
+            continue
+        names.add(entry["skill_name"])
+    if not names:
+        errors.append("Manifest contains zero valid skill_name entries")
+        return None
+    reintroduced = sorted(RETIRED_SKILLS & names)
+    if reintroduced:
+        errors.append(f"Manifest must not reintroduce retired skill(s): {reintroduced}")
+    return names
+
+
 def check_eval_schemas(root: Path) -> dict[str, Any]:
     root_abs = _lexical_abs(root)
     evals_dir = root_abs / "evals"
     errors: list[str] = []
-    if not evals_dir.is_dir():
+    try:
+        _assert_no_reparse_ancestors(None, root_abs)
+    except (OSError, RuntimeError, ValueError) as exc:
+        return {"passed": False, "status": "FAIL", "checked_datasets": 0, "errors": [f"Unsafe workspace root: {exc}"]}
+    if not os.path.lexists(evals_dir) or not evals_dir.is_dir():
         return {"passed": False, "status": "FAIL", "checked_datasets": 0, "errors": [f"Missing evals directory: {evals_dir}"]}
+    try:
+        _assert_no_reparse_ancestors(root_abs, evals_dir)
+    except (OSError, RuntimeError, ValueError) as exc:
+        return {"passed": False, "status": "FAIL", "checked_datasets": 0, "errors": [f"Unsafe evals directory: {exc}"]}
 
-    skill_names: set[str] | None = None
-    manifest_p = root_abs / "manifests" / "skills-manifest.json"
-    if manifest_p.is_file() and not _is_reparse_point(manifest_p):
-        try:
-            mdata = json.loads(manifest_p.read_text(encoding="utf-8"))
-            skill_names = {s["skill_name"] for s in mdata.get("skills", []) if isinstance(s, dict) and "skill_name" in s}
-        except (OSError, json.JSONDecodeError, KeyError) as exc:
-            errors.append(f"Failed loading manifest for eval schema check: {exc}")
+    skill_names = _load_manifest_skill_names(root_abs, errors)
+
+    for req_name in sorted(EXPECTED_EVAL_DATASET_INVENTORY):
+        req_p = evals_dir / req_name
+        if not os.path.lexists(req_p):
+            errors.append(f"Missing required eval dataset: {req_name}")
+        elif _is_reparse_point(req_p) or not req_p.is_file():
+            errors.append(f"Unsafe or non-file required eval dataset: {req_name}")
 
     prompts_by_file: dict[str, set[str]] = {}
     checked = 0
     for fp in sorted(evals_dir.iterdir()):
-        if not fp.is_file() or fp.suffix not in (".json", ".jsonl") or _is_reparse_point(fp):
+        if fp.suffix not in (".json", ".jsonl"):
+            continue
+        if _is_reparse_point(fp):
+            errors.append(f"Reparse point eval dataset refused: {fp.name}")
+            continue
+        if not fp.is_file():
             continue
         checked += 1
         try:
@@ -231,32 +377,42 @@ def check_eval_schemas(root: Path) -> dict[str, Any]:
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             errors.append(f"{fp.name}: {exc}")
             continue
+        inv = EXPECTED_EVAL_DATASET_INVENTORY.get(fp.name)
         is_v51_holdout = fp.name == "V51_ROUTING_HOLDOUT_EVALS.json"
-        if is_v51_holdout:
-            root_obj = json.loads(fp.read_text(encoding="utf-8"))
-            if not isinstance(root_obj, dict):
-                errors.append(f"{fp.name}: root must be JSON object with metadata and cases")
-            else:
-                if root_obj.get("dataset_id") != "V51_ROUTING_HOLDOUT_EVALS":
-                    errors.append(f"{fp.name}: invalid dataset_id {root_obj.get('dataset_id')!r}")
-                if root_obj.get("evaluation_status") != "LOCKED_OFFLINE_ONLY":
-                    errors.append(f"{fp.name}: evaluation_status must be 'LOCKED_OFFLINE_ONLY'")
-                if root_obj.get("blind_holdout") is not False:
-                    errors.append(f"{fp.name}: blind_holdout must be strict bool False")
-                disj = root_obj.get("disjoint_from")
-                if not isinstance(disj, list) or not all(h in disj for h in HISTORICAL_EVAL_BASELINE_SHA256):
-                    errors.append(f"{fp.name}: disjoint_from must include all historical eval datasets")
-                if len(rows) != 28:
-                    errors.append(f"{fp.name}: expected 28 holdout rows, got {len(rows)}")
+        if fp.suffix == ".json":
+            raw_obj = json.loads(fp.read_text(encoding="utf-8"))
+            if isinstance(raw_obj, dict) and isinstance(raw_obj.get("total"), int) and raw_obj["total"] != len(rows):
+                errors.append(f"{fp.name}: total={raw_obj['total']} != actual rows={len(rows)}")
+            if is_v51_holdout:
+                if not isinstance(raw_obj, dict):
+                    errors.append(f"{fp.name}: root must be JSON object with metadata and cases")
+                else:
+                    if raw_obj.get("dataset_id") != "V51_ROUTING_HOLDOUT_EVALS":
+                        errors.append(f"{fp.name}: invalid dataset_id {raw_obj.get('dataset_id')!r}")
+                    if raw_obj.get("evaluation_status") != "LOCKED_OFFLINE_ONLY":
+                        errors.append(f"{fp.name}: evaluation_status must be 'LOCKED_OFFLINE_ONLY'")
+                    if raw_obj.get("blind_holdout") is not False:
+                        errors.append(f"{fp.name}: blind_holdout must be strict bool False")
+                    disj = raw_obj.get("disjoint_from")
+                    if not isinstance(disj, list) or not all(h in disj for h in HISTORICAL_EVAL_BASELINE_SHA256):
+                        errors.append(f"{fp.name}: disjoint_from must include all historical eval datasets")
+                    if len(rows) != 28:
+                        errors.append(f"{fp.name}: expected 28 holdout rows, got {len(rows)}")
+        if inv is not None and len(rows) != inv["count"]:
+            errors.append(f"{fp.name}: expected {inv['count']} rows, got {len(rows)}")
+
         seen_ids: set[str] = set()
         file_prompts: set[str] = set()
         require_routing_fields = fp.name in ("V5_ROUTING_AND_ANDROID_EVALS.json", "V51_ROUTING_HOLDOUT_EVALS.json")
+        pri_retired_ids = RETIRED_EVAL_PRIMARY_CASE_IDS.get(fp.name, frozenset())
+        neg_retired_ids = RETIRED_EVAL_NEGATIVE_CASE_IDS.get(fp.name, frozenset())
         for idx, row in enumerate(rows):
             if not isinstance(row, dict):
                 errors.append(f"{fp.name}[{idx}]: row is not an object")
                 continue
-            rid = row.get("id")
-            if not isinstance(rid, str) or not rid.strip():
+            rid_raw = row.get("id")
+            rid = rid_raw.strip() if isinstance(rid_raw, str) else ""
+            if not rid:
                 errors.append(f"{fp.name}[{idx}]: missing or non-string id")
             elif rid in seen_ids:
                 errors.append(f"{fp.name}: duplicate id {rid!r}")
@@ -281,37 +437,72 @@ def check_eval_schemas(root: Path) -> dict[str, Any]:
                 rc = row.get("routing_cluster")
                 if not isinstance(rc, str) or not rc.strip():
                     errors.append(f"{fp.name} ({rid}): missing non-empty routing_cluster")
-            is_neg_case = row.get("is_negative") is True
+            is_neg_case = (
+                row.get("is_negative") is True
+                or row.get("is_policy_restraint_only") is True
+                or row.get("test_type") in ("negative", "privacy_safety")
+            )
             is_neg_allowed = is_neg_case or (not is_v51_holdout and row.get("restraint_expected") is True)
             if require_routing_fields and "expected_primary" not in row:
                 errors.append(f"{fp.name} ({rid}): missing expected_primary")
+
+            if fp.name == "V5_48_prompts.jsonl":
+                if "expected_primary_skill" not in row:
+                    errors.append(f"{fp.name} ({rid}): missing expected_primary_skill")
+                elif not is_neg_allowed and not (isinstance(row.get("expected_primary_skill"), str) and row["expected_primary_skill"].strip()):
+                    errors.append(f"{fp.name} ({rid}): positive case requires non-empty expected_primary_skill")
+            elif fp.name == "eval_91_prompts_unified.json":
+                if "expected_primary_v5_0" not in row:
+                    errors.append(f"{fp.name} ({rid}): missing expected_primary_v5_0")
+                elif not is_neg_allowed:
+                    ep50 = row.get("expected_primary_v5_0")
+                    if not (isinstance(ep50, list) and any(isinstance(x, str) and x.strip() for x in ep50)):
+                        errors.append(f"{fp.name} ({rid}): positive case requires non-empty expected_primary_v5_0")
+            elif inv is not None and "expected_primary" in inv.get("skill_fields", ()):
+                if "expected_primary" not in row:
+                    errors.append(f"{fp.name} ({rid}): missing expected_primary")
+
+            exp_set: set[str] = set()
             if "expected_primary" in row:
-                exp = row.get("expected_primary")
-                if exp is None:
-                    if not is_neg_allowed:
-                        errors.append(f"{fp.name} ({rid}): null expected_primary on positive case")
-                elif is_v51_holdout and is_neg_case:
+                exp_val = row.get("expected_primary")
+                if is_v51_holdout and is_neg_case and exp_val is not None:
                     errors.append(f"{fp.name} ({rid}): negative case must have expected_primary=null")
-                elif isinstance(exp, str):
-                    if not exp.strip():
-                        if not is_neg_allowed:
-                            errors.append(f"{fp.name} ({rid}): empty expected_primary string on positive case")
-                    elif skill_names is not None and exp not in skill_names:
-                        if not (exp in RETIRED_SKILLS and rid in RETIRED_EVAL_PRIMARY_CASE_IDS.get(fp.name, frozenset())):
-                            errors.append(f"{fp.name} ({rid}): unknown expected_primary {exp!r}")
-                elif isinstance(exp, list):
-                    if is_v51_holdout:
-                        errors.append(f"{fp.name} ({rid}): holdout expected_primary must be string or null")
-                    elif not exp and not is_neg_allowed:
-                        errors.append(f"{fp.name} ({rid}): empty expected_primary list on positive case")
-                    for sn in exp:
-                        if not isinstance(sn, str) or not sn.strip():
-                            errors.append(f"{fp.name} ({rid}): expected_primary element must be non-empty str")
-                        elif skill_names is not None and sn not in skill_names:
-                            if not (sn in RETIRED_SKILLS and rid in RETIRED_EVAL_PRIMARY_CASE_IDS.get(fp.name, frozenset())):
-                                errors.append(f"{fp.name} ({rid}): unknown expected_primary {sn!r}")
                 else:
-                    errors.append(f"{fp.name} ({rid}): expected_primary has invalid type {type(exp).__name__}")
+                    exp_set = _check_skill_ref(
+                        exp_val,
+                        dataset_name=fp.name,
+                        rid=rid,
+                        field_name="expected_primary",
+                        skill_names=skill_names,
+                        allow_null=is_neg_allowed,
+                        allow_retired_ids=pri_retired_ids,
+                        errors=errors,
+                        require_str_only=is_v51_holdout,
+                    )
+                    if isinstance(exp_val, list) and not exp_val and not is_neg_allowed:
+                        errors.append(f"{fp.name} ({rid}): empty expected_primary list on positive case")
+
+            for extra_field in (
+                "expected_supporting",
+                "expected_primary_skill",
+                "expected_supporting_skills",
+                "expected_primary_v4_1",
+                "expected_primary_v5_0",
+                "expected_supporting_v5_0",
+                "allowed_supporting_when_primary_null",
+            ):
+                if extra_field in row:
+                    _check_skill_ref(
+                        row.get(extra_field),
+                        dataset_name=fp.name,
+                        rid=rid,
+                        field_name=extra_field,
+                        skill_names=skill_names,
+                        allow_null=True,
+                        allow_retired_ids=frozenset(),
+                        errors=errors,
+                    )
+
             if require_routing_fields and "negative_skills" not in row:
                 errors.append(f"{fp.name} ({rid}): missing negative_skills")
             if "negative_skills" in row:
@@ -325,14 +516,14 @@ def check_eval_schemas(root: Path) -> dict[str, Any]:
                         if not isinstance(neg, str) or not neg.strip():
                             errors.append(f"{fp.name} ({rid}): negative_skills item must be non-empty str, got {neg!r}")
                         elif skill_names is not None and neg not in skill_names:
-                            if not (neg in RETIRED_SKILLS and rid in RETIRED_EVAL_NEGATIVE_CASE_IDS.get(fp.name, frozenset())):
+                            if not (neg in RETIRED_SKILLS and rid in neg_retired_ids):
                                 errors.append(f"{fp.name} ({rid}): unknown negative_skill {neg!r}")
-                    exp_val = row.get("expected_primary")
-                    exp_set = {exp_val} if isinstance(exp_val, str) else (set(exp_val) if isinstance(exp_val, list) else set())
                     if exp_set & {n for n in neg_list if isinstance(n, str)}:
                         errors.append(f"{fp.name} ({rid}): expected_primary overlaps negative_skills")
-        if is_v51_holdout and seen_ids != {f"HLD-{i:02d}" for i in range(1, 29)}:
-            errors.append(f"{fp.name}: expected exact ID set HLD-01..HLD-28")
+        if inv is not None and "id_set" in inv and seen_ids != inv["id_set"]:
+            missing_ids = sorted(inv["id_set"] - seen_ids)
+            extra_ids = sorted(seen_ids - inv["id_set"])
+            errors.append(f"{fp.name}: expected exact ID set mismatch missing={missing_ids[:5]} extra={extra_ids[:5]}")
         prompts_by_file[fp.name] = file_prompts
 
     # Enforce prompt disjointness for V5.1 routing and V5.1.1 holdout suites vs prior sets.

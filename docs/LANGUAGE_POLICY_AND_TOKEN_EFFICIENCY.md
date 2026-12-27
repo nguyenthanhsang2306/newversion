@@ -8,7 +8,7 @@
 - **Per-project activation (installed atomically by `use-skills.ps1`):**
   - Antigravity rule: `<Project>/.agents/rules/language-policy.md` (`832` bytes including YAML `description` frontmatter; deduplicated per directory scope).
   - On-demand routing reference: `<Project>/.agents/policies/skill-routing.md` (`5,675` bytes; stored outside `.agents/rules/` so it is read **only** when disambiguating overlapping skill clusters).
-  - Codex CLI + Antigravity project rule: `<Project>/AGENTS.md` (`1,524` bytes) — **created only if absent**; existing unmanaged or user-modified `AGENTS.md` files are **never overwritten or edited** (while `.agents/rules/language-policy.md` and `.agents/policies/skill-routing.md` are still installed/verified cleanly).
+  - Codex CLI + Antigravity project rule: `<Project>/AGENTS.md` (`1,524` bytes) — **created only if absent**; existing unmanaged or user-modified managed `AGENTS.md` files are **never overwritten or edited, even when `-Force` is passed** (installer warns clearly so you can diff/merge manually against `.agents/rules/language-policy.md` and `.agents/policies/skill-routing.md`, while `-Force` continues to apply after backup to managed skills and `.agents/rules/` / `.agents/policies/`).
   - Opt-out flag: `-SkipLanguagePolicy`.
 - **Internal skill language:** All `34` skills use concise technical English (`0` language-policy block duplication in any `SKILL.md`; `7/7` Apache-2.0 third-party skills remain byte-identical to `d0753a8`). Intentional Vietnamese trigger/template terms (`"Chỉ đáp án"`, `"Chỉ mình làm"`, `Đồ án`, `Bảng 2.1`, Vietnamese log regex) are preserved.
 

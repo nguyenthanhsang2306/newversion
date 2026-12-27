@@ -253,6 +253,23 @@ def search_index(
                 f"SELECT chunk_id, rel_path, section_title, chunk_type, is_metadata_only, evidence_posture, body, epistemic_tags, source_ids, content_sha256{extra_cols} FROM chunks WHERE {where_meta} ORDER BY chunk_id ASC"
             ).fetchall()
             meta_chunks = [_brk._row_to_candidate(r, q, match_mode="meta", lexical_score=0.0) for r in meta_rows]
+            seen_meta_cids = {mc["chunk_id"] for mc in meta_chunks}
+            if reg_res is not None and reg_res.get("valid", False):
+                live_conf_sids = sorted(
+                    sid for sid, s in reg_res["sources_by_id"].items() if _ba._is_source_safety_or_conflict(s)
+                )
+                for i in range(0, len(live_conf_sids), 200):
+                    batch = live_conf_sids[i : i + 200]
+                    like_clauses = " OR ".join("source_ids LIKE ? ESCAPE '\\'" for _ in batch)
+                    like_params = [_ba._escape_like_pattern(sid) for sid in batch]
+                    live_rows = conn.execute(
+                        f"SELECT chunk_id, rel_path, section_title, chunk_type, is_metadata_only, evidence_posture, body, epistemic_tags, source_ids, content_sha256{extra_cols} FROM chunks WHERE {like_clauses} ORDER BY chunk_id ASC",
+                        like_params,
+                    ).fetchall()
+                    for lr in live_rows:
+                        if lr["chunk_id"] not in seen_meta_cids:
+                            seen_meta_cids.add(lr["chunk_id"])
+                            meta_chunks.append(_brk._row_to_candidate(lr, q, match_mode="meta", lexical_score=0.0))
             return _brk._finalize_search_response(
                 candidates=candidates,
                 all_chunks=meta_chunks,

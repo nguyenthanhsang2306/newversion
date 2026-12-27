@@ -317,6 +317,11 @@ def build_index(
                     "eligibility_tier": str(elig.get("tier") or ""),
                     "substantive_eligible": bool(elig.get("substantive_eligible", False)),
                     "effective_depth": str(elig.get("effective_depth") or ""),
+                    "conflict_status": str(src.get("conflict_status") or "NONE"),
+                    "conflict_with": list(src.get("conflict_with") or []),
+                    "primary_source_ids": list(src.get("primary_source_ids") or []),
+                    "authority_scope": str(src.get("authority_scope") or "UNSCOPED"),
+                    "safety_critical": bool(E.is_safety_override_source(src)),
                 }
         index_payload = {
             "schema_version": _ba.INDEX_SCHEMA_VERSION,

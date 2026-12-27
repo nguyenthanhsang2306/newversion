@@ -171,13 +171,16 @@ Chi tiết kiến trúc, chế độ nghiên cứu, bằng chứng & kết quả
 # Kiểm tra trạng thái: UP-TO-DATE, OUTDATED, MODIFIED, UNMANAGED, CONFLICT, MISSING, VERIFIED
 .\use-skills.ps1 -Verify -Target "D:\DuAn\CL_Experiment"
 
-# Nâng cấp an toàn các skill/policy đã lỗi thời (OUTDATED) — KHÔNG ghi đè skill MODIFIED
+# Nâng cấp an toàn các skill/policy đã lỗi thời (OUTDATED) — bảo toàn skill MODIFIED khi không dùng -Force, và LUÔN bảo toàn AGENTS.md đã chỉnh sửa kể cả khi dùng -Force
 .\use-skills.ps1 -Upgrade -Target "D:\DuAn\CL_Experiment" -Preview
 .\use-skills.ps1 -Upgrade -Target "D:\DuAn\CL_Experiment"
 
-# Gỡ skill do thư viện quản lý (không xóa skill tự viết của bạn)
+# Gỡ skill do thư viện quản lý (không xóa skill tự viết của bạn; cũng không xóa AGENTS.md đã chỉnh sửa)
 .\use-skills.ps1 -Remove "sota-radar-researcher" -Target "D:\DuAn\CL_Experiment" -Preview
 ```
+
+- **Di trú từ `V5.1-Hardened` có `android-adb-device-ops`:** Khi chạy `-Upgrade`, installer phát cảnh báo `MIGRATION [RETIRED]`, giữ nguyên file cục bộ và bản ghi `android-adb-device-ops` trong ledger (không tự xóa hoặc cài lại), tiếp tục nâng cấp các skill active & policy, hỗ trợ `-Verify` (`[RETIRED-PRESERVED]`) và `-Rollback`. Mọi yêu cầu cài mới `android-adb-device-ops`, `-Preset android-ops`, `android` hoặc `adb` đều bị từ chối fail-closed.
+- **Bảo toàn `AGENTS.md` và cờ `-Force`:** Dù dùng `-Force`, installer **không bao giờ ghi đè** `AGENTS.md` unmanaged hoặc `AGENTS.md` managed đã được người dùng chỉnh sửa; thay vào đó phát cảnh báo để bạn tự đối chiếu với `.agents/rules/language-policy.md` và `.agents/policies/skill-routing.md`. Cờ `-Force` chỉ sao lưu rồi thay thế skill hoặc các rule nội bộ trong `.agents/`.
 
 ## 15. Backup, restore và rollback
 

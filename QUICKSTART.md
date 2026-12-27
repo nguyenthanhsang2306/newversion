@@ -168,7 +168,8 @@ Bỏ `-Preview` khi bạn đã hài lòng với danh sách file dự kiến:
 | `running scripts is disabled on this system` | Chính sách ExecutionPolicy mặc định | Chạy `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` (chỉ có hiệu lực trong cửa sổ PowerShell hiện tại). |
 | `SECURITY: -Global is disabled` | Thư viện chặn cứng cài đặt toàn cục | Luôn truyền `-Target "<duong-dan-project>"`. |
 | `PyYAML is required` khi chạy `-Info` | Python đang thiếu gói `pyyaml` | Dùng mục **`3`** trong menu (đọc từ manifest không cần Python) hoặc cài `pip install pyyaml` trong venv. |
-| `CONFLICT: unmanaged ...` | Có sẵn thư mục skill cùng tên không do thư viện quản lý | Đổi tên hoặc sao lưu thủ công; chỉ dùng `-Force` nếu muốn installer sao lưu rồi ghi đè. |
+| `CONFLICT: unmanaged ...` | Có sẵn thư mục skill cùng tên không do thư viện quản lý | Đổi tên hoặc sao lưu thủ công; chỉ dùng `-Force` cho thư mục skill (lưu ý `-Force` **không** ghi đè `AGENTS.md` đã chỉnh sửa). |
+| `MIGRATION [RETIRED]: android-adb-device-ops` | Nâng cấp từ project `V5.1` từng cài Android skill đã nghỉ hưu | File Android & ledger cũ được giữ nguyên an toàn; skill active/policy vẫn nâng cấp. Dùng `-Remove android-adb-device-ops` nếu muốn gỡ chủ động. |
 | `Skipping shared/linked Git metadata` | Project là Git linked worktree | Thêm `-AllowSharedGitExclude` nếu muốn cập nhật `.git/info/exclude` dùng chung. |
 | `ReparsePoint (symlink/junction) refused` | Đường dẫn đích hoặc nguồn chứa symlink/junction | Trỏ `-Target` đến thư mục vật lý thật (không qua junction/symlink). |
 | Chữ tiếng Việt lỗi font trong terminal | Terminal cũ không bật UTF-8 | Dùng Windows Terminal hoặc chạy `[Console]::OutputEncoding = [Text.Encoding]::UTF8`. |

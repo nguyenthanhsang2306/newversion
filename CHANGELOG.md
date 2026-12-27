@@ -1,5 +1,14 @@
 # Changelog
 
+## `V5.1.1-Hardened` — Targeted Closure Remediation (`2026-12-27`, hậu `b3da490`)
+
+- **Xử lý 11/11 Codex Closure Audit findings (`P1-01..P3-03`) + 2 regression kỹ thuật (`537` clean files = `536` baseline + `tests/test_v511_closure_remediation.py`):**
+  - **`P1-01` & `P1-02` (`domain-skill-builder`):** Hỗ trợ liên kết an toàn qua `conflict_with`, `primary_source_ids` và `supplementary_source_ids`, cô lập hub `conflict_with` vô hại (`NONE`), khử trùng lặp cảnh báo theo nguồn giữ lý do thực (`LIVE STOP`/registry reason), đối soát live `source-registry.json` không cần rebuild index trên cả SQLite FTS5 & JSON fallback, fail-closed khi registry thiếu/hỏng/sai UTF-8/sai kiểu thô, giữ ưu tiên `SCOPE_VIOLATION` trên chunk giả mạo khi registry lỗi, chia lô `200` `LIKE` SQLite (`> 1000` nguồn) và tương thích f-string Python 3.10+.
+  - **`P2-01`, `P2-02` & `P3-02`:** `tools/verify_eval_locks.py --check-schemas` fail-closed khi manifest thiếu/malformed/rỗng/reparse hoặc chứa skill retired, kiểm tra trường primary bắt buộc (`V5-33`, `HLD-*`), giữ nguyên byte-for-byte `8` eval lịch sử + `1` holdout; `tools/update_release_metadata.py` chặn workflow YAML giả (`echo`, `python -c`, `if: false`, `true:`, action chưa ghim) khi nhận diện `dev_workspace`.
+  - **`P2-03` & `P2-04` (`tools/use-skills.ps1`):** Bảo toàn file/ledger `android-adb-device-ops` khi `-Upgrade` từ `V5.1` (`d0753a8`), giữ `required_safety_deps` khi còn skill retired/unknown trong ledger, hỗ trợ `-Verify` (`[RETIRED-PRESERVED]`) & `-Rollback`, và không bao giờ ghi đè `AGENTS.md` unmanaged hoặc managed đã chỉnh sửa dù truyền `-Force`.
+  - **`P2-05`, `P2-06`, `P3-01`, `P3-03` & Docs:** Vá ngữ nghĩa CLI `--package-smoke` trong `tools/verify_release.py`, khôi phục chặn `central manifest push` & vá false positive routing FPGA trong `_rp_routing.py` (`0` hồi quy trên 6 bộ eval), bổ sung `tests/test_v511_closure_remediation.py` (`14` test hồi quy), cập nhật `tests/README.md`, `README.md`, `QUICKSTART.md`, `docs/LANGUAGE_POLICY_AND_TOKEN_EFFICIENCY.md`, `RELEASE_NOTES.md`, `docs/INDEPENDENT_REVIEWS.md`.
+- **Phản biện Codex CLI (`gpt-6.3-astra`, `--effort xhigh`, `--sandbox read-only`):** Round 1 (`01a2b64f-927e-7052-a157-3b2911b2f721`, `NO-GO`, `4 CLOSED / 7 PARTIAL` + 2 lỗi kỹ thuật); sau khi vá đầy đủ 7/7 `PARTIAL` + 2 lỗi kỹ thuật, Round 2 (`01a2b72a-d178-7271-bb95-df11fb6f6745`) chạy xong probe đầu tiên xác nhận `P1-01/P1-02` trên cả `sqlite-fts5` và `json-fallback` rồi bị **`BLOCKED` do hết credit workspace** (`tokens used: 77,384`, exit `1`).
+
 ## `V5.1.1-Hardened` (Final Clean Consolidation — `34` Skills, `2026-12-26`)
 
 - **Hợp nhất sạch trên nền `V5.1-Hardened` (`d0753a8`):**

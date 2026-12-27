@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -194,19 +195,20 @@ def _verify_standalone_helper_imports_and_cli(proj_domain: Path) -> dict[str, An
         text=True,
         encoding="utf-8",
         errors="replace",
-        timeout=60,
+        timeout=120,
         check=False,
     )
     if imp_res.returncode != 0:
         return {"status": "FAILED_STANDALONE_HELPER_IMPORTS", "passed": False, "stderr": (imp_res.stdout + imp_res.stderr)[:500]}
 
     cli_calls = [
-        ([sys.executable, "-B", str(dsb_scripts / "inspect_workspace.py"), "--project-root", str(proj_domain), "--format", "compact"], 0),
-        ([sys.executable, "-B", str(dsb_scripts / "research_planner.py"), "select-depth", "--prompt", "Build FPGA Verilog UART FIFO skill", "--format", "compact"], 0),
-        ([sys.executable, "-B", str(dsb_scripts / "validate_generated_skills.py"), "--help"], 0),
-        ([sys.executable, "-B", str(tbg_scripts / "context_opt.py"), "recommend", "--lines", "100", "--task", "symbols", "--format", "compact"], 0),
+        ("inspect_json", [sys.executable, "-B", str(dsb_scripts / "inspect_workspace.py"), "--project-root", str(proj_domain), "--format", "json"], 0),
+        ("planner_json", [sys.executable, "-B", str(dsb_scripts / "research_planner.py"), "select-depth", "--prompt", "Build FPGA Verilog UART FIFO skill", "--format", "json"], 0),
+        ("planner_compact", [sys.executable, "-B", str(dsb_scripts / "research_planner.py"), "select-depth", "--prompt", "Build FPGA Verilog UART FIFO skill", "--format", "compact"], 0),
+        ("validate_help", [sys.executable, "-B", str(dsb_scripts / "validate_generated_skills.py"), "--help"], 0),
+        ("context_opt_json", [sys.executable, "-B", str(tbg_scripts / "context_opt.py"), "recommend", "--lines", "100", "--task", "symbols", "--format", "json"], 0),
     ]
-    for cmd, exp_rc in cli_calls:
+    for tag, cmd, exp_rc in cli_calls:
         res = subprocess.run(
             cmd,
             cwd=str(proj_domain),
@@ -215,11 +217,49 @@ def _verify_standalone_helper_imports_and_cli(proj_domain: Path) -> dict[str, An
             text=True,
             encoding="utf-8",
             errors="replace",
-            timeout=60,
+            timeout=120,
             check=False,
         )
         if res.returncode != exp_rc:
             return {"status": f"FAILED_STANDALONE_CLI:{Path(cmd[2]).name}", "passed": False, "stderr": (res.stdout + res.stderr)[:500]}
+        out_txt = res.stdout.strip()
+        if tag == "inspect_json":
+            try:
+                obj = json.loads(out_txt)
+            except json.JSONDecodeError as exc:
+                return {"status": "FAILED_STANDALONE_CLI_SEMANTIC:inspect_workspace", "passed": False, "stderr": str(exc)}
+            if not isinstance(obj, dict) or not {"schema_version", "primary_domain", "local_discovery"}.issubset(obj):
+                return {"status": "FAILED_STANDALONE_CLI_SEMANTIC:inspect_workspace", "passed": False, "stderr": out_txt[:400]}
+        elif tag == "planner_json":
+            try:
+                obj = json.loads(out_txt)
+            except json.JSONDecodeError as exc:
+                return {"status": "FAILED_STANDALONE_CLI_SEMANTIC:research_planner_json", "passed": False, "stderr": str(exc)}
+            modes_val = obj.get("modes") if isinstance(obj, dict) else None
+            if (
+                not isinstance(obj, dict)
+                or obj.get("should_activate_builder") is not True
+                or obj.get("restraint_blocked") is not False
+                or not isinstance(modes_val, list)
+                or "E" not in modes_val
+                or obj.get("depth") not in ("QUICK", "STANDARD", "DEEP")
+            ):
+                return {"status": "FAILED_STANDALONE_CLI_SEMANTIC:research_planner_json", "passed": False, "stderr": out_txt[:400]}
+        elif tag == "planner_compact":
+            if (
+                not out_txt.startswith("ROUTE ")
+                or not re.search(r"(?:^|\s)activate=True(?:\s|$)", out_txt)
+                or not re.search(r"(?:^|\s)blocked=False(?:\s|$)", out_txt)
+                or not re.search(r"(?:^|\s)modes=[^\s]*E", out_txt)
+            ):
+                return {"status": "FAILED_STANDALONE_CLI_SEMANTIC:research_planner_compact", "passed": False, "stderr": out_txt[:400]}
+        elif tag == "context_opt_json":
+            try:
+                obj = json.loads(out_txt)
+            except json.JSONDecodeError as exc:
+                return {"status": "FAILED_STANDALONE_CLI_SEMANTIC:context_opt", "passed": False, "stderr": str(exc)}
+            if not isinstance(obj, dict) or obj.get("mode") not in ("COMPACT", "FULL") or not isinstance(obj.get("use_context_opt"), bool):
+                return {"status": "FAILED_STANDALONE_CLI_SEMANTIC:context_opt", "passed": False, "stderr": out_txt[:400]}
     return None
 
 

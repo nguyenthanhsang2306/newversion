@@ -332,6 +332,29 @@ def _infer_source_role(out: dict[str, Any], origin: str) -> str:
     return "SUPPLEMENTARY_COMMUNITY"
 
 
+_RAW_STR_FIELDS = (
+    "conflict_status", "authority_scope", "source_role", "source_origin", "source_type",
+    "verification_status", "extraction_status", "machine_extraction_status",
+    "semantic_review_status", "access_status", "reading_stage",
+)
+_RAW_STR_LIST_FIELDS = (
+    "conflict_with", "primary_source_ids", "supplementary_source_ids",
+    "supported_local_topics", "knowledge_gap_ids", "sections_read", "relevant_topics",
+)
+
+
+def _validate_raw_source_types(raw_src: dict[str, Any], sid: str, errors: list[str]) -> None:
+    """Reject mistyped raw safety/registry fields fail-closed before normalization coerces them."""
+    for sf in _RAW_STR_FIELDS:
+        if sf in raw_src and raw_src[sf] is not None and not isinstance(raw_src[sf], str):
+            errors.append(f"{sid}: {sf} must be a JSON string (got {type(raw_src[sf]).__name__})")
+    for lf in _RAW_STR_LIST_FIELDS:
+        if lf in raw_src and raw_src[lf] is not None:
+            val = raw_src[lf]
+            if not isinstance(val, list) or any(not isinstance(item, str) for item in val):
+                errors.append(f"{sid}: {lf} must be a JSON list of strings")
+
+
 def normalize_source_record(src: dict[str, Any], schema_version: str = "2.0.0") -> dict[str, Any]:
     """Normalize v1.0.0 and v2.0.0 source records without ever fabricating semantic review or auto-promoting external origins."""
     out = dict(src)
@@ -358,6 +381,8 @@ def normalize_source_record(src: dict[str, Any], schema_version: str = "2.0.0") 
         out["sections_read"] = []
     if "conflict_with" not in out or not isinstance(out.get("conflict_with"), list):
         out["conflict_with"] = []
+    else:
+        out["conflict_with"] = [str(x).strip() for x in out["conflict_with"] if isinstance(x, str) and x.strip()]
     out["historical_use_only"] = out.get("historical_use_only") is True
     out["publication_stage"] = str(out.get("publication_stage") or "PUBLISHED").upper()
     out["user_designated_primary"] = out.get("user_designated_primary") is True

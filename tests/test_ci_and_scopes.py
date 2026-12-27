@@ -19,6 +19,35 @@ for p in (TOOLS_DIR, TESTS_DIR):
 import test_release_integrity as TRI  # noqa: E402
 import update_release_metadata as URM  # noqa: E402
 
+_SAMPLE_VERIFY_WORKFLOW = """\
+name: Verify Library
+on: [push]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install pymupdf pyyaml
+      - run: |
+          python -B -m unittest discover -s tests -p "test_*.py" -v
+          python -B tools/sync_office_common.py --check
+          python -B tools/audit_skill_budget.py --check
+          python -B tools/update_release_metadata.py --check
+          python -B tools/verify_eval_locks.py
+          python -B tools/verify_release.py --package-smoke
+          python -B tools/verify_release.py --zip-only
+"""
+
+
+def _valid_verify_workflow() -> str:
+    wf = ROOT / ".github" / "workflows" / "verify-library.yml"
+    return wf.read_text(encoding="utf-8") if wf.is_file() else _SAMPLE_VERIFY_WORKFLOW
+
 
 class TestCiAndThreeScopeIsolation(unittest.TestCase):
     def test_verify_library_workflow_valid_and_read_only(self) -> None:
@@ -52,7 +81,7 @@ class TestCiAndThreeScopeIsolation(unittest.TestCase):
             (tr / "manifests" / "third_party_audit.json").write_text(json.dumps({"skills": []}), encoding="utf-8")
             wf_dir = tr / ".github" / "workflows"
             wf_dir.mkdir(parents=True)
-            (wf_dir / "verify-library.yml").write_text("name: CI\non: [push]\npermissions:\n  contents: read\njobs:\n  t:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n", encoding="utf-8")
+            (wf_dir / "verify-library.yml").write_text(_valid_verify_workflow(), encoding="utf-8")
 
             # Valid dev_workspace accepts workflow yet excludes it from release files and CHECKSUMS.sha256.
             self.assertEqual(TRI.audit_tree_hygiene(tr, scope="dev_workspace"), [])
@@ -214,7 +243,7 @@ class TestCiAndThreeScopeIsolation(unittest.TestCase):
             (tr / "manifests" / "third_party_audit.json").write_text(json.dumps({"skills": []}), encoding="utf-8")
             (tr / ".github" / "workflows").mkdir(parents=True)
             (tr / ".github" / "workflows" / "verify-library.yml").write_text(
-                "name: CI\non: [push]\npermissions:\n  contents: read\njobs:\n  t:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n",
+                _valid_verify_workflow(),
                 encoding="utf-8",
             )
             if with_all_markers:

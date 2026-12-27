@@ -78,6 +78,7 @@ def validate_source_registry_data(
                 errors.append(
                     f"{sid}: conflict_details.safety_critical must be a JSON boolean (got {type(cd_raw['safety_critical']).__name__})"
                 )
+        _evid._validate_raw_source_types(raw_src, str(sid), errors)
 
         src = _evid.normalize_source_record(raw_src, schema_version)
         sources_by_id[str(sid)] = src
@@ -240,15 +241,19 @@ def validate_source_registry_data(
                 errors.append(f"{sid}: CONFLICTING source must populate non-empty conflict_with IDs")
             else:
                 for ref_id in cwith:
-                    if ref_id == sid:
+                    if not isinstance(ref_id, str):
+                        errors.append(f"{sid}: conflict_with element must be a string")
+                    elif ref_id == sid:
                         errors.append(f"{sid}: self-conflict not allowed in conflict_with")
-                    elif not isinstance(ref_id, str) or ref_id not in all_ids:
+                    elif ref_id not in all_ids:
                         errors.append(f"{sid}: conflict_with references unknown source_id '{ref_id}'")
         elif src.get("conflict_with"):
             for ref_id in src["conflict_with"]:
-                if ref_id == sid:
+                if not isinstance(ref_id, str):
+                    errors.append(f"{sid}: conflict_with element must be a string")
+                elif ref_id == sid:
                     errors.append(f"{sid}: self-conflict not allowed in conflict_with")
-                elif not isinstance(ref_id, str) or ref_id not in all_ids:
+                elif ref_id not in all_ids:
                     errors.append(f"{sid}: conflict_with references unknown source_id '{ref_id}'")
 
         if vstat == "OUTDATED":
@@ -442,7 +447,7 @@ def validate_source_registry_data(
             )
         else:
             topic_ok = False
-        conf_pris = set(s_rec.get("conflict_with") or []) & pri_set
+        conf_pris = {x for x in (s_rec.get("conflict_with") or []) if isinstance(x, str)} & pri_set
         has_real_conflict = bool(
             conf_pris
             and (

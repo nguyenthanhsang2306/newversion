@@ -10,10 +10,10 @@ python -B -m unittest discover -s tests -p "test_*.py" -v
 ## Điều kiện môi trường tối thiểu (`Prerequisites`)
 
 - **Python 3.12+** (tương thích 3.10+) và **Windows PowerShell 5.1+** (hoặc `pwsh` trên Linux/macOS cho kiểm thử installer & syntax).
-- **`PyYAML` (`pyyaml`):** **bắt buộc** trong môi trường chạy dev/CI (`dev_workspace`) để xác thực fail-closed file workflow `.github/workflows/*.yml` trong `tools/update_release_metadata.py`, `tests/test_release_integrity.py`, `tests/test_ci_and_scopes.py`, `tests/test_maintenance_tools.py` và khi chạy `use-skills.ps1 -Info`.
+- **`PyYAML` (`pyyaml`):** **bắt buộc** cho fail-closed parsing file workflow `.github/workflows/*.yml` trong `dev_workspace` (`tools/update_release_metadata.py`, `tests/test_release_integrity.py`, `tests/test_ci_and_scopes.py`, `tests/test_maintenance_tools.py`, `tests/test_v511_closure_remediation.py`), và cho `use-skills.ps1 -Info` / validation frontmatter YAML.
 - **`PyMuPDF` (`pymupdf`):** bắt buộc cho các bài kiểm thử trích xuất PDF trong `domain-skill-builder` (`test_domain_builder_*`).
 
-Cài nhanh các gói tối thiểu trong virtualenv cục bộ:
+Cài nhanh các gói tối thiểu trong virtualenv cục bộ (CI chạy `python -m pip install pymupdf pyyaml`):
 
 ```powershell
 python -m pip install pymupdf pyyaml
@@ -30,6 +30,7 @@ python -m pip install pymupdf pyyaml
 | `test_rc2_codex_context_opt.py` | Kiểm thử v2 hash-only ledger, redaction, CRLF | Thuần stdlib |
 | `test_rc3_agy_adaptive.py` | Kiểm thử adaptive RC3, Unicode tiếng Việt, compact mode | Dùng `tests/fixtures/synthetic_repo/` |
 | `test_rc3_codex_adaptive.py` | Kiểm thử `recommend_mode()`, compact output, 2 bản vá P0 (`--raw-out` hardlink, `repo-delta`) | Bài `os.link` cần quyền NTFS tạo hardlink (có thể trả `WinError 5` trong Windows AppContainer hạn chế) |
+| `test_rc3_hardening.py` | Kiểm thử làm cứng RC3 (`--raw-source` redaction, `--format json`, symlink/hardlink & ledger hardening) | Thuần stdlib |
 | `test_soffice_hardening.py` | Kiểm thử vá cô lập profile LibreOffice (`docx`/`pptx`/`xlsx`) | **Mocked** (host không yêu cầu cài `soffice`) |
 | `test_accept_changes_hardening.py` | Kiểm thử vá `docx/scripts/accept_changes.py` (`UI-01` + `F-07` staged atomic replace + `R3-04` OOXML sạch) | **Mocked** (host không yêu cầu cài `soffice`) |
 | `test_rc3_round2_fixes.py` | Kiểm thử hồi quy Round 2 Codex review (`F-01`, `F-02`, `F-03`, `F-04`, `F-08`, `F-09`, `F-10`, `F-11`, `F-12`) | Thuần stdlib + PowerShell 5.1 |
@@ -46,6 +47,7 @@ python -m pip install pymupdf pyyaml
 | `test_ci_and_scopes.py` | Kiểm thử workflow `.github/workflows/verify-library.yml` (`dev_workspace`), cô lập 3 phạm vi (`dev_workspace`/`standalone_release`/`audit_installed_project`), worktree `.git` file, dev copy thiếu `.git`, R3-04 quét đệ quy `.github` trong `.agents/`, chặn leo thang quyền job/thiếu PyYAML (`R2-14`) & reparse/root `.git` (`R2-15`) | Thuần stdlib + `PyYAML` |
 | `test_routing_and_android_evals.py` | Kiểm thử khóa SHA-256 `V5_ROUTING_AND_ANDROID_EVALS.sha256` & `V51_ROUTING_HOLDOUT_EVALS.sha256` (`28` + `28` ca, không sửa dataset lịch sử, miễn trừ có phạm vi đúng skill & case ID đã retired), fail-closed khi sai/thiếu skill, đồng bộ `AGENTS.md` gọn `<= 1.5 KB` & `policies/skill-routing.md` | Thuần stdlib |
 | `test_v51_hardening_regressions.py` | Kiểm thử hồi quy filesystem thật cho các phát hiện Codex Round 3 (`R3-01..R3-11`: `8` tests) | Thuần stdlib |
+| `test_v511_closure_remediation.py` | Kiểm thử hồi quy đóng 11 finding (`P1-01/P1-02` liên kết `conflict_with` + live safety registry trên FTS5 & JSON fallback + fail-closed khi registry lỗi, `P2-01/P3-02` fail-closed eval schemas, `P2-02` workflow scope matrix, `P2-03` di trú V5.1 `d0753a8` Android, `P2-04` bảo toàn `AGENTS.md` dù có `-Force`, `P2-05` routing/smoke semantic, `P3-03` đồng bộ `tests/README.md`) | `PyYAML` + PowerShell 5.1 |
 
 ## Các bài test KHÔNG đóng gói / `NOT TESTED` / `BLOCKED` trong bản standalone
 

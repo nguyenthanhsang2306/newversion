@@ -165,6 +165,31 @@ def fetch_chunk(
             raise ValueError(f"CHUNK_SHA256_TAMPERED: {chunk_id} sqlite row diverges from index.json")
 
     reg_res, reg_load_errs = _bls._load_live_registry_only(kb_dir)
+    safety_status = _bls._assess_registry_safety_status(reg_res, reg_load_errs, indexed_source_hashes)
+    if reg_res is None:
+        if scope is not None:
+            if not _bls._is_chunk_in_scope(target_chunk, scope):
+                raise ValueError(
+                    f"SCOPE_VIOLATION: chunk {chunk_id} (source_role={target_chunk.get('source_role', 'UNVERIFIED')}, "
+                    f"provenance_status={target_chunk.get('provenance_status', '')}) is excluded under scope '{scope}'"
+                )
+            body_raw = str(target_chunk.get("body") or "")
+            body_clean = _ba._strip_non_citation_markdown(body_raw)
+            if scope == "local_only" and (
+                "[SUPPLEMENTARY]" in body_clean
+                or "[UNVERIFIED]" in body_clean
+                or (
+                    not target_chunk.get("is_metadata_only")
+                    and (
+                        set(_ba._extract_source_ids(body_raw, None)) | set(_ba._extract_unknown_citation_ids(body_raw, None))
+                    )
+                    - set(str(x) for x in (target_chunk.get("primary_source_ids") or ()))
+                )
+            ):
+                raise ValueError(f"SCOPE_VIOLATION: chunk {chunk_id} exceeds body citation authority without valid registry")
+        if not safety_status["verified"]:
+            raise ValueError(f"SAFETY_STATE_UNVERIFIED / STALE_SOURCE_DRIFT: {safety_status['detail']}")
+
     if scope is not None:
         if not _bls._is_chunk_in_scope(target_chunk, scope):
             raise ValueError(
@@ -172,6 +197,9 @@ def fetch_chunk(
                 f"provenance_status={target_chunk.get('provenance_status', '')}) is excluded under scope '{scope}'"
             )
         _verify_chunk_metadata_against_body(target_chunk, kb_dir, project_root, scope, reg_res=reg_res, reg_loaded=True)
+
+    if not safety_status["can_read_sources"] and not safety_status["verified"]:
+        raise ValueError(f"SAFETY_STATE_UNVERIFIED / STALE_SOURCE_DRIFT: {safety_status['detail']}")
 
     body_text = str(target_chunk.get("body") or "")
     recomputed_sha = C.sha256_bytes(body_text.encode("utf-8"))
@@ -207,11 +235,56 @@ def fetch_chunk(
         target_chunk["evidence_posture"] = reconciled_posture
         target_chunk["live_eligibility_reconciled"] = True
 
+    target_chunk = _bls._reconcile_chunk_live_safety(target_chunk, reg_res, include_related_safety=True)
+    live_safety_reconciled = bool(target_chunk.get("live_safety_reconciled", False))
+
+    related_chunks: list[dict[str, Any]] = []
+    if reg_res is not None and safety_status["can_read_sources"] and direct_sids:
+        src_map = reg_res.get("sources_by_id", {})
+        related_sids = _ba._expand_related_safety_source_ids(set(direct_sids), src_map)
+        if any(rsid in src_map and _ba._is_source_safety_or_conflict(src_map[rsid]) for rsid in related_sids):
+            cand_sids = sorted(related_sids)
+            if has_db and db_path.is_file():
+                conn_r = sqlite3.connect(str(db_path))
+                conn_r.row_factory = sqlite3.Row
+                seen_rcids: set[str] = set()
+                try:
+                    for i in range(0, len(cand_sids), 200):
+                        batch = cand_sids[i : i + 200]
+                        like_clauses = " OR ".join("source_ids LIKE ? ESCAPE '\\'" for _ in batch)
+                        like_params = [_ba._escape_like_pattern(sid) for sid in batch]
+                        for rrow in conn_r.execute(
+                            f"SELECT * FROM chunks WHERE {like_clauses} ORDER BY chunk_id ASC",
+                            like_params,
+                        ).fetchall():
+                            if rrow["chunk_id"] not in seen_rcids:
+                                seen_rcids.add(rrow["chunk_id"])
+                                related_chunks.append(_sqlite_row_to_chunk(rrow))
+                finally:
+                    conn_r.close()
+            elif has_idx:
+                jdata = json.loads(idx_path.read_text(encoding="utf-8"))
+                rel_set = set(cand_sids)
+                for ch in jdata.get("chunks", []):
+                    if set(ch.get("source_ids") or ()) & rel_set:
+                        related_chunks.append(ch)
+    active_conflicts, safety_warnings = _brk._collect_conflicts_and_safety(
+        [target_chunk],
+        related_chunks,
+        reg_res=reg_res,
+        safety_status=safety_status,
+    )
+
     return {
         "status": "FOUND",
         "index_generation_id": actual_gen,
         "body_sha256_verified": bool(stored_sha or expected_sha256),
         "body_sha256_computed": recomputed_sha,
         "live_eligibility_reconciled": live_reconciled,
+        "live_safety_reconciled": live_safety_reconciled,
+        "safety_state_verified": safety_status["verified"],
+        "safety_verification_status": safety_status["status"],
+        "active_conflicts": active_conflicts,
+        "safety_warnings": safety_warnings,
         "chunk": target_chunk,
     }

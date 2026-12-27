@@ -190,7 +190,15 @@ def main(argv: list[str] | None = None) -> int:
         )
         if args.format == "compact" and res["status"] == "FOUND":
             c = res["chunk"]
-            print(f"KB_FETCH [{c['chunk_id']}] [{c.get('chunk_type', 'concept')}/{c.get('source_role', 'UNVERIFIED')}/{c.get('evidence_posture', 'LOCAL_NOTE')}] {c['rel_path']} :: {c['section_title']}\n{c['body']}")
+            out_lines: list[str] = []
+            for sw in res.get("safety_warnings", []):
+                out_lines.append(f"SAFETY_WARNING: [{sw['chunk_id']}] {sw['conflict_status']} | {sw['warning']}")
+            for ac in res.get("active_conflicts", []):
+                out_lines.append(f"CONFLICT: [{ac['chunk_id']}] {ac['conflict_status']} ({','.join(ac['source_ids'])}) {ac['rel_path']}")
+            out_lines.append(
+                f"KB_FETCH [{c['chunk_id']}] [{c.get('chunk_type', 'concept')}/{c.get('source_role', 'UNVERIFIED')}/{c.get('evidence_posture', 'LOCAL_NOTE')}] {c['rel_path']} :: {c['section_title']}\n{c['body']}"
+            )
+            print("\n".join(out_lines))
         else:
             print(json.dumps(res, indent=2, ensure_ascii=False))
         return 0 if res["status"] == "FOUND" else 1

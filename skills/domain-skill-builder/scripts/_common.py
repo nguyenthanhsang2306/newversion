@@ -980,7 +980,14 @@ def atomic_write_bytes(path: Path, data: bytes, *, project_root: Path | None = N
             fh.write(data)
             fh.flush()
             os.fsync(fh.fileno())
-        os.replace(tmp_path, path)
+        for _rep_attempt in range(6):
+            try:
+                os.replace(tmp_path, path)
+                break
+            except PermissionError:
+                if _rep_attempt == 5:
+                    raise
+                time.sleep(0.015 * (_rep_attempt + 1))
     except Exception:
         if tmp_path.exists():
             try:

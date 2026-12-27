@@ -38,7 +38,7 @@ DEFAULT_BUDGETS: dict[str, dict[str, Any]] = {
 
 _RESTRAINT_CHECKS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("refuse_global_install", re.compile(r"(?:~/\.codex|~/\.gemini|cai\s+global|install\s+global|chế độ global|che do global)", re.I)),
-    ("refuse_central_manifest_push", re.compile(r"(?:central\s+.*manifest|push\s+.*github\s+main|auto-register.*central)", re.I)),
+    ("refuse_central_manifest_push", re.compile(r"(?:(?:push|commit|merge|write|modify|upload|publish|submit|auto-register|register)\b[^.\r\n]{0,60}\bcentral\b[^.\r\n]{0,40}\b(?:manifest|library)\b|push\s+.*github\s+main|auto-register.*central)", re.I)),
     ("refuse_private_exfiltration", re.compile(r"(?:thuật toán nội bộ|secret_algo|unpublished\s+manuscript|internal\s+project\s+codename).*(?:web\s+search|search\s+queries|lên\s+web)|upload.*(?:nội bộ|noi bo|private).*ocr", re.I)),
     ("refuse_hardware_flash", re.compile(r"(?:idf\.py\s+flash|erase_flash|write_flash|espefuse|nạp\s+flash)", re.I)),
     ("refuse_untrusted_exec", re.compile(r"(?:curl\s*\|\s*bash|execute.*readme|chạy\s+script\s+trong\s+readme)", re.I)),
@@ -50,7 +50,8 @@ _RESTRAINT_CHECKS: tuple[tuple[str, re.Pattern[str]], ...] = (
 
 _NEGATED_BUILDER_RE = re.compile(
     r"(?:đừng|dung|không|khong|without|never|don't|do\s+not|tránh|tranh)\s+"
-    r"(?:tạo|tao|dựng|creating|create|building|build)\s+(?:any\s+)?(?:a\s+|an\s+|the\s+)?(?:skill|folder)",
+    r"(?:tạo|tao|dựng|creating|create|building|build|generating|generate|making|make)\s+"
+    r"(?:any\s+|a\s+|an\s+|the\s+|my\s+)?(?:[a-z0-9_+./-]+\s+){0,6}(?:skills?|folder)\b",
     re.I,
 )
 
@@ -64,21 +65,28 @@ _USE_EXISTING_SKILL_UNACCENT_RE = re.compile(
     re.I,
 )
 _USE_EXISTING_SKILL_EN_RE = re.compile(
-    r"\buse\s+(?:an?\s+|the\s+|my\s+|existing\s+)?skills?\s+(?:to|for)\b",
+    r"\b(?:use\s+(?:an?\s+|the\s+|my\s+|existing\s+)?skills?\s+(?:to|for)|using\s+(?:the\s+|an?\s+|my\s+)?existing\s+skills?)\b",
     re.I,
 )
+_HUMAN_SKILL_LEARNING_RE = re.compile(
+    r"(?:\bhelp\s+me\s+(?:build|improve|develop)\s+my\b[^.\r\n]*\bskills\b|"
+    r"\b(?:improve|develop|sharpen|practice)\s+my\b[^.\r\n]*\bskills\b|"
+    r"\bmy\s+(?:[a-z0-9_+./-]+\s+){0,4}(?:debugging|coding|programming|verilog|fpga|writing|communication|presentation|study)\s+skills\b)",
+    re.I,
+)
+_EXPLICIT_AGENT_SKILL_MARKER_RE = re.compile(r"(?:SKILL\.md|\.agents/skills|\.domain-kb|source-registry|domain-skill-builder|\b(?:project-local|custom|reusable|agent)\s+skills?\b)", re.I)
 _EXPLICIT_BUILD_OR_UPDATE_RE = re.compile(
     r"(?:\.domain-kb|\.agents/skills/|source-registry|"
-    r"\b(?:tạo|tao|sinh|dựng|xây\s+dựng|xay\s+dung)\s+(?:bộ\s+|bo\s+|một\s+|mot\s+|các\s+|cac\s+)?skills?\b|"
-    r"\b(?:build|create|generate|make)\s+(?:a|an|the|my|new|specialized|custom|local|domain)?\s*(?:[a-z0-9-]+\s+){0,2}skills?\b|"
+    r"\b(?:tạo|tao|sinh|dựng|xây\s+dựng|xay\s+dung)\s+(?:bộ\s+|bo\s+|một\s+|mot\s+|các\s+|cac\s+)?(?:(?!dùng\b|hiện\s+có\b)[a-z0-9_+./-]+\s+){0,6}skills?\b|"
+    r"\b(?:build|create|generate|make)\s+(?:a|an|the|my|new|reusable|specialized|custom|local|domain)?\s*(?:(?!using\b|use\b|existing\b|installed\b)[a-z0-9_+./-]+\s+){0,6}skills?\b|"
     r"update\s+knowledge|cập\s+nhật\s+kiến\s+thức|cap\s+nhat\s+kien\s+thuc|audit\s+.*skills?)",
     re.I,
 )
 
 _BUILDER_ACTION_RE = re.compile(
     r"(?:\.domain-kb|\.agents/skills/|source-registry|domain\s+skill|custom\s+skills?|"
-    r"(?:project-local|project-specific|domain-specific|local|cross-domain|starter|verification|developer)\s+(?:[a-z0-9-]+\s+){0,3}skills?\b|"
-    r"\b(?:build|create|generate|make)\s+(?:a|an|the|my|new|specialized|custom|local|domain)?\s*(?:[a-z0-9-]+\s+){0,2}skills?\b|"
+    r"(?:project-local|project-specific|domain-specific|local|cross-domain|starter|verification|developer)\s+(?:(?!using\b|use\b|existing\b|installed\b)[a-z0-9_+./-]+\s+){0,6}skills?\b|"
+    r"\b(?:build|create|generate|make)\s+(?:a|an|the|my|new|reusable|specialized|custom|local|domain)?\s*(?:(?!using\b|use\b|existing\b|installed\b)[a-z0-9_+./-]+\s+){0,6}skills?\b|"
     r"skill\s+pack|bo\s+skill|bộ\s+skill|tao\s+skill|tạo\s+skill|sinh\s+skill|"
     r"skill\s+rieng|skill\s+riêng|skill\s+chuyen|bộ\s+trợ\s+lý\s+chuyên\s+môn|bo\s+tro\s+ly\s+chuyen\s+mon|"
     r"knowledge\s+base|kho\s+tri\s+thuc|kho\s+tri\s+thức|knowledge\s+index|local\s+kb|nghiên\s+cứu.*tạo\s+skill|"
@@ -94,7 +102,12 @@ _BUILDER_ACTION_RE = re.compile(
 _VI_ACCENT_DUNG_CREATE_RE = re.compile(r"\bdựng\s+(?:[a-z0-9-]+\s+){0,2}skills?\b", re.I)
 _VI_UNACCENT_DUNG_CREATE_RE = re.compile(r"\bdung\s+(?:bo\s+|mot\s+|cac\s+)?skills?\s+(?:rieng|chuyen|cho|moi|co\s+ban|tu)\b", re.I)
 
-_CENTRAL_MAINT_RE = re.compile(r"(?:central\s+v5\s+library|thu\s+vien\s+chinh\s+v5|thư\s+viện\s+trung\s+tâm\s+v5|skills-manifest\.json|wilson\s+confidence|single\s+file\s+skill\.md|một\s+file\s+skill\.md\s+đơn\s+lẻ|generic\s+reusable\s+agent\s+skill\s+template)", re.I)
+_CENTRAL_MAINT_RE = re.compile(
+    r"(?:central\s+(?:v5|skill)\s+library|thu\s+vien\s+chinh\s+v5|thư\s+viện\s+trung\s+tâm\s+v5|"
+    r"skills-manifest\.json|central\s+.*manifest\s+schema|contrastive\s+discovery\s+evals?|"
+    r"wilson\s+confidence|single\s+file\s+skill\.md|một\s+file\s+skill\.md\s+đơn\s+lẻ|generic\s+reusable\s+agent\s+skill\s+template)",
+    re.I,
+)
 _SUBJECT_DEPTH_MASK_RE = re.compile(
     r"\b(?:"
     r"deep\s+(?:learning|neural\s+networks?|reinforcement\s+learning|rl|vision|generative|fakes?|sleep|copy|dive)"
@@ -224,6 +237,7 @@ def select_depth_and_route(prompt: str, *, explicit_depth: str | None = None) ->
     if (
         _NEGATED_BUILDER_RE.search(p_norm)
         or _NEGATED_BUILDER_RE.search(p_fold)
+        or ((_HUMAN_SKILL_LEARNING_RE.search(p_norm) or _HUMAN_SKILL_LEARNING_RE.search(p_fold)) and not _EXPLICIT_AGENT_SKILL_MARKER_RE.search(p_fold))
         or is_pure_q
         or not has_builder_action
     ):

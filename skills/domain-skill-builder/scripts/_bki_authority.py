@@ -212,6 +212,112 @@ def _extract_tags(text: str) -> list[str]:
     return found
 
 
+def _extract_source_link_ids(
+    src: dict[str, Any],
+    *,
+    fields: tuple[str, ...] = ("primary_source_ids", "conflict_with"),
+    valid_ids: set[str] | None = None,
+) -> list[str]:
+    """Extract deduplicated, sorted source link IDs from schema fields, dropping empty/self/missing IDs."""
+    self_id = str(src.get("source_id") or "").strip()
+    out: set[str] = set()
+    for field in fields:
+        vals = src.get(field)
+        if not isinstance(vals, (list, tuple)):
+            continue
+        for raw in vals:
+            if not isinstance(raw, str):
+                continue
+            tid = raw.strip()
+            if not tid or tid == self_id:
+                continue
+            if valid_ids is not None and tid not in valid_ids:
+                continue
+            out.add(tid)
+    return sorted(out)
+
+
+def _is_source_safety_active(src: dict[str, Any]) -> bool:
+    """Return True when source currently enforces SAFETY_OVERRIDE_REQUIRED or SAFETY_CONSTRAINT conflict."""
+    cs = str(src.get("conflict_status") or "NONE")
+    return E.is_safety_override_source(src) or (
+        str(src.get("authority_scope") or "") == "SAFETY_CONSTRAINT" and cs != "NONE"
+    )
+
+
+def _is_source_safety_or_conflict(src: dict[str, Any]) -> bool:
+    """Return True when source carries any active conflict or safety constraint."""
+    return (
+        _is_source_safety_active(src)
+        or str(src.get("conflict_status") or "NONE") != "NONE"
+        or str(src.get("verification_status") or "") == "CONFLICTING"
+    )
+
+
+def _expand_related_safety_source_ids(
+    seed_sids: set[str],
+    sources_by_id: dict[str, dict[str, Any]],
+) -> set[str]:
+    """Cycle-safe traversal of conflict_with and safety-active links without leaking across benign hubs."""
+    if not seed_sids or not sources_by_id:
+        return set(seed_sids)
+    valid_ids = set(sources_by_id.keys())
+    conflict_adj: dict[str, set[str]] = {}
+    for sid, src in sources_by_id.items():
+        for tid in _extract_source_link_ids(src, fields=("conflict_with",), valid_ids=valid_ids):
+            conflict_adj.setdefault(sid, set()).add(tid)
+            conflict_adj.setdefault(tid, set()).add(sid)
+
+    related: set[str] = set()
+    frontier: list[str] = []
+    for seed in seed_sids:
+        s_clean = str(seed or "").strip()
+        if not s_clean:
+            continue
+        related.add(s_clean)
+        if s_clean in valid_ids and s_clean not in frontier:
+            frontier.append(s_clean)
+
+    # Include 1-hop safety/conflict links via primary_source_ids / supplementary_source_ids
+    # only when the linking/linked endpoint actually has an active safety/conflict condition.
+    seed_extras: list[str] = []
+    for seed in frontier:
+        seed_src = sources_by_id[seed]
+        seed_active = _is_source_safety_or_conflict(seed_src)
+        for tid in _extract_source_link_ids(
+            seed_src, fields=("primary_source_ids", "supplementary_source_ids"), valid_ids=valid_ids
+        ):
+            if seed_active or _is_source_safety_or_conflict(sources_by_id[tid]):
+                if tid not in related:
+                    related.add(tid)
+                    seed_extras.append(tid)
+        for cand_id, cand_src in sources_by_id.items():
+            if cand_id == seed or cand_id in related:
+                continue
+            cand_links = _extract_source_link_ids(
+                cand_src, fields=("primary_source_ids", "supplementary_source_ids"), valid_ids=valid_ids
+            )
+            if seed in cand_links and _is_source_safety_or_conflict(cand_src):
+                related.add(cand_id)
+                seed_extras.append(cand_id)
+    frontier.extend(seed_extras)
+
+    # Bounded BFS strictly along conflict_with edges, stopping at benign NONE nodes unless they are direct seeds.
+    seed_set = set(frontier)
+    visited = set(frontier)
+    queue = list(frontier)
+    while queue:
+        cur = queue.pop(0)
+        related.add(cur)
+        if cur not in seed_set and cur in valid_ids and not _is_source_safety_or_conflict(sources_by_id[cur]):
+            continue
+        for nxt in sorted(conflict_adj.get(cur, ())):
+            if nxt not in visited:
+                visited.add(nxt)
+                queue.append(nxt)
+    return related
+
+
 def _resolve_chunk_authority(
     rel_path: str,
     body: str,
@@ -263,9 +369,17 @@ def _resolve_chunk_authority(
             cited_roles.append(sr)
             if sid not in sup_ids:
                 sup_ids.append(sid)
-            for psid in s.get("primary_source_ids") or []:
-                if psid not in linked_pri_ids:
-                    linked_pri_ids.append(psid)
+            valid_src_ids = set(src_map.keys()) if src_map else None
+            explicit_pri = set(_extract_source_link_ids(s, fields=("primary_source_ids",), valid_ids=None))
+            for psid in _extract_source_link_ids(s, fields=("primary_source_ids", "conflict_with"), valid_ids=valid_src_ids):
+                target = src_map.get(psid)
+                if psid in explicit_pri or (target and E.is_valid_primary_source(target)):
+                    if psid not in linked_pri_ids:
+                        linked_pri_ids.append(psid)
+            if valid_src_ids is None:
+                for psid in sorted(explicit_pri):
+                    if psid != sid and psid not in linked_pri_ids:
+                        linked_pri_ids.append(psid)
         else:
             cited_roles.append("UNVERIFIED")
             has_unverified_cited = True
@@ -497,3 +611,109 @@ def detect_query_intent(query: str) -> str:
     if re.search(r"\b(project state|roadmap|trang thai du an|tien do)\b", q_fold):
         return "PROJECT_QUERY"
     return "CONCEPT_QUERY"
+
+
+_WARNING_BOUNDARY_RE = re.compile(
+    r"\[(?:SUPPLEMENTARY|PRIMARY MATERIAL|DERIVED|PROJECT POLICY|ASSUMPTION|CONFLICT|UNVERIFIED|SAFETY WARNING)\]"
+)
+
+
+def _escape_like_pattern(sid: str) -> str:
+    """Escape LIKE wildcards for parameterized SQLite queries cleanly across Python 3.10+."""
+    esc = sid.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f'%"{esc}"%'
+
+
+def _extract_explicit_safety_warnings(pool_item: dict[str, Any]) -> list[str]:
+    """Return explicit inline [SAFETY WARNING] or SAFETY_OVERRIDE_REQUIRED spans without section fallback."""
+    raw_body = str(pool_item.get("_body") or pool_item.get("body") or "")
+    if not raw_body:
+        return []
+    found: list[str] = []
+    for ln in raw_body.splitlines():
+        pos = 0
+        while pos < len(ln):
+            idx = ln.find("[SAFETY WARNING]", pos)
+            if idx == -1:
+                break
+            tail = ln[idx:]
+            m_bound = _WARNING_BOUNDARY_RE.search(tail, len("[SAFETY WARNING]"))
+            span = tail[: m_bound.start()] if m_bound else tail
+            cleaned = " ".join(span.split())[:240].strip()
+            if cleaned:
+                found.append(cleaned)
+            pos = (idx + m_bound.start()) if m_bound else len(ln)
+    if found:
+        return found
+    m_ov = re.search(r"SAFETY_OVERRIDE_REQUIRED[^\r\n]*", raw_body)
+    if m_ov and not pool_item.get("is_metadata_only"):
+        tail_ov = m_ov.group(0)
+        m_bound = _WARNING_BOUNDARY_RE.search(tail_ov)
+        span_ov = tail_ov[: m_bound.start()] if m_bound else tail_ov
+        cleaned_ov = " ".join(span_ov.split())[:240].strip()
+        if cleaned_ov:
+            return [cleaned_ov]
+    return []
+
+
+def _extract_safety_warnings(pool_item: dict[str, Any]) -> list[str]:
+    """Extract explicit safety warnings or fall back to source/section summary (R2-04)."""
+    explicit = _extract_explicit_safety_warnings(pool_item)
+    if explicit:
+        return explicit
+    sids = [str(x) for x in (pool_item.get("source_ids") or []) if str(x)]
+    section = str(pool_item.get("section_title") or "")
+    sid_txt = ", ".join(sids) if sids else "unknown"
+    return [f"SAFETY_OVERRIDE_REQUIRED ({sid_txt}): {section}"[:240]]
+
+
+def _append_live_registry_safety_entries(
+    *,
+    safety_cited_ids: set[str],
+    cited_ids: set[str],
+    src_map: dict[str, dict[str, Any]],
+    meta_cid_by_sid: dict[str, str],
+    seen_conf: set[str],
+    seen_safe: set[tuple[tuple[str, ...], str]],
+    covered_conflict_sids: set[str],
+    covered_safety_sids: set[str],
+    active_conflicts: list[dict[str, Any]],
+    safety_warnings: list[dict[str, Any]],
+    format_warning_fn: Any,
+) -> None:
+    """Emit live registry safety warnings and conflicts for related sources lacking indexed chunks."""
+    for sid in sorted(safety_cited_ids):
+        src = src_map.get(sid)
+        if not src:
+            continue
+        is_safe_src = _is_source_safety_active(src)
+        cstat = str(src.get("conflict_status") or "NONE")
+        is_conf_src = is_safe_src or cstat != "NONE" or str(src.get("verification_status") or "") == "CONFLICTING"
+        target_cid = meta_cid_by_sid.get(sid) or f"live-registry:{sid}"
+        if is_conf_src and sid in cited_ids and sid not in covered_conflict_sids and target_cid not in seen_conf:
+            seen_conf.add(target_cid)
+            covered_conflict_sids.add(sid)
+            active_conflicts.append(
+                {
+                    "chunk_id": target_cid,
+                    "rel_path": "source-registry.json",
+                    "section_title": f"Source {sid}",
+                    "conflict_status": cstat if cstat != "NONE" else "SAFETY_OVERRIDE_REQUIRED",
+                    "source_ids": [sid],
+                }
+            )
+        if is_safe_src and sid not in covered_safety_sids:
+            w_txt = format_warning_fn(sid, src)
+            w_key = ((sid,), " ".join(w_txt.lower().split()))
+            if w_key not in seen_safe:
+                seen_safe.add(w_key)
+                covered_safety_sids.add(sid)
+                safety_warnings.append(
+                    {
+                        "chunk_id": target_cid,
+                        "rel_path": "source-registry.json",
+                        "section_title": f"Source {sid}",
+                        "conflict_status": cstat if cstat != "NONE" else "SAFETY_OVERRIDE_REQUIRED",
+                        "warning": w_txt,
+                    }
+                )

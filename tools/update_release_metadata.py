@@ -162,6 +162,8 @@ def validate_dev_ci_workflows(root: Path) -> list[str]:
     except ImportError:
         yaml = None
 
+    _uses_ref_re = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@(?:[0-9a-f]{40}|v\d+(?:\.\d+)*)$")
+
     for wf in wf_files:
         rel_w = wf.relative_to(root_abs).as_posix()
         txt = wf.read_text(encoding="utf-8", errors="replace")
@@ -170,21 +172,133 @@ def validate_dev_ci_workflows(root: Path) -> list[str]:
         if yaml is None:
             issues.append(f"PyYAML required for fail-closed workflow parsing ({rel_w})")
             continue
+        if not txt.strip():
+            issues.append(f"Empty workflow file: {rel_w}")
+            continue
         try:
             parsed = yaml.safe_load(txt)
         except Exception as exc:
             issues.append(f"Invalid YAML in workflow {rel_w}: {exc}")
             continue
-        if not isinstance(parsed, dict) or parsed.get("permissions") != {"contents": "read"}:
+        if not isinstance(parsed, dict):
+            issues.append(f"Workflow {rel_w} YAML root must be a mapping")
+            continue
+        has_on_key = "on" in parsed
+        has_explicit_true_key = bool(re.search(r"(?m)^['\"]?true['\"]?\s*:", txt, re.I))
+        has_true_on = (not has_on_key) and (True in parsed) and (not has_explicit_true_key) and bool(re.search(r"(?m)^on\s*:", txt))
+        on_val = parsed.get("on") if has_on_key else (parsed.get(True) if has_true_on else None)
+        valid_on = (has_on_key or has_true_on) and (
+            (isinstance(on_val, str) and bool(on_val.strip()))
+            or (isinstance(on_val, list) and len(on_val) > 0 and all(isinstance(x, str) and bool(x.strip()) for x in on_val))
+            or (isinstance(on_val, dict) and len(on_val) > 0)
+        )
+        if not valid_on or has_explicit_true_key:
+            issues.append(f"Workflow {rel_w} must define non-empty trigger 'on'")
+            continue
+        if parsed.get("permissions") != {"contents": "read"}:
             issues.append(f"Workflow {rel_w} must enforce top-level permissions: contents: read")
             continue
         jobs = parsed.get("jobs")
-        if isinstance(jobs, dict):
-            for jname, jcfg in jobs.items():
-                if isinstance(jcfg, dict) and "permissions" in jcfg:
-                    jperm = jcfg["permissions"]
-                    if not isinstance(jperm, dict) or any(v not in ("read", "none") for v in jperm.values()):
-                        issues.append(f"Job {jname!r} in {rel_w} escalates permissions beyond read/none: {jperm!r}")
+        if not isinstance(jobs, dict) or not jobs:
+            issues.append(f"Workflow {rel_w} must define non-empty 'jobs' mapping")
+            continue
+
+        def _is_disabled_if(cond: Any) -> bool:
+            if cond is False or cond == 0:
+                return True
+            if isinstance(cond, str):
+                s = cond.strip().lower()
+                return s in ("false", "0") or bool(re.fullmatch(r"\$\{\{\s*(?:false|0)\s*\}\}", s))
+            return False
+
+        all_uses: list[str] = []
+        exec_cmds: list[str] = []
+        enabled_jobs = 0
+        for jname, jcfg in jobs.items():
+            if not isinstance(jcfg, dict):
+                issues.append(f"Job {jname!r} in {rel_w} must be a mapping")
+                continue
+            if "permissions" in jcfg:
+                jperm = jcfg["permissions"]
+                if not isinstance(jperm, dict) or any(v not in ("read", "none") for v in jperm.values()):
+                    issues.append(f"Job {jname!r} in {rel_w} escalates permissions beyond read/none: {jperm!r}")
+            runs_on = jcfg.get("runs-on")
+            valid_runner = (isinstance(runs_on, str) and bool(runs_on.strip())) or (
+                isinstance(runs_on, list) and len(runs_on) > 0 and all(isinstance(r, str) and bool(r.strip()) for r in runs_on)
+            )
+            if not valid_runner:
+                issues.append(f"Job {jname!r} in {rel_w} must define valid 'runs-on'")
+            job_disabled = _is_disabled_if(jcfg.get("if"))
+            if not job_disabled:
+                enabled_jobs += 1
+            steps = jcfg.get("steps")
+            if not isinstance(steps, list) or not steps:
+                issues.append(f"Job {jname!r} in {rel_w} must define non-empty 'steps' list")
+                continue
+            for s_idx, step in enumerate(steps):
+                if not isinstance(step, dict):
+                    issues.append(f"Job {jname!r} step {s_idx} in {rel_w} must be a mapping")
+                    continue
+                uses_val = step.get("uses")
+                run_val = step.get("run")
+                has_uses = isinstance(uses_val, str) and bool(uses_val.strip())
+                has_run = isinstance(run_val, str) and bool(run_val.strip())
+                if not has_uses and not has_run:
+                    issues.append(f"Job {jname!r} step {s_idx} in {rel_w} must define 'uses' or 'run'")
+                step_active = (not job_disabled) and (not _is_disabled_if(step.get("if")))
+                if has_uses:
+                    u = str(uses_val).strip()
+                    if not _uses_ref_re.fullmatch(u):
+                        issues.append(f"Job {jname!r} in {rel_w} uses unpinned action reference: {u!r}")
+                    if step_active:
+                        all_uses.append(u)
+                if has_run and step_active:
+                    for raw_ln in str(run_val).splitlines():
+                        no_comment = raw_ln.split("#", 1)[0].strip()
+                        if not no_comment:
+                            continue
+                        for sub in re.split(r"(?:&&|\|\||;)", no_comment):
+                            part = re.sub(r"^(?:then|else|do)\s+", "", sub.strip())
+                            part = re.sub(r"^(?:[A-Za-z_][A-Za-z0-9_]*=[^\s]+\s+)+", "", part).strip()
+                            if not part or re.match(r"^(?:echo|printf|write-output|write-host|true|false|:)\b", part, re.I):
+                                continue
+                            exec_cmds.append(part)
+
+        if enabled_jobs == 0:
+            issues.append(f"Workflow {rel_w} has no enabled jobs")
+
+        if rel_w == ".github/workflows/verify-library.yml":
+            if not any(u.startswith("actions/checkout@") for u in all_uses):
+                issues.append(f"Workflow {rel_w} missing active pinned actions/checkout step")
+            if not any(u.startswith("actions/setup-python@") for u in all_uses):
+                issues.append(f"Workflow {rel_w} missing active pinned actions/setup-python step")
+            pip_cmds = [
+                c for c in exec_cmds
+                if re.match(r"^(?:python(?:\d+(?:\.\d+)*)?(?:\.exe)?\s+(?:-[A-Za-z]+\s+)*-m\s+)?pip\b.*\binstall\b", c)
+                and not re.search(r"(?:^|\s)(?:-h|--help)(?:\s|$)", c)
+            ]
+            py_cmds = [
+                c for c in exec_cmds
+                if re.match(
+                    r"^[A-Za-z0-9_./\\-]*python(?:\d+(?:\.\d+)*)?(?:\.exe)?(?:\s+-[A-Za-z]+)*\s+(?:-m\s+unittest\b|tools/[A-Za-z0-9_.-]+\.py\b)",
+                    c,
+                )
+            ]
+            if not any("pymupdf" in c for c in pip_cmds):
+                issues.append(f"Workflow {rel_w} missing executable pip install for pymupdf")
+            if not any("pyyaml" in c for c in pip_cmds):
+                issues.append(f"Workflow {rel_w} missing executable pip install for pyyaml")
+            for req_label, req_fn in (
+                ("unittest discovery", lambda c: "unittest" in c and "discover" in c),
+                ("sync_office_common check", lambda c: "tools/sync_office_common.py" in c),
+                ("audit_skill_budget check", lambda c: "tools/audit_skill_budget.py" in c),
+                ("verify_eval_locks check", lambda c: "tools/verify_eval_locks.py" in c),
+                ("update_release_metadata check", lambda c: "tools/update_release_metadata.py" in c),
+                ("verify_release --zip-only", lambda c: "tools/verify_release.py" in c and "--zip-only" in c),
+                ("verify_release --package-smoke", lambda c: "tools/verify_release.py" in c and "--package-smoke" in c),
+            ):
+                if not any(req_fn(c) for c in py_cmds):
+                    issues.append(f"Workflow {rel_w} missing required verification command ({req_label})")
     return issues
 
 
