@@ -756,7 +756,7 @@ def verify_internal_checksums(root: Path, *, require_present: bool = False, scop
 class TestReleaseIntegrity(unittest.TestCase):
     def test_catalog_counts_and_hashes(self) -> None:
         m = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
-        self.assertEqual(m["library_version"], "V5.1.1-Hardened")
+        self.assertEqual(m["library_version"], "V5.2.0")
         self.assertEqual(len(m["skills"]), 34)
         self.assertEqual(len(m["presets"]), 25)
         aliases = [a for p in m["presets"] for a in p["aliases"]]
@@ -795,7 +795,7 @@ class TestReleaseIntegrity(unittest.TestCase):
             self.assertEqual(actual, ve["skill_tree_sha256"], f"Evidence SHA mismatch: {sn}")
             for req in ("release_version", "implementation_version", "last_verified_version", "verification_scope", "environment", "test_records"):
                 self.assertIn(req, ve, f"Missing {req} in {sn}")
-            self.assertEqual(ve["release_version"], "V5.1.1-Hardened")
+            self.assertEqual(ve["release_version"], "V5.2.0")
             for rec in ve["test_records"]:
                 origin = rec.get("evidence_origin")
                 self.assertIn(origin, ("standalone_release", "historical_staging_archive"), f"Invalid evidence_origin in {sn}: {rec}")

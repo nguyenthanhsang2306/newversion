@@ -1,6 +1,6 @@
 # Danh mục 25 Canonical Presets, 14 Aliases & 11 Legacy V4.1 (`PRESETS_CATALOG.md`)
 
-Dữ liệu sinh trực tiếp từ [../manifests/skills-manifest.json](../manifests/skills-manifest.json) (release `V5.1.1-Hardened`). Mặc định `-Preset <tên>` chỉ cài **`primary` + `required_safety_deps`** (`token-budget-guard`).
+Dữ liệu sinh trực tiếp từ [../manifests/skills-manifest.json](../manifests/skills-manifest.json) (release `V5.2.0`). Mặc định `-Preset <tên>` chỉ cài **`primary` + `required_safety_deps`** (`token-budget-guard`).
 
 ## 1. 25 Canonical Presets & 14 Controlled Aliases
 

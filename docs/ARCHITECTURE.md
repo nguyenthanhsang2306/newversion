@@ -1,4 +1,4 @@
-# Kiến trúc Personal AI Skills Library (`V5.1.1-Hardened Final`)
+# Kiến trúc Personal AI Skills Library (`V5.2.0`)
 
 ## 1. Mô hình tách 3 tệp trạng thái
 
@@ -44,7 +44,7 @@ use-skills.ps1 (root launcher)
 - Nâng cấp `11` preset V4.1 thành `25` canonical presets + `14` controlled aliases + giữ nguyên tương thích ngược `11` legacy presets (riêng `-Preset office` luôn phân giải đủ `pdf, docx, pptx, xlsx`).
 - Cả Codex CLI và Antigravity dùng chung đường dẫn discovery `<Project>\.agents\skills\<skill-name>\SKILL.md`.
 
-## 6. Nâng cấp bảo trì & kiến trúc module hóa (`V5.1.1-Hardened Final`)
+## 6. Nâng cấp bảo trì & kiến trúc module hóa (`V5.2.0` trên nền `V5.1.1-Hardened`)
 
 - **On-Demand Routing Policy SSOT:** `AGENTS.md` (`1,524` B) giữ nguyên tắc ngôn ngữ, Explicit Intent, Local-First, Token Efficiency và con trỏ nạp theo nhu cầu tới `.agents/policies/skill-routing.md` (`policies/skill-routing.md` ở gốc thư viện), giúp tránh phình ngữ cảnh luôn nạp mà vẫn cài/verify/upgrade/rollback độc lập qua `use-skills.ps1`.
 - **Office Single Source of Truth & Progressive Disclosure:** `pptx/SKILL.md` tinh gọn xuống `5,761` B (`1,224.25` est. body tokens) với 3 `references/`; `tools/office_common/` (`50` tệp chuẩn) đồng bộ byte-for-byte sang `skills/{docx,pptx,xlsx}/scripts/office/` qua `tools/sync_office_common.py --check/--apply` (bảo toàn 7/7 skill Apache-2.0 byte-identical với `d0753a8`).

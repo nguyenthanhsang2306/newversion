@@ -1,4 +1,24 @@
-# Release Notes — Personal AI Skills Library `V5.1.1-Hardened` (Final Clean Consolidation)
+# Release Notes — Personal AI Skills Library `V5.2.0` (Effectiveness & Verification)
+
+**Ngày cập nhật:** `2026-12-28`
+**Trạng thái:** **`V5.2.0` — Ứng viên phát hành trên nhánh cục bộ `upgrade/v5.2-effectiveness` (`34` skills = `27` custom + `7` Apache-2.0, `25` canonical presets, `14` aliases, `11` legacy; nền `V5.1.1-Hardened` `d9561faa`)**
+
+## Tổng quan nâng cấp `V5.2.0` (Hiệu quả thực tế & Kiểm chứng)
+1. **Giữ nguyên ổn định & tương thích ngược `V5.1.1-Hardened`:** `34` skills, `25` canonical presets, `14` aliases, `11` legacy presets, `7/7` Apache-2.0 byte-identical, `AGENTS.md` `1,524 B`, và tương thích CLI `-Upgrade` / `-Rollback` từ `V5.1.1-Hardened` ([docs/V52_MIGRATION_GUIDE.md](docs/V52_MIGRATION_GUIDE.md)).
+2. **Năng lực mới đo được trong kiểm thử thực thi (Track 1: 230 ca, Track 2: 36 lượt pilot `flash`):**
+   - **Định tuyến (`skill_router.py`):** Cải thiện chính xác primary routing offline từ `63.64% -> 96.97%` (`dev`), `38.46% -> 84.62%` (`confirmation_holdout_v2`), `0%` false activation (`100%` restraint).
+   - **Kiểm chứng bằng chứng & Trích dẫn (`_evidence_claim_audit.py`, `verify_citations.py`):** Giảm unsupported claim offline từ `95.24%–100%` xuống `0.0%` (`dev`/`confirmation_holdout_v2`) / `11.11%` (`holdout_v1`), tách rạch ròi `STRUCTURAL_VERIFIED` và `SEMANTIC_ENTAILMENT_UNVERIFIED`.
+   - **Học tập & Toán kỹ thuật (`verify_math.py`, `learner_profile.py`):** `100%` bài toán kỹ thuật trong bộ test có kiểm chứng 2 phương pháp; hồ sơ người học opt-in bảo vệ quyền riêng tư và nested Git.
+   - **Kỹ thuật & Phần cứng có thực thi (`hardware_evidence.py`, `run_engineering_fixtures.py`):** Thang 7 mức bắt buộc, `3/3` C99 unit test PASS (MinGW GCC `6.3.0`) và `6/6` Verilog RTL simulation PASS (ModelSim `2020.1`). **Vật lý phần cứng giữ nguyên `HARDWARE_NOT_TESTED`.**
+   - **Tối ưu ngữ cảnh (`_ctx_adaptive.py`, `context_opt.py`):** Cắt `98.82%` kích thước log compiler dài bằng tóm tắt `failure-first`, bảo toàn dòng lỗi và đơn vị.
+3. **Giới hạn giữ trung thực:**
+   - **Provider token thực tế:** `TOKEN_USAGE_UNAVAILABLE` (mọi số token là `ESTIMATED_CHARS_DIV_4` hoặc đo byte thực).
+   - **Định tuyến live tự động:** `ROUTING_UNOBSERVABLE` (Track 2 pilot `flash` thực hiện theo từng excerpt dưới `PARTIAL_ISOLATION_HOST_PROMPT_PRESENT`).
+   - **Phần cứng thật & Multi-model:** `HARDWARE_NOT_TESTED`; model live mới thử nghiệm đơn lẻ trên `flash`.
+
+---
+
+# Lịch sử Release Notes — Personal AI Skills Library `V5.1.1-Hardened` (Final Clean Consolidation)
 
 **Ngày cập nhật:** `2026-12-28`
 **Trạng thái:** **`V5.1.1-Hardened` — Phê duyệt thăng cấp lên `main` (`34` skills = `27` custom + `7` Apache-2.0, `25` canonical presets, `14` aliases, `11` legacy; mốc kiểm toán chức năng `cbd21bc3`, đã hoàn tất P1/P2 và được ChatGPT tái kiểm toán độc lập kết luận `GO` có điều kiện GitHub Actions `windows-latest` & `ubuntu-latest` PASS)**

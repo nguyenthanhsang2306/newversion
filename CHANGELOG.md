@@ -1,5 +1,15 @@
 # Changelog
 
+## `V5.2.0` — Effectiveness & Verification Release Candidate (`2026-12-28`, nâng cấp trên nền `V5.1.1-Hardened` `d9561faa`)
+
+- **Giữ nguyên danh mục & tương thích ngược:** Bảo toàn **34 skills** (`27` `MIT-Custom` + `7` `Apache-2.0` giữ nguyên byte-for-byte), **25 canonical presets**, **14 aliases**, **11 legacy presets**, `AGENTS.md` (`1,524 B`), và `50/50 x 3` Office common parity (`tools/office_common/`).
+- **Phase 1 — Định tuyến & Điều phối đa skill (`tools/skill_router.py`, `policies/skill-routing.md`):** Định tuyến theo ý định + tiếng Việt không dấu/viết tắt, điều phối 0–2 supporting skills có fallback độc lập và khóa chống prompt injection trong khối dữ liệu.
+- **Phase 2 — Kiểm chứng bằng chứng & Trích dẫn (`_evidence_claim_audit.py`, `verify_citations.py`, `_bki_query_expand.py`):** Phân loại 8 trạng thái claim có gắn thực thể & SI case-sensitivity (`mOhm` vs `MOhm`), kiểm tra BibTeX nghiêm ngặt và tách rạch ròi `STRUCTURAL_VERIFIED` khỏi `SEMANTIC_ENTAILMENT_UNVERIFIED`.
+- **Phase 3 — Giải bài toán & Hồ sơ học tập (`verify_math.py`, `learner_profile.py`):** Kiểm chứng độc lập 2 phương pháp trên 7 lĩnh vực kỹ thuật/toán (kèm STM32F4 `OVER8`/`OVER16`), cùng `progress` hồ sơ người học **cục bộ, opt-in** có kiểm tra nested Git privacy.
+- **Phase 4 — Thực thi kỹ thuật & An toàn phần cứng (`hardware_evidence.py`, `detect_toolchains.py`, `tools/run_engineering_fixtures.py`):** Thang 7 cấp `DESIGN_ONLY -> HARDWARE_VERIFIED` (chặn tuyệt đối nâng cấp giả và lệnh nạp/eFuse), biên dịch C99 trên MinGW GCC `6.3.0` (`3/3`) và mô phỏng Verilog RTL trên ModelSim `2020.1` (`6/6`), giữ `HARDWARE_NOT_TESTED`.
+- **Phase 5 — Tối ưu ngữ cảnh thích ứng (`_ctx_adaptive.py`, `context_opt.py`, `tools/token_accounting.py`):** Tự chọn chế độ `DIRECT`/`TARGETED`/`MULTI_SOURCE`/`DEEP`, nén log `failure-first` (`98.82%` byte reduction giữ nguyên lỗi & đơn vị), kiểm toán hash cache và tách cohort token provider vs `TOKEN_USAGE_UNAVAILABLE`.
+- **Phase 6 & Phase 7 — Benchmark, Di trú & Đóng gói (`evals/v52/`, `tools/run_v52_benchmark.py`, `docs/V52_MIGRATION_GUIDE.md`):** Tách 3 tầng trên 230 ca (`dev` `140` / `exposed_holdout_v1` `60` / `confirmation_holdout_v2` `30`), pilot 36 lượt live `flash`, khóa eval `evals/v52/*.sha256` + `verify_eval_locks.py --require-v52`, và kiểm thử nâng cấp/rollback `V5.1.1 -> V5.2.0`.
+
 ## `V5.1.1-Hardened` — Final Micro-Patch P1/P2 & Independent Re-Audit Approval (`2026-12-28`, mốc chức năng `cbd21bc3`)
 
 - **Hai bản vá cuối `P1` và `P2` (hậu `4740ba7f`, commit `cbd21bc31e84d3876689a167f63054ce9f51dce6`):**

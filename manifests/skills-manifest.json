@@ -1,7 +1,7 @@
 {
   "schema_version": "5.0.0",
-  "library_version": "V5.1.1-Hardened",
-  "generated_utc": "2026-12-26T15:00:00Z",
+  "library_version": "V5.2.0",
+  "generated_utc": "2026-12-28T20:00:00Z",
   "upstream_lock_ref": "manifests/upstream-lock.json",
   "skills": [
     {
@@ -26,7 +26,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1.1-Hardened",
+        "release_version": "V5.2.0",
         "implementation_version": "5.0.0-patched",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -154,7 +154,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1.1-Hardened",
+        "release_version": "V5.2.0",
         "implementation_version": "4.1.0",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -254,7 +254,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1.1-Hardened",
+        "release_version": "V5.2.0",
         "implementation_version": "5.0.0-patched",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -373,7 +373,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1.1-Hardened",
+        "release_version": "V5.2.0",
         "implementation_version": "5.0.0-patched",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -473,7 +473,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1.1-Hardened",
+        "release_version": "V5.2.0",
         "implementation_version": "4.1.0",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -554,7 +554,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1.1-Hardened",
+        "release_version": "V5.2.0",
         "implementation_version": "4.1.0",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -635,7 +635,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1.1-Hardened",
+        "release_version": "V5.2.0",
         "implementation_version": "4.1.0",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -716,7 +716,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1.1-Hardened",
+        "release_version": "V5.2.0",
         "implementation_version": "4.1.0",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -797,7 +797,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1.1-Hardened",
+        "release_version": "V5.2.0",
         "implementation_version": "5.0.0-rc3",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -943,7 +943,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1.1-Hardened",
+        "release_version": "V5.2.0",
         "implementation_version": "5.0.0-rc3",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -1043,7 +1043,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1.1-Hardened",
+        "release_version": "V5.2.0",
         "implementation_version": "5.0.0-rc3",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -1143,7 +1143,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1.1-Hardened",
+        "release_version": "V5.2.0",
         "implementation_version": "5.0.0-rc2",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -1243,7 +1243,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1.1-Hardened",
+        "release_version": "V5.2.0",
         "implementation_version": "5.0.0-rc2",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -1343,7 +1343,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1.1-Hardened",
+        "release_version": "V5.2.0",
         "implementation_version": "5.0.0-rc2",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -1424,7 +1424,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1.1-Hardened",
+        "release_version": "V5.2.0",
         "implementation_version": "5.0.0-rc3",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -1524,7 +1524,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1.1-Hardened",
+        "release_version": "V5.2.0",
         "implementation_version": "5.0.0-rc2",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -1605,7 +1605,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1.1-Hardened",
+        "release_version": "V5.2.0",
         "implementation_version": "5.0.0-rc2",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -1686,7 +1686,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1.1-Hardened",
+        "release_version": "V5.2.0",
         "implementation_version": "5.0.0-rc2",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -1786,7 +1786,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1.1-Hardened",
+        "release_version": "V5.2.0",
         "implementation_version": "5.0.0-rc3",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -1886,7 +1886,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1.1-Hardened",
+        "release_version": "V5.2.0",
         "implementation_version": "5.0.0-rc2",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -1967,7 +1967,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1.1-Hardened",
+        "release_version": "V5.2.0",
         "implementation_version": "5.0.0-rc2",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -2067,7 +2067,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1.1-Hardened",
+        "release_version": "V5.2.0",
         "implementation_version": "5.0.0-rc3",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -2148,7 +2148,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1.1-Hardened",
+        "release_version": "V5.2.0",
         "implementation_version": "5.0.0-rc2",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -2248,7 +2248,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1.1-Hardened",
+        "release_version": "V5.2.0",
         "implementation_version": "5.0.0-rc2",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -2348,7 +2348,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1.1-Hardened",
+        "release_version": "V5.2.0",
         "implementation_version": "5.0.0-rc2",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -2457,7 +2457,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1.1-Hardened",
+        "release_version": "V5.2.0",
         "implementation_version": "5.0.0-rc2",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -2557,7 +2557,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1.1-Hardened",
+        "release_version": "V5.2.0",
         "implementation_version": "5.0.0-rc3",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -2657,7 +2657,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1.1-Hardened",
+        "release_version": "V5.2.0",
         "implementation_version": "5.0.0-rc2",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -2757,7 +2757,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1.1-Hardened",
+        "release_version": "V5.2.0",
         "implementation_version": "5.0.0-rc2",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -2857,7 +2857,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1.1-Hardened",
+        "release_version": "V5.2.0",
         "implementation_version": "5.0.0-rc3",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -2957,7 +2957,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1.1-Hardened",
+        "release_version": "V5.2.0",
         "implementation_version": "5.0.0-rc2",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -3038,7 +3038,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1.1-Hardened",
+        "release_version": "V5.2.0",
         "implementation_version": "5.0.0-rc2",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -3119,7 +3119,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1.1-Hardened",
+        "release_version": "V5.2.0",
         "implementation_version": "5.0.0-rc3",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -3200,7 +3200,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1.1-Hardened",
+        "release_version": "V5.2.0",
         "implementation_version": "5.0.0-db4",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [

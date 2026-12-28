@@ -256,9 +256,9 @@ class TestInstallerAndMenuRound2Fixes(unittest.TestCase):
             self.assertIn("token-budget-guard", ledger["required_safety_deps"])
             tbg_row = next(r for r in ledger["managed_skills"] if r["skill_name"] == "token-budget-guard")
             self.assertEqual(tbg_row["implementation_version"], "5.0.0-rc3")
-            # Version differentiation (Promotion Phase 5.2): Hardened manifest reports V5.1.1-Hardened
-            # to distinguish from original V5.0-RC3; historical benchmark evidence stays unchanged.
-            self.assertEqual(tbg_row["release_version"], "V5.1.1-Hardened")
+            # Version differentiation (V5.2.0): Release manifest reports V5.2.0
+            # to distinguish from earlier V5.0-RC3 / V5.1.1-Hardened releases; historical evidence stays unchanged.
+            self.assertEqual(tbg_row["release_version"], "V5.2.0")
 
             # Force-remove safety dep -> -Verify must fail
             p_rem = run_ps(["-File", str(ENGINE), "-ManifestPath", str(MANIFEST), "-SkillsRoot", str(SKILLS),

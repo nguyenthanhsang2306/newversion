@@ -1,6 +1,6 @@
 # Danh mục 34 Agent Skills (`SKILLS_CATALOG.md`)
 
-Dữ liệu sinh trực tiếp từ [../manifests/skills-manifest.json](../manifests/skills-manifest.json) (release `V5.1.1-Hardened`, gồm `27` skill `MIT-Custom` + `7` skill `Apache-2.0`).
+Dữ liệu sinh trực tiếp từ [../manifests/skills-manifest.json](../manifests/skills-manifest.json) (release `V5.2.0`, gồm `27` skill `MIT-Custom` + `7` skill `Apache-2.0`).
 
 | # | Skill | Nhóm (`category`) | Phiên bản triển khai | License | Offline | Xác minh | Mô tả ngắn |
 |---:|---|---|---|---|---|---|---|

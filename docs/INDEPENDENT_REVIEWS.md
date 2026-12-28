@@ -1,6 +1,13 @@
 # Đánh giá Độc lập (`INDEPENDENT_REVIEWS.md`)
 
-Tài liệu này là trang chỉ mục tổng hợp kết quả kiểm chứng và phản biện độc lập cho **`V5.1.1-Hardened` (Final 34-Skill Clean Consolidation)** cùng lịch sử kiểm toán **`V5.1-Hardened`** và **`V5.0-RC3` / `domain-skill-builder` (`docs/archive/`)**. Không giả lập kết quả hoặc suy diễn các vòng bị chặn bởi quota.
+Tài liệu này là trang chỉ mục tổng hợp kết quả kiểm chứng và phản biện độc lập cho **`V5.2.0` — Effectiveness & Verification** (xem thêm `docs/V52_BENCHMARK_METHODOLOGY.md`), cùng lịch sử kiểm toán **`V5.1.1-Hardened`**, **`V5.1-Hardened`** và **`V5.0-RC3` / `domain-skill-builder` (`docs/archive/`)**. Không giả lập kết quả hoặc suy diễn các vòng bị chặn bởi quota.
+
+---
+
+## 0. Đánh giá & Kiểm chứng `V5.2.0` (Round 1–3 Codex CLI `gpt-6.3-astra`)
+
+- **Codex CLI Round 1 & Round 2 (`gpt-6.3-astra`, `xhigh`, `read-only`):** Rà soát thiết kế benchmark, routing, claim audit, toán kỹ thuật, toolchain/RTL safety, cache invalidation và redaction; toàn bộ finding ở Round 1 (`24/24`) và Round 2 (`36/36`: `2 P0`, `27 P1`, `6 P2`, `1 P3`) đã được vá và khóa regression trong `tests/test_v52_r1_remediation.py` (`R1-G01..G15`) và `tests/test_v52_r2_remediation.py` (`R2-G01..G16`).
+- **Codex CLI Round 3 (`FINAL AUDIT`):** Thực hiện sau khi đóng gói ứng viên phát hành `V5.2.0` trước khi bàn giao gói kiểm toán ChatGPT.
 
 ---
 
