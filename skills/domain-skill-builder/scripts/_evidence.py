@@ -57,6 +57,13 @@ from _evidence_readiness import (  # noqa: E402
     evaluate_dimensions_and_readiness as _raw_evaluate_dimensions_and_readiness,
     load_registry_and_claims as _raw_load_registry_and_claims,
 )
+from _evidence_claim_audit import (  # noqa: E402, F401
+    LEGACY_TO_V52_STATUS,
+    V52_CLAIM_STATUSES,
+    audit_claim_against_evidence,
+    audit_claims_batch,
+    extract_quantities,
+)
 from _evidence_registry import validate_source_registry_data as _raw_validate_source_registry_data  # noqa: E402
 from _evidence_topics_and_locators import (  # noqa: E402, F401
     _SECTION_REF_RE,

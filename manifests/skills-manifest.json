@@ -1669,7 +1669,7 @@
       "skill_name": "first-principles-tutor",
       "version": "5.0.0",
       "category": "education-learning",
-      "description": "Use when learning concepts from textbooks/slides, building prerequisite roadmaps, teaching via Feynman/Socratic hints, or explaining formulas/code intuitively in EN/VI. Not for symbolic proof verification, flashcards, or mock exams.",
+      "description": "Use when learning concepts from textbooks/slides, building prerequisite roadmaps, teaching via Feynman/Socratic hints, finding first mistakes in student work, or explaining formulas/code intuitively in EN/VI. Not for symbolic proof verification, flashcards, or mock exams.",
       "original_source": "Local V4.1 Custom + V5 Distilled",
       "source_commit": "v4.1-baseline",
       "license": "MIT-Custom",
@@ -1698,7 +1698,7 @@
           "structural_layout"
         ],
         "environment": "Windows-11-PS5.1-Python3.12-ModelSim2020.1 (no soffice/pdflatex/idf.py/arm-none-eabi-gcc/tiktoken/pytest)",
-        "skill_tree_sha256": "b70e2da3d859402d3e4a2fbc9e132143be33bf48f26140178862eed72860dd88",
+        "skill_tree_sha256": "5afafeb7c796339ad02e57f883b992dcf5c722c5b6bf4df2c934c28efe75484a",
         "historical_candidate_sha256": "a46019ccf3982d14cb32881c536c61644e79abc06ed74680610fe28533bcd531",
         "test_records": [
           {
@@ -1755,7 +1755,7 @@
         ]
       },
       "security_status": "PASS_STATIC_LOCAL",
-      "checksum": "b70e2da3d859402d3e4a2fbc9e132143be33bf48f26140178862eed72860dd88",
+      "checksum": "5afafeb7c796339ad02e57f883b992dcf5c722c5b6bf4df2c934c28efe75484a",
       "last_reviewed": "2026-12-22",
       "v5_decision": "ENHANCE",
       "lineage_notes": "Distill prerequisite DAG course sequencing and 7 adaptive teaching modes (Beginner..Research, Guided vs Direct Solution, EN/VI terminology); exclude numerical proof verification (-> math-engineering-verification) and testing (-> exam-and-lab-strategist).",
@@ -1869,7 +1869,7 @@
       "skill_name": "embedded-bringup",
       "version": "5.0.0",
       "category": "esp32",
-      "description": "Use for cross-board physical hardware bring-up, schematic power-rail checks, battery/ESD safety stops, USB-UART/SWD wiring triage, and I2C/SPI/I2S bus probing. Not for ESP-IDF/FreeRTOS SDK firmware (use esp32-firmware) or STM32 HAL/CubeMX code (use stm32-firmware).",
+      "description": "Use for cross-board physical hardware bring-up, schematic power-rail checks, battery/ESD safety stops, USB-UART/SWD wiring triage, I2C/SPI/I2S bus probing, or read-only hardware evidence/toolchain checks. Not for ESP-IDF/FreeRTOS SDK firmware (use esp32-firmware) or STM32 HAL/CubeMX code (use stm32-firmware).",
       "original_source": "Local V4.1 Custom",
       "source_commit": "v4.1-baseline",
       "license": "MIT-Custom",
@@ -1896,7 +1896,7 @@
           "structural_layout"
         ],
         "environment": "Windows-11-PS5.1-Python3.12-ModelSim2020.1 (no soffice/pdflatex/idf.py/arm-none-eabi-gcc/tiktoken/pytest)",
-        "skill_tree_sha256": "dab341b19cd67e5cc8df51b9b8962a2a2da2215474ba99935dad70ce26a8003a",
+        "skill_tree_sha256": "dae1480039aa296f9b35aa46a4a3f80b4c99a9f93ef1a2bbc94c69bc5a119cd1",
         "historical_candidate_sha256": "59419f9ab344d02b3bbc6474e452e0a05f25bd640264274bea8fa5c0734fe0f3",
         "test_records": [
           {
@@ -1936,7 +1936,7 @@
         ]
       },
       "security_status": "PASS_STATIC_LOCAL",
-      "checksum": "dab341b19cd67e5cc8df51b9b8962a2a2da2215474ba99935dad70ce26a8003a",
+      "checksum": "dae1480039aa296f9b35aa46a4a3f80b4c99a9f93ef1a2bbc94c69bc5a119cd1",
       "last_reviewed": "2026-12-22",
       "v5_decision": "ENHANCE",
       "lineage_notes": "Preserve V4.1 skill ID for backward compatibility while refactoring scope strictly to electrical/physical bring-up and bus triage, routing firmware SDK work cleanly to new esp32-firmware and stm32-firmware.",
@@ -2131,7 +2131,7 @@
       "skill_name": "academic-report-and-paper-writer",
       "version": "5.0.0",
       "category": "report-documentation",
-      "description": "Use when drafting or auditing structured academic, lab, capstone, internship, thesis, progress, or engineering reports (Word .docx, PDF, Markdown) in Vietnamese or English, including TOC, figure/table numbering, and code appendices. Not for LaTeX conference papers/BibTeX (use latex-paper-workflow) or standalone slides (use pptx).",
+      "description": "Use when drafting or auditing structured academic, lab, capstone, internship, thesis, progress, or engineering reports (Word .docx, PDF, Markdown) in Vietnamese or English, including TOC, figure/table numbering, and code appendices. Not for pure OOXML/PDF file manipulation (use docx/pdf), LaTeX conference papers/BibTeX (use latex-paper-workflow), or standalone slides (use pptx).",
       "original_source": "Local V4.1 Custom (narrowed from mixed paper+report+slides)",
       "source_commit": "v4.1-baseline",
       "license": "MIT-Custom",
@@ -2160,7 +2160,7 @@
           "structural_layout"
         ],
         "environment": "Windows-11-PS5.1-Python3.12-ModelSim2020.1 (no soffice/pdflatex/idf.py/arm-none-eabi-gcc/tiktoken/pytest)",
-        "skill_tree_sha256": "c08bf4795970ecf02998f98242c91c99fee40551af5844756cda0c14b1365056",
+        "skill_tree_sha256": "9c928dcdf54294b271e29d7ec3f58364f7d5a53e82de3cf8697aa1772ce2958a",
         "historical_candidate_sha256": "c08bf4795970ecf02998f98242c91c99fee40551af5844756cda0c14b1365056",
         "test_records": [
           {
@@ -2217,7 +2217,7 @@
         ]
       },
       "security_status": "PASS_STATIC_LOCAL",
-      "checksum": "c08bf4795970ecf02998f98242c91c99fee40551af5844756cda0c14b1365056",
+      "checksum": "9c928dcdf54294b271e29d7ec3f58364f7d5a53e82de3cf8697aa1772ce2958a",
       "last_reviewed": "2026-12-22",
       "v5_decision": "SPLIT",
       "lineage_notes": "Preserve V4.1 skill ID for backward compatibility while splitting out LaTeX/venue conference paper & rebuttal workflow into dedicated latex-paper-workflow to eliminate paper-vs-report-vs-slides trigger collision.",
@@ -3021,7 +3021,7 @@
       "skill_name": "citation-verification",
       "version": "5.0.0",
       "category": "academic-writing",
-      "description": "Use when auditing BibTeX (.bib) entries, verifying DOIs/PMIDs/arXiv IDs via CrossRef/OpenAlex, checking if cited sources actually support manuscript claims, or detecting fabricated references. Not for broad literature surveys or formatting Word documents.",
+      "description": "Use when auditing BibTeX (.bib) entries, verifying DOIs/PMIDs/arXiv IDs via CrossRef/OpenAlex, checking structural quote/unit/locator alignment, or detecting fabricated references (always separating structural checks from semantic entailment). Not for broad literature surveys or formatting Word documents.",
       "original_source": "Custom V5 Synthesis",
       "source_commit": "v5-candidate",
       "license": "MIT-Custom",
@@ -3048,7 +3048,7 @@
           "structural_layout"
         ],
         "environment": "Windows-11-PS5.1-Python3.12-ModelSim2020.1 (no soffice/pdflatex/idf.py/arm-none-eabi-gcc/tiktoken/pytest)",
-        "skill_tree_sha256": "ad85a24260b64dd2c9bb0676c9460029b5f7b2c644342b7afe73ba4f0ce568ca",
+        "skill_tree_sha256": "8fca00f28a8da32ef4e6ea52878d64757e3fc5f026b3c343eaa79fb26896a73f",
         "historical_candidate_sha256": "ad85a24260b64dd2c9bb0676c9460029b5f7b2c644342b7afe73ba4f0ce568ca",
         "test_records": [
           {
@@ -3088,7 +3088,7 @@
         ]
       },
       "security_status": "PASS_STATIC_LOCAL",
-      "checksum": "ad85a24260b64dd2c9bb0676c9460029b5f7b2c644342b7afe73ba4f0ce568ca",
+      "checksum": "8fca00f28a8da32ef4e6ea52878d64757e3fc5f026b3c343eaa79fb26896a73f",
       "last_reviewed": "2026-12-22",
       "v5_decision": "ADD",
       "lineage_notes": "Laser-focused triggers (.bib/DOI/claim entailment) allow zero-overhead inclusion in research/paper presets while isolating strict zero-fabrication citation rules.",
@@ -3209,7 +3209,7 @@
           "eval_64_locked_integrity"
         ],
         "environment": "Windows-11-PS5.1-Python3.12-Node24 (no soffice/pdflatex/idf.py/arm-none-eabi-gcc/tiktoken/pytest/jsonschema)",
-        "skill_tree_sha256": "d82072dc520e4e4515c9b2e240bfcdd2d5c75d2a3581acaabe77f4d7f85aa4d9",
+        "skill_tree_sha256": "8af89ffd8938c6e3c536367fed8278afd11a9b201ea8b482809e1ec1cbea7f48",
         "test_records": [
           {
             "scope": "structural_hash_domain_builder",
@@ -3246,7 +3246,7 @@
         ]
       },
       "security_status": "PASS_STATIC_LOCAL",
-      "checksum": "d82072dc520e4e4515c9b2e240bfcdd2d5c75d2a3581acaabe77f4d7f85aa4d9",
+      "checksum": "8af89ffd8938c6e3c536367fed8278afd11a9b201ea8b482809e1ec1cbea7f48",
       "last_reviewed": "2026-12-24",
       "v5_decision": "ADD",
       "lineage_notes": "Clean-room autonomous domain research, Local-First knowledge policy, Findings 01-05 & LF-01..LF-05 hardening (citation-driven authority, mixed provenance separation/exclusion, statement-level primary checks, CLI required primary topics, gap-ID resolution & off-topic exclusion), Schema 2.2.0 SQLite FTS5 + Vietnamese folding + JSON fallback, three-way user-edit preservation, and project-local skill generation. Keeps all 33 existing skills untouched.",

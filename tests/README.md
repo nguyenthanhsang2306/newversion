@@ -53,6 +53,8 @@ python -m pip install pymupdf pyyaml
 | `test_v511_ci_and_zip_portability.py` | Ma trận hồi quy Groups C & D (`P2`): chuẩn hóa dấu phân cách ZIP traversal/backslash thô/UNC/POSIX/symlink và xác thực ngữ nghĩa YAML workflow (`--help`, `--apply`, `never_*.py`, `continue-on-error`, `\|\| true`, ma trận runner) cùng 3 phạm vi | Thuần stdlib + `PyYAML` |
 | `test_v511_routing_semantics.py` | Ma trận hồi quy Group E (`P2`): phân tích & đối chiếu chéo compact CLI với JSON (`NONE`, trùng khóa, sai kiểu) và định tuyến phủ định Anh–Việt có dấu/không dấu, chống lách restraint | Thuần stdlib |
 | `test_v511_eval_and_migration.py` | Ma trận hồi quy Group F (`P3`): tập ID chuẩn của đủ `9/9` bộ eval (gồm `eval_91_prompts_unified.json` và `rc3_holdout_prompts.json`), miễn trừ retired giới hạn và xác thực nguồn gốc `V51_BACKUP_ZIP` | Thuần stdlib |
+| `test_v52_routing_and_coordination.py` | Kiểm thử V5.2 Phase 1: định tuyến theo ngữ cảnh & từ viết tắt Anh–Việt (`skill_router.py`), điều phối 0–2 supporting skills không vòng lặp, standalone fallback giữ safety dependencies, chống prompt injection và đánh dấu `ROUTING_UNOBSERVABLE` | Thuần stdlib |
+| `test_v52_evidence_and_retrieval.py` | Kiểm thử V5.2 Phase 2: kiểm chứng claim 8 trạng thái (`_evidence_claim_audit.py`), kiểm tra BibTeX/DOI không nâng nhầm thành semantic entailment (`verify_citations.py`), mở rộng từ viết tắt/tiếng Việt có kiểm soát (`_bki_query_expand.py`), khử trùng lặp nguồn phụ và cache retrieval hủy hiệu lực theo hash | Thuần stdlib |
 
 ## Các bài test KHÔNG đóng gói / `NOT TESTED` / `BLOCKED` trong bản standalone
 

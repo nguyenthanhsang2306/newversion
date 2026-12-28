@@ -1,6 +1,6 @@
 ---
 name: first-principles-tutor
-description: Use when learning concepts from textbooks/slides, building prerequisite roadmaps, teaching via Feynman/Socratic hints, or explaining formulas/code intuitively in EN/VI. Not for symbolic proof verification, flashcards, or mock exams.
+description: Use when learning concepts from textbooks/slides, building prerequisite roadmaps, teaching via Feynman/Socratic hints, finding first mistakes in student work, or explaining formulas/code intuitively in EN/VI. Not for symbolic proof verification, flashcards, or mock exams.
 ---
 
 # First-Principles Personal Tutor (V5)

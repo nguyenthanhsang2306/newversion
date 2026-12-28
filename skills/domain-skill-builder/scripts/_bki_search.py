@@ -15,6 +15,7 @@ if _SCRIPTS_DIR not in sys.path:
 
 import _bki_authority as _ba  # noqa: E402
 import _bki_live_state as _bls  # noqa: E402
+import _bki_query_expand as _bqe  # noqa: E402
 import _bki_ranking as _brk  # noqa: E402
 import _common as C  # noqa: E402
 
@@ -43,6 +44,8 @@ def search_index(
     intent: str | None = None,
     scope: str = "local_first",
     force_fallback: bool = False,
+    use_cache: bool = False,
+    cache_path: Path | None = None,
 ) -> dict[str, Any]:
     if scope not in _ba.SEARCH_SCOPES:
         raise ValueError(f"Invalid search scope '{scope}' (expected one of {_ba.SEARCH_SCOPES})")
@@ -94,6 +97,26 @@ def search_index(
     source_cache: dict[str, dict[str, Any]] = {}
     file_cache: dict[str, dict[str, Any]] = {}
     indexed_source_hashes: dict[str, Any] = {}
+    expanded_words = _bqe.expand_query_terms(match_words, q_fold) if not special_tokens else []
+    eff_cache = use_cache or (cache_path is not None)
+    eff_backend = "sqlite-fts5" if use_fts5 else "json-fallback"
+    cache_fp: dict[str, str] | None = None
+    cache_key: str | None = None
+
+    def _check_validated_cache(resolved_gen: str) -> dict[str, Any] | None:
+        nonlocal cache_fp, cache_key
+        if not eff_cache or reg_load_errs:
+            return None
+        cache_fp = _bqe.compute_kb_live_fingerprint(project_root, kb_dir, resolved_gen)
+        cache_key = _bqe.make_cache_key(
+            kb_dir=kb_dir, query=q, scope=scope, limit=limit,
+            intent=eff_intent, backend=eff_backend, fingerprint=cache_fp,
+        )
+        cached = _bqe.lookup_retrieval_cache(cache_key, cache_fp, cache_path=cache_path)
+        if cached is not None:
+            cached["cache_hit"] = True
+            return cached
+        return None
 
     if use_fts5:
         conn = sqlite3.connect(str(db_path))
@@ -156,6 +179,9 @@ def search_index(
                 }
 
             active_gen = row_gen[0] if row_gen else active_gen
+            cached_hit = _check_validated_cache(active_gen)
+            if cached_hit is not None:
+                return cached_hit
             has_v21 = _ba._parse_semver(ver_str) >= (2, 1, 0)
             has_v22 = _ba._parse_semver(ver_str) >= (2, 2, 0)
             if row_lf is not None:
@@ -247,6 +273,33 @@ def search_index(
                             seen_ids.add(row["chunk_id"])
                             sc = round(float(row["score"]), 4)
                             candidates.append(_brk._row_to_candidate(row, q, match_mode="fts5_bm25_or", lexical_score=sc))
+                    if expanded_words and len(_bls._filter_candidates_by_scope(candidates, scope, reg_res=reg_res, check_live=strict_scope)) < limit:
+                        exp_terms = list(dict.fromkeys(match_words + expanded_words))
+                        fts_exp = _brk._escape_fts5_terms(exp_terms, use_or=True)
+                        if fts_exp:
+                            exp_rows = conn.execute(
+                                f"""
+                                SELECT c.chunk_id, c.rel_path, c.section_title, c.chunk_type, c.is_metadata_only, c.evidence_posture,
+                                       c.body, c.body_ascii, c.epistemic_tags, c.source_ids, c.content_sha256{extra_c_cols}, bm25(chunks_fts) AS score
+                                FROM chunks_fts
+                                JOIN chunks c ON c.id = chunks_fts.rowid
+                                WHERE chunks_fts MATCH ?
+                                ORDER BY score ASC, c.chunk_id ASC
+                                """,
+                                (fts_exp,),
+                            ).fetchall()
+                            exp_set = set(expanded_words)
+                            orig_set = set(match_words)
+                            for row in exp_rows:
+                                if row["chunk_id"] in seen_ids:
+                                    continue
+                                row_tok_set = set(_ba._WORD_RE.findall(row["body_ascii"]))
+                                orig_hits = sum(1 for w in orig_set if w in row_tok_set)
+                                syn_hits = sum(1 for w in exp_set if w in row_tok_set)
+                                if _bqe.passes_expanded_quorum(orig_hits, syn_hits, len(orig_set), len(expanded_words)):
+                                    seen_ids.add(row["chunk_id"])
+                                    sc = round(-0.35 * (orig_hits + 0.5 * syn_hits), 4)
+                                    candidates.append(_brk._row_to_candidate(row, q, match_mode="fts5_expanded_or", lexical_score=sc))
 
             where_meta = "conflict_status != 'NONE' OR has_safety_warning = 1 OR evidence_posture = 'CONFLICTING'" if has_v21 else "evidence_posture = 'CONFLICTING'"
             meta_rows = conn.execute(
@@ -270,7 +323,7 @@ def search_index(
                         if lr["chunk_id"] not in seen_meta_cids:
                             seen_meta_cids.add(lr["chunk_id"])
                             meta_chunks.append(_brk._row_to_candidate(lr, q, match_mode="meta", lexical_score=0.0))
-            return _brk._finalize_search_response(
+            res_out = _brk._finalize_search_response(
                 candidates=candidates,
                 all_chunks=meta_chunks,
                 local_foundation_present=local_foundation_present,
@@ -290,6 +343,9 @@ def search_index(
                 source_cache=source_cache,
                 file_cache=file_cache,
             )
+            if eff_cache and cache_fp is not None and cache_key is not None:
+                _bqe.store_retrieval_cache(cache_key, cache_fp, res_out, cache_path=cache_path)
+            return res_out
         finally:
             try:
                 conn.close()
@@ -322,6 +378,11 @@ def search_index(
             "count": 0,
             "results": [],
         }
+
+    active_gen = str(json_meta_gen or "")
+    cached_hit = _check_validated_cache(active_gen)
+    if cached_hit is not None:
+        return cached_hit
 
     if special_tokens:
         core_plain = _brk._strip_intent_boilerplate_words(plain_raw_words, eff_intent, has_special=True)
@@ -357,7 +418,20 @@ def search_index(
                 hits = sum(hay_tokens.count(w) for w in match_words) + (matched_distinct * 3)
                 candidates.append(_brk._row_to_candidate(c, q, match_mode="json_keyword_or", lexical_score=round(-float(hits), 4)))
 
-    return _brk._finalize_search_response(
+    if expanded_words and not special_tokens and len(_bls._filter_candidates_by_scope(candidates, scope, reg_res=reg_res, check_live=strict_scope)) < limit:
+        existing_cids = {c["chunk_id"] for c in candidates}
+        exp_set = set(expanded_words)
+        orig_set = set(match_words)
+        for c in all_chunks:
+            if c["chunk_id"] in existing_cids:
+                continue
+            hay_token_set = set(_ba._WORD_RE.findall(c["body_ascii"]))
+            orig_hits = sum(1 for w in orig_set if w in hay_token_set)
+            syn_hits = sum(1 for w in exp_set if w in hay_token_set)
+            if _bqe.passes_expanded_quorum(orig_hits, syn_hits, len(orig_set), len(expanded_words)):
+                candidates.append(_brk._row_to_candidate(c, q, match_mode="json_expanded_or", lexical_score=round(-0.35 * (orig_hits + 0.5 * syn_hits), 4)))
+
+    res_out = _brk._finalize_search_response(
         candidates=candidates,
         all_chunks=all_chunks,
         local_foundation_present=local_foundation_present,
@@ -377,3 +451,6 @@ def search_index(
         source_cache=source_cache,
         file_cache=file_cache,
     )
+    if eff_cache and cache_fp is not None and cache_key is not None:
+        _bqe.store_retrieval_cache(cache_key, cache_fp, res_out, cache_path=cache_path)
+    return res_out

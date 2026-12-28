@@ -1,6 +1,6 @@
 ---
 name: embedded-bringup
-description: "Use for cross-board physical hardware bring-up, schematic power-rail checks, battery/ESD safety stops, USB-UART/SWD wiring triage, and I2C/SPI/I2S bus probing. Not for ESP-IDF/FreeRTOS SDK firmware (use esp32-firmware) or STM32 HAL/CubeMX code (use stm32-firmware)."
+description: "Use for cross-board physical hardware bring-up, schematic power-rail checks, battery/ESD safety stops, USB-UART/SWD wiring triage, I2C/SPI/I2S bus probing, or read-only hardware evidence/toolchain checks. Not for ESP-IDF/FreeRTOS SDK firmware (use esp32-firmware) or STM32 HAL/CubeMX code (use stm32-firmware)."
 license: MIT-Custom
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: citation-verification
-description: Use when auditing BibTeX (.bib) entries, verifying DOIs/PMIDs/arXiv IDs via CrossRef/OpenAlex, checking if cited sources actually support manuscript claims, or detecting fabricated references. Not for broad literature surveys or formatting Word documents.
+description: Use when auditing BibTeX (.bib) entries, verifying DOIs/PMIDs/arXiv IDs via CrossRef/OpenAlex, checking structural quote/unit/locator alignment, or detecting fabricated references (always separating structural checks from semantic entailment). Not for broad literature surveys or formatting Word documents.
 ---
 
 # Citation Verification & Reference Integrity (V5)
@@ -22,7 +22,7 @@ Audit bibliographies (`.bib`, reference lists, inline citations), resolve persis
 ## Workflow
 
 ### Step 1: Parse & Inventory Citations
-Extract every citation key, inline claim context, author/year, title, venue, and identifier (`doi`, `eprint`, `pmid`, `url`) from `.bib` / `.tex` / Markdown. Enforce the **Pre-Network Confidentiality Gate** (transmit only public IDs or sanitized public citations, never private unpublished manuscript text/secrets, and redact stored query logs). Flag incomplete or mismatched keys immediately via [bib-hygiene-and-api-checks.md](./references/bib-hygiene-and-api-checks.md).
+Extract every citation key, inline claim context, author/year, title, venue, and identifier (`doi`, `eprint`, `pmid`, `url`) from `.bib` / `.tex` / Markdown. Run `python -B ./scripts/verify_citations.py --bib <file.bib>` offline first for deterministic syntax, duplicate-key, placeholder-DOI, and implausible-ID checks (`STRUCTURAL_VERIFIED` never certifies semantic entailment). Enforce the **Pre-Network Confidentiality Gate** (transmit only public IDs or sanitized public citations, never private unpublished manuscript text/secrets, and redact stored query logs). Flag incomplete or mismatched keys immediately via [bib-hygiene-and-api-checks.md](./references/bib-hygiene-and-api-checks.md).
 
 ### Step 2: Authoritative Metadata & Retraction Verification
 Follow the registry verification ladder in [citation-audit-workflow.md](./references/citation-audit-workflow.md):

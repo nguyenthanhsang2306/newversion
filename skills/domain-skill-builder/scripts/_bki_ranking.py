@@ -217,14 +217,18 @@ def _rank_candidates(
             term_cov = 1.0
 
         if intent not in ("CITATION_QUERY", "SOURCE_LOOKUP"):
-            if c.get("match_mode") in ("exact_identifier", "fts5_bm25", "json_keyword"):
+            mm = c.get("match_mode")
+            if mm in ("exact_identifier", "fts5_bm25", "json_keyword"):
                 q_bonus += 60.0 if term_cov >= 0.999 else round(35.0 * term_cov, 2)
+            elif mm in ("fts5_expanded_or", "json_expanded_or"):
+                q_bonus += round(12.0 * term_cov, 2)
             else:
                 q_bonus += round(35.0 * term_cov, 2)
             if core_set:
                 title_tokens = set(_ba._WORD_RE.findall(title_fold))
-                if core_set & title_tokens:
-                    q_bonus += 15.0
+                title_hits = len(core_set & title_tokens)
+                if title_hits:
+                    q_bonus += 15.0 + round(15.0 * (title_hits / float(len(core_set))), 2)
             if wants_example and ctype == "example":
                 q_bonus += 30.0
             if wants_algorithm and ctype == "algorithm":
@@ -262,12 +266,13 @@ def _rank_candidates(
 
 
 def _deduplicate_supplementary_candidates(ranked: list[dict[str, Any]], intent: str) -> tuple[list[dict[str, Any]], int]:
-    """Prevent duplicate external sources/mirrors from dominating retrieval results."""
+    """Prevent duplicate or near-duplicate external sources/mirrors from dominating retrieval results."""
     if intent in ("CITATION_QUERY", "SOURCE_LOOKUP"):
         return ranked, 0
     kept: list[dict[str, Any]] = []
     seen_work_keys: set[tuple[str, ...]] = set()
     seen_body_keys: set[tuple[str, str]] = set()
+    kept_supp_toks: list[tuple[str, set[str]]] = []
     dropped = 0
     for c in ranked:
         srole = str(c.get("source_role") or "")
@@ -280,12 +285,22 @@ def _deduplicate_supplementary_candidates(ranked: list[dict[str, Any]], intent: 
         norm_body = re.sub(r"\s+", " ", C.fold_vietnamese(norm_body)).strip()
         body_key = (C.sha256_bytes(norm_body.encode("utf-8"))[:16], ctype)
         work_key = (ctype, *cworks) if cworks else ()
-        if (work_key and work_key in seen_work_keys) or body_key in seen_body_keys:
+        tok_set = set(_ba._WORD_RE.findall(norm_body))
+        near_dup = False
+        if len(tok_set) >= 6:
+            for prev_type, prev_set in kept_supp_toks:
+                if prev_type == ctype:
+                    union_sz = len(tok_set | prev_set)
+                    if union_sz and (len(tok_set & prev_set) / float(union_sz)) >= 0.85:
+                        near_dup = True
+                        break
+        if (work_key and work_key in seen_work_keys) or body_key in seen_body_keys or near_dup:
             dropped += 1
             continue
         if work_key:
             seen_work_keys.add(work_key)
         seen_body_keys.add(body_key)
+        kept_supp_toks.append((ctype, tok_set))
         kept.append(c)
     return kept, dropped
 
