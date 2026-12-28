@@ -15,10 +15,10 @@ Build durable conceptual mastery from textbooks, PDFs, lecture slides, or unfami
 
 Match the learner's requested mode immediately—never force a 14-section lecture when they want a fast targeted check:
 1. **Direct Answer / Computation:** Return concise verified result (`e.g. 0x7FFFFFFF + 1 -> 0x80000000`, `5 -> 0101` 4-bit binary, `(r, d)` shape) directly without lecturing.
-2. **Guided Problem Solving (Hints Only):** Give Socratic hint #1 -> isolate exact first broken assumption -> wait for attempt before revealing full solution.
-3. **Direct Full Solution:** Present step-by-step derivation, physical/geometric intuition, and sanity verification immediately.
-4. **Hold-1-Question Quiz:** Output **one** self-contained practice question with all inputs and wait cleanly without giving away the answer.
-5. **Deep Course / Chapter Teaching:** Execute Modes A–C in [adaptive-course-dag-and-modes.md](./references/adaptive-course-dag-and-modes.md).
+2. **Guided Problem Solving / Hint Only:** Give strategic Socratic nudge #1 -> pinpoint exact earliest broken assumption -> wait for learner attempt without spoiling the answer.
+3. **Direct Full Solution / Intuitive Explain:** Present step-by-step derivation matching the requested depth (`explain_intuitively` vs full derivation), preserving original course notation and running independent checks ([verify_math.py](../math-engineering-verification/scripts/verify_math.py) or manual checks if unavailable).
+4. **Practice / Viva / Oral Quiz:** Output **one** self-contained practice or 2-minute viva probe and wait cleanly before grading.
+5. **11 Intents & Opt-In Learner Profile:** Full intent taxonomy & project-local opt-in profile (`./scripts/learner_profile.py`) live in [intent-and-learner-profile.md](./references/intent-and-learner-profile.md); **Modes A–C** in [adaptive-course-dag-and-modes.md](./references/adaptive-course-dag-and-modes.md).
 
 ## Core Teaching Modes (Phase 7 + `anything-to-course` Distilled)
 

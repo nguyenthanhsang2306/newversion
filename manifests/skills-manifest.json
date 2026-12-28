@@ -814,7 +814,7 @@
           "round3_remediation_rc3"
         ],
         "environment": "Windows-11-PS5.1-Python3.12-ModelSim2020.1 (no soffice/pdflatex/idf.py/arm-none-eabi-gcc/tiktoken/pytest)",
-        "skill_tree_sha256": "f67a814b1f9586ca25865dddaefca4dc41f77c8e00bf244659884039ab71c42f",
+        "skill_tree_sha256": "fdaaa4bc0a4c9e27d3ad77ef3c6f1a9f53c7888b11869b6c8d425fcfd7bd449a",
         "historical_candidate_sha256": "96daca5452b28e7b0cbae2607a383217f4887e1a1ae2002974eb2f465c263178",
         "test_records": [
           {
@@ -912,7 +912,7 @@
         ]
       },
       "security_status": "PASS_STATIC_LOCAL",
-      "checksum": "f67a814b1f9586ca25865dddaefca4dc41f77c8e00bf244659884039ab71c42f",
+      "checksum": "fdaaa4bc0a4c9e27d3ad77ef3c6f1a9f53c7888b11869b6c8d425fcfd7bd449a",
       "last_reviewed": "2026-12-23",
       "v5_decision": "ENHANCE",
       "lineage_notes": "Sharpen Tier-1 trigger (107 -> ~48 tokens) and add V5 progressive-disclosure & multi-skill activation budget guardrails.",
@@ -1255,7 +1255,7 @@
           "structural_layout"
         ],
         "environment": "Windows-11-PS5.1-Python3.12-ModelSim2020.1 (no soffice/pdflatex/idf.py/arm-none-eabi-gcc/tiktoken/pytest)",
-        "skill_tree_sha256": "f15c3eef9eeb7d62f945365ed003d4411e54fc345ddb2156da9a5c80bf9ee4cc",
+        "skill_tree_sha256": "9e9125728a242339d8bfd8c733b7e756d315cd0cf3bfd150bda5bf5f936afb2f",
         "historical_candidate_sha256": "f15c3eef9eeb7d62f945365ed003d4411e54fc345ddb2156da9a5c80bf9ee4cc",
         "test_records": [
           {
@@ -1312,7 +1312,7 @@
         ]
       },
       "security_status": "PASS_STATIC_LOCAL",
-      "checksum": "f15c3eef9eeb7d62f945365ed003d4411e54fc345ddb2156da9a5c80bf9ee4cc",
+      "checksum": "9e9125728a242339d8bfd8c733b7e756d315cd0cf3bfd150bda5bf5f936afb2f",
       "last_reviewed": "2026-12-22",
       "v5_decision": "ENHANCE",
       "lineage_notes": "Distill 4-phase root-cause investigation, 3-fix architectural escalation stop-rule, and fresh verification-before-completion evidence rule; decouple feature engineering to software-engineering-workflow.",
@@ -1698,7 +1698,7 @@
           "structural_layout"
         ],
         "environment": "Windows-11-PS5.1-Python3.12-ModelSim2020.1 (no soffice/pdflatex/idf.py/arm-none-eabi-gcc/tiktoken/pytest)",
-        "skill_tree_sha256": "5afafeb7c796339ad02e57f883b992dcf5c722c5b6bf4df2c934c28efe75484a",
+        "skill_tree_sha256": "01b11f2d919074ba96a6dd18dbc62d3e0708f7e8b0496874a7bb4068b412854c",
         "historical_candidate_sha256": "a46019ccf3982d14cb32881c536c61644e79abc06ed74680610fe28533bcd531",
         "test_records": [
           {
@@ -1755,7 +1755,7 @@
         ]
       },
       "security_status": "PASS_STATIC_LOCAL",
-      "checksum": "5afafeb7c796339ad02e57f883b992dcf5c722c5b6bf4df2c934c28efe75484a",
+      "checksum": "01b11f2d919074ba96a6dd18dbc62d3e0708f7e8b0496874a7bb4068b412854c",
       "last_reviewed": "2026-12-22",
       "v5_decision": "ENHANCE",
       "lineage_notes": "Distill prerequisite DAG course sequencing and 7 adaptive teaching modes (Beginner..Research, Guided vs Direct Solution, EN/VI terminology); exclude numerical proof verification (-> math-engineering-verification) and testing (-> exam-and-lab-strategist).",
@@ -1798,7 +1798,7 @@
           "structural_layout"
         ],
         "environment": "Windows-11-PS5.1-Python3.12-ModelSim2020.1 (no soffice/pdflatex/idf.py/arm-none-eabi-gcc/tiktoken/pytest)",
-        "skill_tree_sha256": "95daaa9d0cb590fdc90095a576adb893097448d173701724d6c9e893795f16c4",
+        "skill_tree_sha256": "225fc5eaad0c60c9628d7365c38774aadae60d5d29b7c9a56731711bca2ded61",
         "historical_candidate_sha256": "95daaa9d0cb590fdc90095a576adb893097448d173701724d6c9e893795f16c4",
         "test_records": [
           {
@@ -1855,7 +1855,7 @@
         ]
       },
       "security_status": "PASS_STATIC_LOCAL",
-      "checksum": "95daaa9d0cb590fdc90095a576adb893097448d173701724d6c9e893795f16c4",
+      "checksum": "225fc5eaad0c60c9628d7365c38774aadae60d5d29b7c9a56731711bca2ded61",
       "last_reviewed": "2026-12-22",
       "v5_decision": "ENHANCE",
       "lineage_notes": "Add Phase 7 active recall, spaced repetition (Anki TSV), interleaving, mistake-log taxonomy, mock exam grading rubrics, and lab checklists.",
@@ -1896,7 +1896,7 @@
           "structural_layout"
         ],
         "environment": "Windows-11-PS5.1-Python3.12-ModelSim2020.1 (no soffice/pdflatex/idf.py/arm-none-eabi-gcc/tiktoken/pytest)",
-        "skill_tree_sha256": "dae1480039aa296f9b35aa46a4a3f80b4c99a9f93ef1a2bbc94c69bc5a119cd1",
+        "skill_tree_sha256": "f804fb1d998e3afead4eae65b9ee2a0efd7cc698eb1731adc866d127a4901171",
         "historical_candidate_sha256": "59419f9ab344d02b3bbc6474e452e0a05f25bd640264274bea8fa5c0734fe0f3",
         "test_records": [
           {
@@ -1936,7 +1936,7 @@
         ]
       },
       "security_status": "PASS_STATIC_LOCAL",
-      "checksum": "dae1480039aa296f9b35aa46a4a3f80b4c99a9f93ef1a2bbc94c69bc5a119cd1",
+      "checksum": "f804fb1d998e3afead4eae65b9ee2a0efd7cc698eb1731adc866d127a4901171",
       "last_reviewed": "2026-12-22",
       "v5_decision": "ENHANCE",
       "lineage_notes": "Preserve V4.1 skill ID for backward compatibility while refactoring scope strictly to electrical/physical bring-up and bus triage, routing firmware SDK work cleanly to new esp32-firmware and stm32-firmware.",
@@ -1979,7 +1979,7 @@
           "structural_layout"
         ],
         "environment": "Windows-11-PS5.1-Python3.12-ModelSim2020.1 (no soffice/pdflatex/idf.py/arm-none-eabi-gcc/tiktoken/pytest)",
-        "skill_tree_sha256": "d474237bd6245a3d7d5e7cf347f296b8b9e2300469c4bc43fe489ac07ef82e98",
+        "skill_tree_sha256": "ff177a35e8eb45e7ca5f35f6d6d3bc45d6d476611d7861f1962b4d8ae6774551",
         "historical_candidate_sha256": "787e14fc0517cd71cb162b555c2b9ace5206eef33b30b65e8ad3e77daf30cc7a",
         "test_records": [
           {
@@ -2036,7 +2036,7 @@
         ]
       },
       "security_status": "PASS_STATIC_LOCAL",
-      "checksum": "d474237bd6245a3d7d5e7cf347f296b8b9e2300469c4bc43fe489ac07ef82e98",
+      "checksum": "ff177a35e8eb45e7ca5f35f6d6d3bc45d6d476611d7861f1962b4d8ae6774551",
       "last_reviewed": "2026-12-22",
       "v5_decision": "ENHANCE",
       "lineage_notes": "Absorbs conditional rtl-verification self-checking testbenches, Python golden co-simulation, SVA/CDC assertions, and Vivado/Quartus STA timing closure into references/ so combined RTL+verification tasks trigger one cohesive skill without split friction.",
@@ -2361,7 +2361,7 @@
           "structural_layout"
         ],
         "environment": "Windows-11-PS5.1-Python3.12-ModelSim2020.1 (no soffice/pdflatex/idf.py/arm-none-eabi-gcc/tiktoken/pytest)",
-        "skill_tree_sha256": "95584d61aa0372d5afd1a4c9b7dab4448b5c6e692e7ac140ff6b6ba0963d582f",
+        "skill_tree_sha256": "2657590528b4a102aa4af7f940891d9dce11fdc4128c9de6508fc7624ba4f3c6",
         "historical_candidate_sha256": "95584d61aa0372d5afd1a4c9b7dab4448b5c6e692e7ac140ff6b6ba0963d582f",
         "test_records": [
           {
@@ -2426,7 +2426,7 @@
         ]
       },
       "security_status": "PASS_STATIC_LOCAL",
-      "checksum": "95584d61aa0372d5afd1a4c9b7dab4448b5c6e692e7ac140ff6b6ba0963d582f",
+      "checksum": "2657590528b4a102aa4af7f940891d9dce11fdc4128c9de6508fc7624ba4f3c6",
       "last_reviewed": "2026-12-22",
       "v5_decision": "ADD",
       "lineage_notes": "User priority #1: Closes V4.1 Phase 10 gap cleanly by uniting TDD red-green-refactor, design/implementation plans, clean-code YAGNI discipline, and verification gates.",
@@ -2469,7 +2469,7 @@
           "structural_layout"
         ],
         "environment": "Windows-11-PS5.1-Python3.12-ModelSim2020.1 (no soffice/pdflatex/idf.py/arm-none-eabi-gcc/tiktoken/pytest)",
-        "skill_tree_sha256": "57c86c64576c9a72b99d3c928d3e652ddbcb98ee86f8734063cae16f0f61f379",
+        "skill_tree_sha256": "15226e670ad643eea01f86300382c1fba219fee3d3b6ef0f2a058f9d779d6d5a",
         "historical_candidate_sha256": "57c86c64576c9a72b99d3c928d3e652ddbcb98ee86f8734063cae16f0f61f379",
         "test_records": [
           {
@@ -2526,7 +2526,7 @@
         ]
       },
       "security_status": "PASS_STATIC_LOCAL",
-      "checksum": "57c86c64576c9a72b99d3c928d3e652ddbcb98ee86f8734063cae16f0f61f379",
+      "checksum": "15226e670ad643eea01f86300382c1fba219fee3d3b6ef0f2a058f9d779d6d5a",
       "last_reviewed": "2026-12-22",
       "v5_decision": "ADD",
       "lineage_notes": "User priority #2: Addresses Phase 8 rigorously, enforcing matrix dimension/domain/unit checks, counterexample search, numerical vs analytical proof distinction, and Suite B Math Teaching vs Math Verification separation.",
@@ -2569,7 +2569,7 @@
           "structural_layout"
         ],
         "environment": "Windows-11-PS5.1-Python3.12-ModelSim2020.1 (no soffice/pdflatex/idf.py/arm-none-eabi-gcc/tiktoken/pytest)",
-        "skill_tree_sha256": "aed86c022aff99da949f39c1938d52fc890997f516de2c7a3783df853d37be2c",
+        "skill_tree_sha256": "39cbd5e71a42bc7f6ca35dfe29f9d083ccb92c5ca8e060a039ddf106df8a3a83",
         "historical_candidate_sha256": "367a2576109335a9774bc8d1924afd22ec63fe15fa38c96f36b54b44e3c9d1b6",
         "test_records": [
           {
@@ -2626,7 +2626,7 @@
         ]
       },
       "security_status": "PASS_STATIC_LOCAL",
-      "checksum": "aed86c022aff99da949f39c1938d52fc890997f516de2c7a3783df853d37be2c",
+      "checksum": "39cbd5e71a42bc7f6ca35dfe29f9d083ccb92c5ca8e060a039ddf106df8a3a83",
       "last_reviewed": "2026-12-22",
       "v5_decision": "ADD",
       "lineage_notes": "User priority #3: Fills Phase 11 cleanly with ESP32/S3-CAM specifics, partition/PSRAM budgeting, crash decoding, and strict non-destructive flash/eFuse hardware gates.",
@@ -2669,7 +2669,7 @@
           "structural_layout"
         ],
         "environment": "Windows-11-PS5.1-Python3.12-ModelSim2020.1 (no soffice/pdflatex/idf.py/arm-none-eabi-gcc/tiktoken/pytest)",
-        "skill_tree_sha256": "a3d2709463221b98cfd0760204f9e158798a78ade59a12066d167d1188174d10",
+        "skill_tree_sha256": "e71a6c709daeca59a0a0d25c739fe68cbdf3bc783ac0cccc555260dc967138ca",
         "historical_candidate_sha256": "be2f5286aa68d058cc21ff1dbe72373b8ac5620a1c618fbf2be1f89652069004",
         "test_records": [
           {
@@ -2726,7 +2726,7 @@
         ]
       },
       "security_status": "PASS_STATIC_LOCAL",
-      "checksum": "a3d2709463221b98cfd0760204f9e158798a78ade59a12066d167d1188174d10",
+      "checksum": "e71a6c709daeca59a0a0d25c739fe68cbdf3bc783ac0cccc555260dc967138ca",
       "last_reviewed": "2026-12-22",
       "v5_decision": "ADD",
       "lineage_notes": "User priority #4: Fills Phase 12 cleanly; solves Suite B STM32 vs ESP32 separation, preserves USER CODE sections, validates DMA/NVIC/clock configs, and enforces zero Option-Bytes writes.",

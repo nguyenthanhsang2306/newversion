@@ -51,11 +51,13 @@ Separate static allocation from measured heap, fragmentation and stack peaks.
   for bus selection, camera/audio isolation and offline-first TinyML.
   Route exported model parity to `sim-to-real-edge-ai`.
 
+5. Add concurrency cleanly across tasks/queues/PSRAM; for ESP32-S3 CAM N16R8 see [esp32-s3-cam-n16r8-checklist.md](./references/esp32-s3-cam-n16r8-checklist.md).
+
 ## Completion evidence
 
 Record target, pin conflicts, memory margins, build command and exit,
 image and symbols, reset cause, test workload and missing measurements.
-Classify every claim across six tiers: `Assumption`, `Datasheet verified`, `Static analysis`, `Compiled`, `Simulated`, and `Hardware verified`.
+Classify every claim across the seven tiers (`DESIGN_ONLY` -> `STATIC_ANALYSIS` -> `BUILD_VERIFIED` -> `UNIT_TEST_VERIFIED` -> `SIMULATION_VERIFIED` -> `SYNTHESIS_VERIFIED` -> `HARDWARE_VERIFIED`) using `../embedded-bringup/scripts/hardware_evidence.py`.
 Never claim hardware execution or peripheral behavior without a physical board.
 Keep keys, network identifiers, raw dumps, private audio and frames local.
 Return only sanitized logs and aggregates.

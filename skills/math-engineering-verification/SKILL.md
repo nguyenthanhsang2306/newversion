@@ -40,13 +40,7 @@ Choose the relevant reference for the derivation.
 
 ## Independent verification
 
-Use [runnable checks](references/numerical-checks.md) for local Python
-experiments or translation to MATLAB. Work from the original definition.
-Use exact arithmetic when feasible. State package availability, dtype,
-conditioning, seed, tolerances and why the tolerance fits the claim.
-Compare a residual and an independent observable. Vary step or precision
-when cancellation or unstable discretization could mask an error.
-If tools are absent, show a hand check and label unexecuted code.
+Use [runnable checks](references/numerical-checks.md) or `./scripts/verify_math.py` (stdlib + optional NumPy/SymPy/SciPy probe; if unavailable, perform manual dual-method checks and label unexecuted tooling) for independent verification: work from original definitions, compare residuals/invariants (KCL/KVL, Parseval, `||Ax-b||`, domain/extraneous-root checks, exhaustive truth tables), and state precision/tolerances.
 
 ## Report evidence separately
 

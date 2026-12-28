@@ -57,6 +57,6 @@ Test low-power entry and wake with transfers active and idle.
 
 Return IOC and source discrepancies, clock calculations, pin/resource map,
 preserved regions, exact build configuration, warnings, map and memory margins.
-Classify every claim across six tiers: `Assumption`, `Datasheet verified`, `Static analysis`, `Compiled`, `Simulated`, and `Hardware verified`.
+Classify every claim across the seven verification tiers (`DESIGN_ONLY` -> `STATIC_ANALYSIS` -> `BUILD_VERIFIED` -> `UNIT_TEST_VERIFIED` -> `SIMULATION_VERIFIED` -> `SYNTHESIS_VERIFIED` -> `HARDWARE_VERIFIED`); compile success alone never proves peripheral bench timing (`HARDWARE_NOT_TESTED` unless measured).
 Never claim hardware execution without a physical board. List untested peripherals and the capture needed to close each gap.
 Redact identifiers and private data from logs and traces.

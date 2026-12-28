@@ -21,6 +21,7 @@ Thresholds calibrated offline in `rc3_threshold_sweep.json` (compact stdout + 26
 | **INCREMENTAL** | **Repeated** reads (`turn >= 2`) w/ ledger (`>= 50`L file; `>= 60` clean or `>= 20`+clutter repo files) | `read-guard --file <p> --ledger "$env:TEMP\rg.json" [--start S --end E] --format compact` or `repo-delta --root <d> --ledger "$env:TEMP\rd.json" --format compact` |
 | **RAW** | Research, LaTeX equations, DOIs/BibTeX, math derivations, explicit depth/verbatim requests | Read directly verbatim; **never** compress or truncate |
 
+- **Auto Context Levels (`plan-context`):** `DIRECT` (short Q&A) | `TARGETED` (single bug/exercise -> `read-headings`, `failure-first`) | `MULTI_SOURCE` (cross-doc/multi-file) | `DEEP` (full research/architecture); auto-selected without requiring mode flags.
 - **No extra `recommend` call** for obvious cases.
 - **No blind `--full`:** `INSUFFICIENT_EVIDENCE` means noise was omitted without `--raw-out`; rerun `--full` (or `--raw-out "$env:TEMP\raw.log"`) **only** when needed evidence is missing or requested.
 
