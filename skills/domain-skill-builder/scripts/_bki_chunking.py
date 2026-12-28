@@ -406,7 +406,7 @@ def _collect_kb_chunks(kb_dir: Path, project_root: Path) -> tuple[list[dict[str,
     for cur_root, dirnames, filenames in os.walk(kb_dir, topdown=True, followlinks=False):
         wr = Path(cur_root)
         dirnames[:] = sorted(
-            d for d in dirnames if d not in C.KB_RUNTIME_DIRS and not C.is_reparse_point(wr / d)
+            d for d in dirnames if d not in C.KB_RUNTIME_DIRS and d != "cache" and not C.is_reparse_point(wr / d)
         )
         for fn in sorted(filenames):
             fp = wr / fn

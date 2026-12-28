@@ -127,30 +127,38 @@ def _is_chunk_in_scope(chunk: dict[str, Any], scope: str, *, reg_res: dict[str, 
     return True
 
 
-def _load_live_registry_only(kb_dir: Path) -> tuple[dict[str, Any] | None, list[str]]:
-    """Load and structurally validate live source-registry.json without hashing unrelated files."""
+def _load_live_registry_snapshot(kb_dir: Path) -> tuple[dict[str, Any] | None, list[str], str]:
+    """Read, hash, parse, and validate live source-registry.json in a single atomic read."""
     reg_path = kb_dir / "source-registry.json"
     if not os.path.lexists(reg_path):
-        return None, []
+        return None, [], "MISSING"
     if C.is_reparse_point(reg_path) or not reg_path.is_file():
-        return None, ["Unsafe source-registry.json (symlink/reparse or non-file)"]
-    raw_text = ""
+        return None, ["Unsafe source-registry.json (symlink/reparse or non-file)"], "UNREADABLE"
+    raw_bytes = b""
     for attempt in range(5):
         try:
-            raw_text = reg_path.read_text(encoding="utf-8")
+            raw_bytes = reg_path.read_bytes()
             break
         except PermissionError as exc:
             if attempt == 4:
-                return None, [f"Corrupt or unreadable source-registry.json: {exc}"]
+                return None, [f"Corrupt or unreadable source-registry.json: {exc}"], "UNREADABLE"
             time.sleep(0.015 * (attempt + 1))
-        except (OSError, UnicodeDecodeError) as exc:
-            return None, [f"Corrupt or unreadable source-registry.json: {exc}"]
+        except OSError as exc:
+            return None, [f"Corrupt or unreadable source-registry.json: {exc}"], "UNREADABLE"
+    reg_sha = C.sha256_bytes(raw_bytes)
     try:
+        raw_text = raw_bytes.decode("utf-8")
         reg_data = json.loads(raw_text)
         reg_res = E.validate_source_registry_data(reg_data, project_root=None, plan_state=None)
-        return reg_res, []
-    except (json.JSONDecodeError, ValueError) as exc:
-        return None, [f"Corrupt or unreadable source-registry.json: {exc}"]
+        return reg_res, [], reg_sha
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+        return None, [f"Corrupt or unreadable source-registry.json: {exc}"], "UNREADABLE"
+
+
+def _load_live_registry_only(kb_dir: Path) -> tuple[dict[str, Any] | None, list[str]]:
+    """Load and structurally validate live source-registry.json without hashing unrelated files."""
+    reg_res, errs, _ = _load_live_registry_snapshot(kb_dir)
+    return reg_res, errs
 
 
 def _chunk_relation_sids(chunk: dict[str, Any]) -> list[str]:

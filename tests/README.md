@@ -55,6 +55,7 @@ python -m pip install pymupdf pyyaml
 | `test_v511_eval_and_migration.py` | Ma trận hồi quy Group F (`P3`): tập ID chuẩn của đủ `9/9` bộ eval (gồm `eval_91_prompts_unified.json` và `rc3_holdout_prompts.json`), miễn trừ retired giới hạn và xác thực nguồn gốc `V51_BACKUP_ZIP` | Thuần stdlib |
 | `test_v52_routing_and_coordination.py` | Kiểm thử V5.2 Phase 1: định tuyến theo ngữ cảnh & từ viết tắt Anh–Việt (`skill_router.py`), điều phối 0–2 supporting skills không vòng lặp, standalone fallback giữ safety dependencies, chống prompt injection và đánh dấu `ROUTING_UNOBSERVABLE` | Thuần stdlib |
 | `test_v52_evidence_and_retrieval.py` | Kiểm thử V5.2 Phase 2: kiểm chứng claim 8 trạng thái (`_evidence_claim_audit.py`), kiểm tra BibTeX/DOI không nâng nhầm thành semantic entailment (`verify_citations.py`), mở rộng từ viết tắt/tiếng Việt có kiểm soát (`_bki_query_expand.py`), khử trùng lặp nguồn phụ và cache retrieval hủy hiệu lực theo hash | Thuần stdlib |
+| `test_v52_r1_remediation.py` | Hồi quy bắt buộc đóng Codex Round 1 (`R1-G01..R1-G15`): bảo toàn live safety warning trước dedup, cache race/tamper/containment/Git privacy, chống prompt injection trên explicit routing, phủ định EN/VI & extension, polarity/SI-case/multi-quantity/BibTeX strict parser, parity FTS5/JSON và V5.2 eval lock/budget | Thuần stdlib |
 
 ## Các bài test KHÔNG đóng gói / `NOT TESTED` / `BLOCKED` trong bản standalone
 

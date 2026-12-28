@@ -29,7 +29,12 @@ UPSTREAM_BODY_EXEMPTIONS: frozenset[str] = frozenset(
 MODULARIZED_PYTHON_DIRS: tuple[Path, ...] = (
     Path("skills/domain-skill-builder/scripts"),
     Path("skills/token-budget-guard/scripts"),
+    Path("skills/citation-verification/scripts"),
+    Path("skills/first-principles-tutor/scripts"),
+    Path("skills/math-engineering-verification/scripts"),
+    Path("skills/embedded-bringup/scripts"),
     Path("examples/domain-skill-builder-demos"),
+    Path("tools"),
 )
 
 # Shared core / monolithic utilities kept whole where splitting raises regression risk > benefit
@@ -41,6 +46,7 @@ LEGACY_UNSPLIT_SCRIPTS: frozenset[str] = frozenset(
         "skills/domain-skill-builder/scripts/git_privacy.py",
         "skills/domain-skill-builder/scripts/inspect_workspace.py",
         "skills/domain-skill-builder/scripts/validate_generated_skills.py",
+        "tools/update_release_metadata.py",
     }
 )
 
@@ -210,6 +216,19 @@ def audit_budgets(
                 violations.append(f"{rel} exceeds split test limit: {size} B >= {max_module_bytes} B")
             split_test_rows.append({"path": rel, "bytes": size, "status": status})
 
+    v52_test_rows: list[dict[str, Any]] = []
+    if tests_dir.exists():
+        for tp in sorted(tests_dir.glob("test_v52_*.py")):
+            if _is_reparse_point(tp):
+                raise RuntimeError(f"Reparse point refused: {tp}")
+            rel = tp.relative_to(root_abs).as_posix()
+            size = tp.stat().st_size
+            ok = size < max_module_bytes
+            status = "PASS" if ok else "FAIL_SIZE"
+            if not ok:
+                violations.append(f"{rel} exceeds V5.2 test size limit: {size} B >= {max_module_bytes} B")
+            v52_test_rows.append({"path": rel, "bytes": size, "status": status})
+
     return {
         "schema_version": "1.0.0",
         "root": str(root_abs),
@@ -218,12 +237,14 @@ def audit_budgets(
         "skills_checked": len(skill_rows),
         "modules_checked": len(module_rows),
         "split_tests_checked": len(split_test_rows),
+        "v52_tests_checked": len(v52_test_rows),
         "warnings": warnings,
         "violations": violations,
         "passed": len(violations) == 0,
         "skills": skill_rows,
         "modules": module_rows,
         "split_tests": split_test_rows,
+        "v52_tests": v52_test_rows,
     }
 
 

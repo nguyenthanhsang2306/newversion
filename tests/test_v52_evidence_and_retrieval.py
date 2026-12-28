@@ -40,8 +40,8 @@ class TestV52EvidenceAndCitationAudit(unittest.TestCase):
 
         # 3. Missing section locator
         r3 = EV.audit_claim_against_evidence(
-            claim_id="C03", claim_text="Hyperparameter alpha=0.25", source_id="SRC-03",
-            metadata={"available_sections": ["Abstract", "Section 1"], "claimed_locator": "Appendix C"},
+            claim_id="C03", claim_text="Dropout probability p=0.15", source_id="SRC-03",
+            metadata={"available_sections": ["Introduction", "Method"], "claimed_locator": "Section 9"},
         )
         self.assertEqual(r3["verification_status"], "INSUFFICIENT_EVIDENCE")
 
@@ -93,9 +93,9 @@ class TestV52EvidenceAndCitationAudit(unittest.TestCase):
         )
         self.assertEqual(r10["verification_status"], "CONTRADICTED")
 
-        # 10. Missing sample size / n=1 zero variance
+        # 10. Missing sample size / n=1 statistical claim
         r11 = EV.audit_claim_against_evidence(
-            claim_id="C11", claim_text="Zero variance across runs.", source_id="SRC-11",
+            claim_id="C11", claim_text="Statistically significant std reduction observed.", source_id="SRC-11",
             metadata={"n_runs": 1},
         )
         self.assertEqual(r11["verification_status"], "INSUFFICIENT_EVIDENCE")
@@ -336,18 +336,25 @@ class TestV52LocalRetrievalAndCache(unittest.TestCase):
             proj = Path(td) / "proj_cache"
             self._build_fixture_kb(proj)
             BKI.build_index(proj)
-            cache_f = Path(td) / "ret_cache.json"
+            # Cache MUST stay strictly contained under .domain-kb/cache/retrieval/
+            cache_dir = proj / ".domain-kb" / "cache" / "retrieval"
+            cache_f = cache_dir / "ret_cache.json"
 
-            r1 = BKI.search_index(proj, "GPIOA->MODER", scope="local_first", use_cache=True, cache_path=cache_f)
+            r1 = BKI.search_index(proj, "GPIOA->MODER", scope="local_first", use_cache=True, cache_path=cache_f, allow_unexcluded=True)
             self.assertFalse(r1.get("cache_hit", False))
             self.assertEqual(r1["answerability"], "ANSWERABLE")
 
-            r2 = BKI.search_index(proj, "GPIOA->MODER", scope="local_first", use_cache=True, cache_path=cache_f)
+            r2 = BKI.search_index(proj, "GPIOA->MODER", scope="local_first", use_cache=True, cache_path=cache_f, allow_unexcluded=True)
             self.assertTrue(r2.get("cache_hit", False))
+
+            # Verify plaintext query/snippet leakage is NOT stored on disk
+            raw_cache_txt = cache_f.read_text(encoding="utf-8")
+            self.assertNotIn("GPIOA->MODER", raw_cache_txt)
+            self.assertIn("candidate_refs", raw_cache_txt)
 
             # Mutate local source file on disk WITHOUT rebuilding index -> cache MUST invalidate immediately!
             (proj / "docs" / "hw_notes.md").write_text("# Hardware Spec\nChanged to 1.8V I/O!\n", encoding="utf-8")
-            r3 = BKI.search_index(proj, "GPIOA->MODER", scope="local_first", use_cache=True, cache_path=cache_f)
+            r3 = BKI.search_index(proj, "GPIOA->MODER", scope="local_first", use_cache=True, cache_path=cache_f, allow_unexcluded=True)
             self.assertFalse(r3.get("cache_hit", False))
             self.assertEqual(r3["answerability"], "STALE_EVIDENCE")
 
@@ -358,7 +365,7 @@ class TestV52LocalRetrievalAndCache(unittest.TestCase):
             idx_obj = json.loads(idx_p.read_text(encoding="utf-8"))
             idx_obj["schema_version"] = "1.0.0"
             idx_p.write_text(json.dumps(idx_obj), encoding="utf-8")
-            r4 = BKI.search_index(proj, "GPIOA->MODER", scope="local_only", force_fallback=True, use_cache=True, cache_path=cache_f)
+            r4 = BKI.search_index(proj, "GPIOA->MODER", scope="local_only", force_fallback=True, use_cache=True, cache_path=cache_f, allow_unexcluded=True)
             self.assertEqual(r4["answerability"], "INDEX_REBUILD_REQUIRED")
             self.assertFalse(r4.get("cache_hit", False))
 

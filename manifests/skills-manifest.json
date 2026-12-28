@@ -3048,7 +3048,7 @@
           "structural_layout"
         ],
         "environment": "Windows-11-PS5.1-Python3.12-ModelSim2020.1 (no soffice/pdflatex/idf.py/arm-none-eabi-gcc/tiktoken/pytest)",
-        "skill_tree_sha256": "8fca00f28a8da32ef4e6ea52878d64757e3fc5f026b3c343eaa79fb26896a73f",
+        "skill_tree_sha256": "c22447ecc7e3c8cc9608904b0b656a11765903ffebbc43711bdb083734103186",
         "historical_candidate_sha256": "ad85a24260b64dd2c9bb0676c9460029b5f7b2c644342b7afe73ba4f0ce568ca",
         "test_records": [
           {
@@ -3088,7 +3088,7 @@
         ]
       },
       "security_status": "PASS_STATIC_LOCAL",
-      "checksum": "8fca00f28a8da32ef4e6ea52878d64757e3fc5f026b3c343eaa79fb26896a73f",
+      "checksum": "c22447ecc7e3c8cc9608904b0b656a11765903ffebbc43711bdb083734103186",
       "last_reviewed": "2026-12-22",
       "v5_decision": "ADD",
       "lineage_notes": "Laser-focused triggers (.bib/DOI/claim entailment) allow zero-overhead inclusion in research/paper presets while isolating strict zero-fabrication citation rules.",
@@ -3209,7 +3209,7 @@
           "eval_64_locked_integrity"
         ],
         "environment": "Windows-11-PS5.1-Python3.12-Node24 (no soffice/pdflatex/idf.py/arm-none-eabi-gcc/tiktoken/pytest/jsonschema)",
-        "skill_tree_sha256": "8af89ffd8938c6e3c536367fed8278afd11a9b201ea8b482809e1ec1cbea7f48",
+        "skill_tree_sha256": "f9fa9e3fe6d4a17f893256e982219536882c3bea0a10af121b87da3f0030eb03",
         "test_records": [
           {
             "scope": "structural_hash_domain_builder",
@@ -3246,7 +3246,7 @@
         ]
       },
       "security_status": "PASS_STATIC_LOCAL",
-      "checksum": "8af89ffd8938c6e3c536367fed8278afd11a9b201ea8b482809e1ec1cbea7f48",
+      "checksum": "f9fa9e3fe6d4a17f893256e982219536882c3bea0a10af121b87da3f0030eb03",
       "last_reviewed": "2026-12-24",
       "v5_decision": "ADD",
       "lineage_notes": "Clean-room autonomous domain research, Local-First knowledge policy, Findings 01-05 & LF-01..LF-05 hardening (citation-driven authority, mixed provenance separation/exclusion, statement-level primary checks, CLI required primary topics, gap-ID resolution & off-topic exclusion), Schema 2.2.0 SQLite FTS5 + Vietnamese folding + JSON fallback, three-way user-edit preservation, and project-local skill generation. Keeps all 33 existing skills untouched.",
