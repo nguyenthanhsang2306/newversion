@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -132,12 +134,193 @@ def _load_live_registry_only(kb_dir: Path) -> tuple[dict[str, Any] | None, list[
         return None, []
     if C.is_reparse_point(reg_path) or not reg_path.is_file():
         return None, ["Unsafe source-registry.json (symlink/reparse or non-file)"]
+    raw_text = ""
+    for attempt in range(5):
+        try:
+            raw_text = reg_path.read_text(encoding="utf-8")
+            break
+        except PermissionError as exc:
+            if attempt == 4:
+                return None, [f"Corrupt or unreadable source-registry.json: {exc}"]
+            time.sleep(0.015 * (attempt + 1))
+        except (OSError, UnicodeDecodeError) as exc:
+            return None, [f"Corrupt or unreadable source-registry.json: {exc}"]
     try:
-        reg_data = json.loads(reg_path.read_text(encoding="utf-8"))
+        reg_data = json.loads(raw_text)
         reg_res = E.validate_source_registry_data(reg_data, project_root=None, plan_state=None)
         return reg_res, []
-    except (OSError, json.JSONDecodeError, ValueError) as exc:
+    except (json.JSONDecodeError, ValueError) as exc:
         return None, [f"Corrupt or unreadable source-registry.json: {exc}"]
+
+
+def _chunk_relation_sids(chunk: dict[str, Any]) -> list[str]:
+    """Return deduplicated source IDs referenced or linked by chunk."""
+    out: list[str] = []
+    seen: set[str] = set()
+    for field in ("source_ids", "primary_source_ids", "linked_primary_source_ids"):
+        for raw in chunk.get(field) or ():
+            s = str(raw or "").strip()
+            if s and s not in seen:
+                seen.add(s)
+                out.append(s)
+    return out
+
+
+def _assess_registry_safety_status(
+    reg_res: dict[str, Any] | None,
+    reg_load_errs: list[str],
+    indexed_source_hashes: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Determine whether live safety registry state can be verified reliably."""
+    if reg_load_errs:
+        return {
+            "verified": False,
+            "can_read_sources": False,
+            "status": "UNVERIFIED_REGISTRY_CORRUPT",
+            "detail": reg_load_errs[0],
+        }
+    if reg_res is None:
+        if indexed_source_hashes:
+            return {
+                "verified": False,
+                "can_read_sources": False,
+                "status": "UNVERIFIED_REGISTRY_MISSING",
+                "detail": "source-registry.json missing after index build; safety state cannot be verified",
+            }
+        return {
+            "verified": True,
+            "can_read_sources": False,
+            "status": "NO_REGISTRY_LOCAL_NOTES",
+            "detail": "",
+        }
+    if not reg_res.get("valid", False):
+        errs = [str(e) for e in (reg_res.get("errors") or [])[:2] if e]
+        return {
+            "verified": False,
+            "can_read_sources": False,
+            "status": "UNVERIFIED_REGISTRY_INVALID",
+            "detail": "; ".join(errs) or "source-registry.json validation failed",
+        }
+    return {
+        "verified": True,
+        "can_read_sources": True,
+        "status": "VERIFIED",
+        "detail": "",
+    }
+
+
+def _format_live_source_safety_warning(sid: str, src: dict[str, Any]) -> str:
+    """Format a concise live safety warning from source registry metadata."""
+    cd = src.get("conflict_details") if isinstance(src.get("conflict_details"), dict) else {}
+    reason = str(
+        cd.get("reason")
+        or cd.get("summary")
+        or src.get("limitations")
+        or src.get("title")
+        or "safety constraint override"
+    ).strip()
+    return f"SAFETY_OVERRIDE_REQUIRED ({sid}): {reason}"[:240]
+
+
+def _reconcile_chunk_live_safety(
+    chunk: dict[str, Any],
+    reg_res: dict[str, Any] | None,
+    *,
+    include_related_safety: bool = False,
+) -> dict[str, Any]:
+    """Recompute chunk conflict_status, has_safety_warning, and linked_primary_source_ids from live registry."""
+    if reg_res is None:
+        return chunk
+    src_map = reg_res.get("sources_by_id", {})
+    rel_path = str(chunk.get("rel_path") or "")
+    body_text = str(chunk.get("_body") or chunk.get("body") or "")
+    is_meta = bool(chunk.get("is_metadata_only", False))
+    direct_sids = _direct_chunk_source_ids(chunk, reg_res)
+
+    if is_meta:
+        live_conflict = "NONE"
+        live_safety = False
+    else:
+        live_conflict = "UNRESOLVED_DISPUTE" if (rel_path.lower() == "conflicts.md" or "[CONFLICT]" in body_text) else "NONE"
+        m_cs = _ba._CONFLICT_STATUS_DIRECTIVE_RE.search(body_text)
+        if m_cs:
+            cand_cs = m_cs.group(1).upper()
+            if cand_cs in C.CONFLICT_STATUSES and _ba._CONFLICT_SEVERITY.get(cand_cs, 0) > _ba._CONFLICT_SEVERITY.get(live_conflict, 0):
+                live_conflict = cand_cs
+        live_safety = "[SAFETY WARNING]" in body_text
+
+    for sid in direct_sids:
+        src = src_map.get(sid)
+        if not src:
+            continue
+        cs = str(src.get("conflict_status") or "NONE")
+        if _ba._CONFLICT_SEVERITY.get(cs, 0) > _ba._CONFLICT_SEVERITY.get(live_conflict, 0):
+            live_conflict = cs
+        if _ba._is_source_safety_active(src):
+            live_safety = True
+
+    if include_related_safety and direct_sids:
+        for rsid in _ba._expand_related_safety_source_ids(set(direct_sids), src_map):
+            rsrc = src_map.get(rsid)
+            if not rsrc:
+                continue
+            if _ba._is_source_safety_active(rsrc):
+                live_safety = True
+                if _ba._CONFLICT_SEVERITY.get("SAFETY_OVERRIDE_REQUIRED", 0) > _ba._CONFLICT_SEVERITY.get(live_conflict, 0):
+                    live_conflict = "SAFETY_OVERRIDE_REQUIRED"
+
+    valid_ids = set(src_map.keys())
+    live_linked = list(chunk.get("linked_primary_source_ids") or [])
+    if str(chunk.get("source_role") or "").startswith("SUPPLEMENTARY_") or any(
+        str((src_map.get(sid) or {}).get("source_role") or "").startswith("SUPPLEMENTARY_") for sid in direct_sids
+    ):
+        recomputed_linked: list[str] = []
+        for sid in direct_sids:
+            src = src_map.get(sid)
+            if not src or not str(src.get("source_role") or "").startswith("SUPPLEMENTARY_"):
+                continue
+            explicit_pri = set(_ba._extract_source_link_ids(src, fields=("primary_source_ids",), valid_ids=valid_ids))
+            for psid in _ba._extract_source_link_ids(src, fields=("primary_source_ids", "conflict_with"), valid_ids=valid_ids):
+                target = src_map.get(psid)
+                if (psid in explicit_pri or (target and E.is_valid_primary_source(target))) and psid not in recomputed_linked:
+                    recomputed_linked.append(psid)
+        live_linked = recomputed_linked
+
+    live_lim: str | None = None
+    if is_meta and len(direct_sids) == 1 and direct_sids[0] in src_map:
+        live_lim = C.redact_sensitive_text(str(src_map[direct_sids[0]].get("limitations") or "")).strip()
+
+    def _apply_meta_text(text: str) -> str:
+        res_t = re.sub(r"(Conflict:\s*)[A-Z0-9_]+", lambda m: m.group(1) + live_conflict, text)
+        if live_lim is not None and "\nLimitations:" in res_t:
+            res_t = re.sub(
+                r"\nLimitations:.*\Z",
+                lambda _m: f"\nLimitations: {live_lim}" if live_lim else "\nLimitations:",
+                res_t,
+                flags=re.S,
+            )
+        return res_t
+
+    cur_body = str(chunk.get("body") or chunk.get("_body") or "")
+    meta_body_changed = bool(live_lim is not None and cur_body and _apply_meta_text(cur_body) != cur_body)
+    changed = (
+        live_conflict != str(chunk.get("conflict_status") or "NONE")
+        or live_safety != bool(chunk.get("has_safety_warning", False))
+        or live_linked != list(chunk.get("linked_primary_source_ids") or [])
+        or meta_body_changed
+    )
+    if not changed:
+        return chunk
+    out = dict(chunk)
+    out["conflict_status"] = live_conflict
+    out["has_safety_warning"] = live_safety
+    out["linked_primary_source_ids"] = live_linked
+    out["live_safety_reconciled"] = True
+    if is_meta:
+        for bf in ("body", "_body", "snippet"):
+            if isinstance(out.get(bf), str):
+                out[bf] = _apply_meta_text(out[bf])
+    return out
 
 
 def _check_live_source_state(
@@ -360,16 +543,19 @@ def _detect_chunk_live_source_drift(
     """Return live source drift entries for sources directly cited by this chunk (never linked_primary_source_ids)."""
     direct_sids = _direct_chunk_source_ids(chunk, reg_res)
     posture = str(chunk.get("evidence_posture") or "")
+    idx_map = indexed_source_hashes if isinstance(indexed_source_hashes, dict) else {}
     if reg_load_errs:
-        if direct_sids or posture == "VERIFIED_ELIGIBLE":
-            return [{"source_id": direct_sids[0] if direct_sids else "*", "reason": "registry_corrupt_or_unreadable", "detail": reg_load_errs[0]}]
-        return []
+        return [{"source_id": direct_sids[0] if direct_sids else "*", "reason": "registry_corrupt_or_unreadable", "detail": reg_load_errs[0]}]
+    if reg_res is None and bool(idx_map):
+        return [{"source_id": direct_sids[0] if direct_sids else "*", "reason": "registry_missing", "detail": "source-registry.json missing after index build"}]
+    if reg_res is not None and not reg_res.get("valid", False):
+        errs = [str(e) for e in (reg_res.get("errors") or [])[:2] if e]
+        return [{"source_id": direct_sids[0] if direct_sids else "*", "reason": "registry_invalid", "detail": "; ".join(errs) or "source-registry.json validation failed"}]
 
     if not direct_sids:
         return []
 
     stored_set = {str(s) for s in (chunk.get("source_ids") or []) if str(s)}
-    idx_map = indexed_source_hashes if isinstance(indexed_source_hashes, dict) else {}
     drifts: list[dict[str, str]] = []
     for sid in direct_sids:
         st = _check_live_source_state(

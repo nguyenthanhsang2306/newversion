@@ -1,12 +1,12 @@
 # Hướng dẫn nhanh trong 5 phút (`QUICKSTART.md`)
 
-Tài liệu này giúp bạn dùng **Personal AI Skills Library `V5.1-Hardened`** *(35 skills, 26 canonical presets)* mà không cần nhớ nhiều lệnh. Mọi ví dụ đều đã đối chiếu với tham số thực tế của `use-skills.ps1`.
+Tài liệu này giúp bạn dùng **Personal AI Skills Library `V5.1.1-Hardened`** *(34 skills, 25 canonical presets)* mà không cần nhớ nhiều lệnh. Mọi ví dụ đều đã đối chiếu với tham số thực tế của `use-skills.ps1`.
 
 ---
 
 ## 1. Thư viện này là gì?
 
-Đây là bộ **35 kỹ năng (Agent Skills)** và **26 preset** dùng cho **Codex CLI** và **Antigravity**, được cài **cục bộ vào từng project** (`<Project>\.agents\skills\`). Thư viện dùng **tiếng Anh kỹ thuật cho hướng dẫn nội bộ** và **mặc định trả lời bằng tiếng Việt**: `.agents\rules\language-policy.md` nhận chính sách ngôn ngữ cho Antigravity, còn `AGENTS.md` (cả Codex CLI & Antigravity) nhận khối chính sách ngôn ngữ kèm bảng điều tuyến `policies/skill-routing.md` khi project chưa có `AGENTS.md` riêng. Nếu project đã có `AGENTS.md` do bạn tự quản lý, installer **không bao giờ ghi đè** (bạn có thể tự sao chép bảng trong `policies/skill-routing.md` vào nếu muốn).
+Đây là bộ **34 kỹ năng (Agent Skills)** và **25 preset** dùng cho **Codex CLI** và **Antigravity**, được cài **cục bộ vào từng project** (`<Project>\.agents\skills\`). Thư viện dùng **tiếng Anh kỹ thuật cho hướng dẫn nội bộ** và **mặc định trả lời bằng tiếng Việt**: `.agents\rules\language-policy.md` nhận chính sách ngôn ngữ cho Antigravity, `.agents\policies\skill-routing.md` lưu bảng điều tuyến `policies/skill-routing.md` để nạp **theo nhu cầu** (không làm phình ngữ cảnh luôn nạp), còn `AGENTS.md` (cả Codex CLI & Antigravity) giữ kích thước gọn nhẹ (`~1.5 KB`) khi project chưa có `AGENTS.md` riêng. Nếu project đã có `AGENTS.md` do bạn tự quản lý, installer **không bao giờ ghi đè** (vẫn cài `.agents\rules\language-policy.md` và `.agents\policies\skill-routing.md`).
 
 ## 2. Cách tải về
 
@@ -56,11 +56,8 @@ Hoặc chọn mục **`1`** / **`2`** trong menu tương tác.
 ## 6. Cách chọn preset
 
 ```powershell
-# Liệt kê 26 canonical presets, 16 aliases và 11 preset V4.1 legacy
+# Liệt kê 25 canonical presets, 14 aliases và 11 preset V4.1 legacy
 .\use-skills.ps1 -ListPresets
-
-# Tự động hóa Android qua USB ADB, WAL optimize/restore an toàn & Frida/AVD hợp lệ (alias: android, adb)
-.\use-skills.ps1 -Preset android-ops -Target "D:\DuAn\AndroidOps" -Preview
 
 # Tự nghiên cứu & sinh bộ skill/KB cục bộ cho môn học hoặc project mới (QUICK / STANDARD mặc định / DEEP)
 .\use-skills.ps1 -Preset domain-builder -Target "D:\HocTap\DigitalLogic" -Preview
@@ -171,7 +168,8 @@ Bỏ `-Preview` khi bạn đã hài lòng với danh sách file dự kiến:
 | `running scripts is disabled on this system` | Chính sách ExecutionPolicy mặc định | Chạy `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` (chỉ có hiệu lực trong cửa sổ PowerShell hiện tại). |
 | `SECURITY: -Global is disabled` | Thư viện chặn cứng cài đặt toàn cục | Luôn truyền `-Target "<duong-dan-project>"`. |
 | `PyYAML is required` khi chạy `-Info` | Python đang thiếu gói `pyyaml` | Dùng mục **`3`** trong menu (đọc từ manifest không cần Python) hoặc cài `pip install pyyaml` trong venv. |
-| `CONFLICT: unmanaged ...` | Có sẵn thư mục skill cùng tên không do thư viện quản lý | Đổi tên hoặc sao lưu thủ công; chỉ dùng `-Force` nếu muốn installer sao lưu rồi ghi đè. |
+| `CONFLICT: unmanaged ...` | Có sẵn thư mục skill cùng tên không do thư viện quản lý | Đổi tên hoặc sao lưu thủ công; chỉ dùng `-Force` cho thư mục skill (lưu ý `-Force` **không** ghi đè `AGENTS.md` đã chỉnh sửa). |
+| `MIGRATION [RETIRED]: android-adb-device-ops` | Nâng cấp từ project `V5.1` từng cài Android skill đã nghỉ hưu | File Android & ledger cũ được giữ nguyên an toàn; skill active/policy vẫn nâng cấp. Dùng `-Remove android-adb-device-ops` nếu muốn gỡ chủ động. |
 | `Skipping shared/linked Git metadata` | Project là Git linked worktree | Thêm `-AllowSharedGitExclude` nếu muốn cập nhật `.git/info/exclude` dùng chung. |
 | `ReparsePoint (symlink/junction) refused` | Đường dẫn đích hoặc nguồn chứa symlink/junction | Trỏ `-Target` đến thư mục vật lý thật (không qua junction/symlink). |
 | Chữ tiếng Việt lỗi font trong terminal | Terminal cũ không bật UTF-8 | Dùng Windows Terminal hoặc chạy `[Console]::OutputEncoding = [Text.Encoding]::UTF8`. |

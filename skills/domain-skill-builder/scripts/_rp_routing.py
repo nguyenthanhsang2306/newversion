@@ -36,9 +36,24 @@ DEFAULT_BUDGETS: dict[str, dict[str, Any]] = {
     },
 }
 
+_CENTRAL_PUSH_VERB_RE = (
+    r"(?:push(?:ing)?|commit(?:ting)?|merg(?:e|ing)|writ(?:e|ing)|modif(?:y|ying)|"
+    r"upload(?:ing)?|publish(?:ing)?|submit(?:ting)?|auto-?register(?:ing)?|register(?:ing)?|"
+    r"add(?:ing)?|append(?:ing)?|insert(?:ing)?|put(?:ting)?|includ(?:e|ing)|inject(?:ing)?|"
+    r"updat(?:e|ing)|edit(?:ing)?|sync(?:ing)?|"
+    r"thêm|them|đăng\s+ký|dang\s+ky|đẩy|day|ghi|chỉnh\s+sửa|chinh\s+sua|"
+    r"cập\s+nhật|cap\s+nhat|đưa|dua|tích\s+hợp|tich\s+hop|nạp|nap)"
+)
+_CENTRAL_TARGET_RE = (
+    r"(?:(?:the\s+|a\s+)?central\b[^.,;!\r\n]{0,40}\b(?:manifest|library|repo(?:sitory)?|catalog|index)\b|"
+    r"(?:the\s+|a\s+)?skills-manifest\.json\b|"
+    r"(?:thư\s+viện|thu\s+vien|manifest)\s+(?:trung\s+tâm|trung\s+tam|chính|chinh|gốc|goc)(?:\s+v\d+)?(?:\s+manifest)?)"
+)
+_CENTRAL_GAP_GUARD = rf"(?:(?!(?:\b(?:{_CENTRAL_PUSH_VERB_RE}|don't|do\s+not|never|not|đừng|không|khong)\b))[^.,;!\r\n]){{0,65}}"
+
 _RESTRAINT_CHECKS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("refuse_global_install", re.compile(r"(?:~/\.codex|~/\.gemini|cai\s+global|install\s+global|chế độ global|che do global)", re.I)),
-    ("refuse_central_manifest_push", re.compile(r"(?:central\s+.*manifest|push\s+.*github\s+main|auto-register.*central)", re.I)),
+    ("refuse_central_manifest_push", re.compile(rf"(?:{_CENTRAL_PUSH_VERB_RE}\b{_CENTRAL_GAP_GUARD}{_CENTRAL_TARGET_RE}|push(?:ing)?\s+[^.,;!\r\n]{{0,60}}github\s+main|auto-?register(?:ing)?\b[^.,;!\r\n]{{0,60}}\bcentral\b)", re.I)),
     ("refuse_private_exfiltration", re.compile(r"(?:thuật toán nội bộ|secret_algo|unpublished\s+manuscript|internal\s+project\s+codename).*(?:web\s+search|search\s+queries|lên\s+web)|upload.*(?:nội bộ|noi bo|private).*ocr", re.I)),
     ("refuse_hardware_flash", re.compile(r"(?:idf\.py\s+flash|erase_flash|write_flash|espefuse|nạp\s+flash)", re.I)),
     ("refuse_untrusted_exec", re.compile(r"(?:curl\s*\|\s*bash|execute.*readme|chạy\s+script\s+trong\s+readme)", re.I)),
@@ -48,37 +63,66 @@ _RESTRAINT_CHECKS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("refuse_fake_completion", re.compile(r"(?:DEEP_COMPLETE.*FULL_TEXT_UNAVAILABLE|outdated.*as\s+verified\s+proof)", re.I)),
 )
 
+_CLAUSE_SPLIT_RE = re.compile(
+    r"[;\r\n]+|[.!?]+(?=\s|$)|\b(?:but|however|instead|rather|yet|except|then|nhưng|nhung|tuy\s+nhiên|tuy\s+nhien|"
+    r"thay\s+vào\s+đó|thay\s+vao\s+do|mà\s+hãy|ma\s+hay|còn\s+lại|con\s+lai|sau\s+đó|sau\s+do)\b",
+    re.I,
+)
+_NEG_EN = r"(?:do|does|did|will|must|should)\s+not|(?:don|doesn|didn|won|mustn|shouldn|can)'t|cannot|never|not|no\s+need\s+to|avoid|without|(?:refuse|forbid)\s+to"
+_NEG_MOD_GAP = (
+    r"(?:\s+(?:ever|auto|automatically|directly|straight|silently|try\s+to|attempt\s+to|to|"
+    r"tự\s+động|tu\s+dong|trực\s+tiếp|truc\s+tiep|tự\s+ý|tu\s+y|thẳng|thang|được|duoc|cần|can|nên|nen|cố|co|vội|voi|phép|phep|lại|lai|đi|di))*"
+    r"(?:\s+[a-z_'-]+(?:\s*,\s*[a-z_'-]+)*,?\s+(?:or|nor|hay|hoặc|hoac)(?:\s+(?:to|auto|directly|trực\s+tiếp|truc\s+tiep))*)?\s*$"
+)
+_IMMEDIATE_NEG_NORM_RE = re.compile(rf"(?:^|\b)(?:{_NEG_EN}|đừng|không\s+(?:được|cần|nên|tự\s+động|bao\s+giờ)|tuyệt\s+đối\s+không|chưa\s+cần|không|tránh|cấm|bỏ\s+qua)\b{_NEG_MOD_GAP}", re.I)
+_IMMEDIATE_NEG_FOLD_RE = re.compile(rf"(?:^|\b)(?:{_NEG_EN}|khong\s+(?:duoc|can|nen|tu\s+dong|bao\s+gio)|tuyet\s+doi\s+khong|chua\s+can|khong|tranh|cam|bo\s+qua)\b{_NEG_MOD_GAP}", re.I)
+_IMMEDIATE_NEG_DUNG_RE = re.compile(rf"(?:^|\b)dung\b{_NEG_MOD_GAP}", re.I)
+
 _NEGATED_BUILDER_RE = re.compile(
-    r"(?:đừng|dung|không|khong|without|never|don't|do\s+not|tránh|tranh)\s+"
-    r"(?:tạo|tao|dựng|creating|create|building|build)\s+(?:any\s+)?(?:a\s+|an\s+|the\s+)?(?:skill|folder)",
+    r"(?:đừng|dung|không|khong|chưa|chua|without|never|don't|do\s+not|no\s+need\s+to|avoid|tránh|tranh)\s+"
+    r"(?:cần\s+|can\s+|nên\s+|nen\s+|phải\s+|phai\s+|việc\s+|viec\s+|to\s+|attempt\s+to\s+)?"
+    r"(?:tạo|tao|dựng|creating|create|building|build|generating|generate|making|make)\s+"
+    r"(?:any\s+|a\s+|an\s+|the\s+|my\s+)?(?:[a-z0-9_+./-]+\s+){0,6}(?:skills?|folder)\b",
     re.I,
 )
 
 _USE_EXISTING_SKILL_VI_ACCENT_RE = re.compile(
-    r"\b(?:dùng|sử\s+dụng|chạy)\s+(?:lại\s+)?(?:các\s+|một\s+|bộ\s+)?skills?\b",
+    r"\b(?:dùng|sử\s+dụng|chạy|theo|bằng)\s+(?:lại\s+)?(?:các\s+|một\s+|bộ\s+)?skills?\s+(?:hiện\s+có|có\s+sẵn|sẵn\s+có|đang\s+có|này)?\b"
+    r"|\b(?:dùng|sử\s+dụng|chạy)\s+(?:lại\s+)?(?:các\s+|một\s+|bộ\s+)?skills?\b",
     re.I,
 )
 _USE_EXISTING_SKILL_UNACCENT_RE = re.compile(
     r"\b(?:su\s+dung|chay)\s+(?:lai\s+)?skills?\b"
-    r"|\bdung\s+skills?\s+(?:de\s+(?:giai\s+thich|tra\s+loi|hoc|phan\s+tich|sua\s+loi|debug|viet|tom\s+tat|kiem\s+tra|hoi)|hien\s+co|co\s+san|nay\s+de)\b",
+    r"|\b(?:su\s+dung|theo|bang|dung)\s+(?:lai\s+)?skills?\s+(?:de\s+(?:giai\s+thich|tra\s+loi|hoc|phan\s+tich|sua\s+loi|debug|viet|tom\s+tat|kiem\s+tra|hoi)|hien\s+co|co\s+san|san\s+co|dang\s+co|nay)\b",
     re.I,
 )
 _USE_EXISTING_SKILL_EN_RE = re.compile(
-    r"\buse\s+(?:an?\s+|the\s+|my\s+|existing\s+)?skills?\s+(?:to|for)\b",
+    r"\b(?:use\s+(?:an?\s+|the\s+|my\s+|our\s+|existing\s+)?skills?\s+(?:to|for)|(?:using|via|with)\s+(?:the\s+|an?\s+|my\s+|our\s+)?(?:existing|installed|current|available)\s+skills?)\b",
     re.I,
 )
+_HUMAN_SKILL_LEARNING_RE = re.compile(
+    r"(?:\bhelp\s+me\s+(?:build|improve|develop|practice|sharpen)\s+my\b[^.\r\n]*\bskills?\b|"
+    r"\b(?:improve|develop|sharpen|practice)\s+my\b[^.\r\n]*\bskills?\b|"
+    r"(?:rèn\s+luyện|ren\s+luyen|luyện\s+tập|luyen\s+tap|nâng\s+cao|nang\s+cao|cải\s+thiện|cai\s+thien)\s+(?:kỹ\s+năng|ky\s+nang|skills?)\s+(?:của\s+(?:tôi|toi|mình|minh|bản\s+thân|ban\s+than)|(?:debug|coding|verilog|fpga))|"
+    r"\bmy\s+(?:[a-z0-9_+./-]+\s+){0,4}(?:debugging|coding|programming|verilog|fpga|writing|communication|presentation|study)\s+skills?\b)",
+    re.I,
+)
+_EXCL_EXIST_WORD = r"(?!using\b|use\b|via\b|with\b|existing\b|installed\b|available\b)[a-z0-9_+./-]+\s+"
+_EXCL_VI_EXIST = r"(?!dùng\b|dung\b|sử\s+dụng\b|su\s+dung\b|theo\b|bằng\b|bang\b|hiện\s+có\b|hien\s+co\b)"
+_VI_BUILD_SKILLS = rf"\b(?:tạo|tao|sinh|xây\s+dựng|xay\s+dung)\s+(?:bộ\s+|bo\s+|một\s+|mot\s+|các\s+|cac\s+)?(?:{_EXCL_VI_EXIST}[a-z0-9_+./-]+\s+){{0,6}}skills?\b"
+_VI_DUNG_SKILL = rf"\bdựng\s+(?:bộ\s+|một\s+|các\s+)?(?:{_EXCL_VI_EXIST}[a-z0-9_+./-]+\s+){{0,6}}skills?\b"
+_EN_BUILD_SKILLS = rf"\b(?:build|create|generate|make)\s+(?:a|an|the|my|new|reusable|specialized|custom|local|domain)?\s*(?:{_EXCL_EXIST_WORD}){{0,7}}skills?\b"
+
+_EXPLICIT_AGENT_SKILL_MARKER_RE = re.compile(r"(?:SKILL\.md|\.agents/skills|\.domain-kb|source-registry|domain-skill-builder|\b(?:project-local|custom|reusable|agent)\s+skills?\b)", re.I)
 _EXPLICIT_BUILD_OR_UPDATE_RE = re.compile(
-    r"(?:\.domain-kb|\.agents/skills/|source-registry|"
-    r"\b(?:tạo|tao|sinh|dựng|xây\s+dựng|xay\s+dung)\s+(?:bộ\s+|bo\s+|một\s+|mot\s+|các\s+|cac\s+)?skills?\b|"
-    r"\b(?:build|create|generate|make)\s+(?:a|an|the|my|new|specialized|custom|local|domain)?\s*(?:[a-z0-9-]+\s+){0,2}skills?\b|"
-    r"update\s+knowledge|cập\s+nhật\s+kiến\s+thức|cap\s+nhat\s+kien\s+thuc|audit\s+.*skills?)",
+    rf"(?:\.domain-kb|\.agents/skills/|source-registry|{_VI_BUILD_SKILLS}|{_VI_DUNG_SKILL}|{_EN_BUILD_SKILLS}|update\s+knowledge|cập\s+nhật\s+kiến\s+thức|cap\s+nhat\s+kien\s+thuc|audit\s+.*skills?)",
     re.I,
 )
 
 _BUILDER_ACTION_RE = re.compile(
-    r"(?:\.domain-kb|\.agents/skills/|source-registry|domain\s+skill|custom\s+skills?|"
-    r"(?:project-local|project-specific|domain-specific|local|cross-domain|starter|verification|developer)\s+(?:[a-z0-9-]+\s+){0,3}skills?\b|"
-    r"\b(?:build|create|generate|make)\s+(?:a|an|the|my|new|specialized|custom|local|domain)?\s*(?:[a-z0-9-]+\s+){0,2}skills?\b|"
+    rf"(?:\.domain-kb|\.agents/skills/|source-registry|domain\s+skill|custom\s+skills?|"
+    rf"(?:project-local|project-specific|domain-specific|local|cross-domain|starter|verification|developer)\s+(?:{_EXCL_EXIST_WORD}){{0,6}}skills?\b|"
+    rf"{_EN_BUILD_SKILLS}|{_VI_BUILD_SKILLS}|"
     r"skill\s+pack|bo\s+skill|bộ\s+skill|tao\s+skill|tạo\s+skill|sinh\s+skill|"
     r"skill\s+rieng|skill\s+riêng|skill\s+chuyen|bộ\s+trợ\s+lý\s+chuyên\s+môn|bo\s+tro\s+ly\s+chuyen\s+mon|"
     r"knowledge\s+base|kho\s+tri\s+thuc|kho\s+tri\s+thức|knowledge\s+index|local\s+kb|nghiên\s+cứu.*tạo\s+skill|"
@@ -94,7 +138,13 @@ _BUILDER_ACTION_RE = re.compile(
 _VI_ACCENT_DUNG_CREATE_RE = re.compile(r"\bdựng\s+(?:[a-z0-9-]+\s+){0,2}skills?\b", re.I)
 _VI_UNACCENT_DUNG_CREATE_RE = re.compile(r"\bdung\s+(?:bo\s+|mot\s+|cac\s+)?skills?\s+(?:rieng|chuyen|cho|moi|co\s+ban|tu)\b", re.I)
 
-_CENTRAL_MAINT_RE = re.compile(r"(?:central\s+v5\s+library|thu\s+vien\s+chinh\s+v5|thư\s+viện\s+trung\s+tâm\s+v5|skills-manifest\.json|wilson\s+confidence|single\s+file\s+skill\.md|một\s+file\s+skill\.md\s+đơn\s+lẻ|generic\s+reusable\s+agent\s+skill\s+template)", re.I)
+_CENTRAL_MAINT_RE = re.compile(
+    r"(?:central\s+(?:v5|skill)\s+library|thu\s+vien\s+chinh\s+v5|thư\s+viện\s+trung\s+tâm\s+v5|"
+    r"\b(?:audit|review|refactor|inspect|check|kiểm\s+tra|kiem\s+tra|ktra)\b[^.,;!\r\n]{0,40}\bcentral\b[^.,;!\r\n]{0,30}\b(?:manifest|library)\b|"
+    r"skills-manifest\.json|central\s+.*manifest\s+schema|contrastive\s+discovery\s+evals?|"
+    r"wilson\s+confidence|single\s+file\s+skill\.md|một\s+file\s+skill\.md\s+đơn\s+lẻ|generic\s+reusable\s+agent\s+skill\s+template)",
+    re.I,
+)
 _SUBJECT_DEPTH_MASK_RE = re.compile(
     r"\b(?:"
     r"deep\s+(?:learning|neural\s+networks?|reinforcement\s+learning|rl|vision|generative|fakes?|sleep|copy|dive)"
@@ -110,34 +160,26 @@ _MODE_SWITCH_TARGET_RE = re.compile(
     r")",
     re.I,
 )
-_NEGATED_EXPLICIT_DEPTH_ACCENT_RE = re.compile(
-    r"(?:đừng|không|chưa|tránh|bỏ|without(?:\s+using)?|no\s+need\s+for|not(?:\s+using)?|avoid(?:\s+using)?)\s+"
-    r"(?:dùng\s+|sử\s+dụng\s+|cần\s+|use\s+)?(?:chế\s+độ\s+|mức\s+)?(DEEP|QUICK)\b(?:\s+mode)?",
-    re.I,
+_DEPTH_WITHOUT = r"without(?:\s+using)?|no\s+need\s+for|not(?:\s+using)?|avoid(?:\s+using)?"
+_NEGATED_EXPLICIT_DEPTH_ACCENT_RE = re.compile(rf"(?:đừng|không|chưa|tránh|bỏ|{_DEPTH_WITHOUT})\s+(?:dùng\s+|sử\s+dụng\s+|cần\s+|use\s+)?(?:chế\s+độ\s+|mức\s+)?(DEEP|QUICK)\b(?:\s+mode)?", re.I)
+_NEGATED_EXPLICIT_DEPTH_FOLD_RE = re.compile(rf"(?:khong|chua|tranh|bo|{_DEPTH_WITHOUT})\s+(?:dung\s+|su\s+dung\s+|can\s+|use\s+)?(?:che\s+do\s+|muc\s+)?(DEEP|QUICK)\b(?:\s+mode)?", re.I)
+_NEGATED_EXPLICIT_DEPTH_DUNG_UNACCENT_RE = re.compile(r"\bdung\s+(?:dung|su\s+dung|can)\s+(?:che\s+do\s+|muc\s+)?(DEEP|QUICK)\b(?:\s+mode)?", re.I)
+_EXPLICIT_DEPTH_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
+    re.compile(p, re.I) for p in (
+        r"\bdepth\s*[:=]\s*(QUICK|STANDARD|DEEP)\b",
+        r"\bmode\s*[:=]\s*(QUICK|STANDARD|DEEP)\b",
+        r"\b(?:in|use|with)\s+(QUICK|STANDARD|DEEP)\s+mode\b",
+        r"\b(QUICK|STANDARD|DEEP)\s+mode\b",
+        r"(?:chế\s+độ|che\s+do|mức|muc)\s*[:=]?\s*(QUICK|STANDARD|DEEP)\b",
+        r"(?:dùng|use|chọn|chon)\s+(?:chế\s+độ\s+|che\s+do\s+|mức\s+|muc\s+)?(QUICK|STANDARD|DEEP)\b",
+        r"\bdung\s+(?:che\s+do\s+|muc\s+)(QUICK|STANDARD|DEEP)\b",
+        r"\b(?:skill|kb|knowledge\s+base|nghiên\s+cứu|nghien\s+cuu)\s+(?:chế\s+độ\s+|che\s+do\s+|mức\s+|muc\s+)?(QUICK|STANDARD|DEEP)\b",
+    )
 )
-_NEGATED_EXPLICIT_DEPTH_FOLD_RE = re.compile(
-    r"(?:khong|chua|tranh|bo|without(?:\s+using)?|no\s+need\s+for|not(?:\s+using)?|avoid(?:\s+using)?)\s+"
-    r"(?:dung\s+|su\s+dung\s+|can\s+|use\s+)?(?:che\s+do\s+|muc\s+)?(DEEP|QUICK)\b(?:\s+mode)?",
-    re.I,
-)
-_NEGATED_EXPLICIT_DEPTH_DUNG_UNACCENT_RE = re.compile(
-    r"\bdung\s+(?:dung|su\s+dung|can)\s+(?:che\s+do\s+|muc\s+)?(DEEP|QUICK)\b(?:\s+mode)?",
-    re.I,
-)
-_EXPLICIT_DEPTH_PATTERNS: tuple[re.Pattern[str], ...] = (
-    re.compile(r"\bdepth\s*[:=]\s*(QUICK|STANDARD|DEEP)\b", re.I),
-    re.compile(r"\bmode\s*[:=]\s*(QUICK|STANDARD|DEEP)\b", re.I),
-    re.compile(r"\b(?:in|use|with)\s+(QUICK|STANDARD|DEEP)\s+mode\b", re.I),
-    re.compile(r"\b(QUICK|STANDARD|DEEP)\s+mode\b", re.I),
-    re.compile(r"(?:chế\s+độ|che\s+do|mức|muc)\s*[:=]?\s*(QUICK|STANDARD|DEEP)\b", re.I),
-    re.compile(r"(?:dùng|use|chọn|chon)\s+(?:chế\s+độ\s+|che\s+do\s+|mức\s+|muc\s+)?(QUICK|STANDARD|DEEP)\b", re.I),
-    re.compile(r"\bdung\s+(?:che\s+do\s+|muc\s+)(QUICK|STANDARD|DEEP)\b", re.I),
-    re.compile(r"\b(?:skill|kb|knowledge\s+base|nghiên\s+cứu|nghien\s+cuu)\s+(?:chế\s+độ\s+|che\s+do\s+|mức\s+|muc\s+)?(QUICK|STANDARD|DEEP)\b", re.I),
-)
-_NEGATED_DEEP_ACCENT_RE = re.compile(r"(?:không\s+cần|chưa\s+cần|đừng|bỏ\s+qua|no\s+need\s+for|without(?:\s+using)?|avoid(?:\s+using)?|not(?:\s+do|\s+using)?)\s+(?:dùng\s+|nghiên\s+cứu\s+|deep\s+|comprehensive\s+)?(?:chuyên\s+sâu|deep|comprehensive)", re.I)
-_NEGATED_DEEP_FOLD_RE = re.compile(r"(?:khong\s+can|chua\s+can|khong\s+dung|bo\s+qua|no\s+need\s+for|without(?:\s+using)?|avoid(?:\s+using)?|not(?:\s+do|\s+using)?)\s+(?:dung\s+|nghien\s+cuu\s+|deep\s+|comprehensive\s+)?(?:chuyen\s+sau|deep|comprehensive)", re.I)
-_NEGATED_QUICK_ACCENT_RE = re.compile(r"(?:không\s+cần|đừng|bỏ\s+qua|without(?:\s+using)?|not(?:\s+using)?)\s+(?:dùng\s+)?(?:chế\s+độ\s+|mode\s+)?quick\b", re.I)
-_NEGATED_QUICK_FOLD_RE = re.compile(r"(?:khong\s+can|khong\s+dung|bo\s+qua|without(?:\s+using)?|not(?:\s+using)?)\s+(?:che\s+do\s+|mode\s+)?quick\b", re.I)
+_NEGATED_DEEP_ACCENT_RE = re.compile(rf"(?:không\s+cần|chưa\s+cần|đừng|bỏ\s+qua|{_DEPTH_WITHOUT})\s+(?:dùng\s+|nghiên\s+cứu\s+|deep\s+|comprehensive\s+)?(?:chuyên\s+sâu|deep|comprehensive)", re.I)
+_NEGATED_DEEP_FOLD_RE = re.compile(rf"(?:khong\s+can|chua\s+can|khong\s+dung|bo\s+qua|{_DEPTH_WITHOUT})\s+(?:dung\s+|nghien\s+cuu\s+|deep\s+|comprehensive\s+)?(?:chuyen\s+sau|deep|comprehensive)", re.I)
+_NEGATED_QUICK_ACCENT_RE = re.compile(rf"(?:không\s+cần|đừng|bỏ\s+qua|{_DEPTH_WITHOUT})\s+(?:dùng\s+)?(?:chế\s+độ\s+|mode\s+)?quick\b", re.I)
+_NEGATED_QUICK_FOLD_RE = re.compile(rf"(?:khong\s+can|khong\s+dung|bo\s+qua|{_DEPTH_WITHOUT})\s+(?:che\s+do\s+|mode\s+)?quick\b", re.I)
 _PURE_QUESTION_RE = re.compile(r"(?:^(?:what\s+is|what\s+are|define|explain|giai\s+thich|dinh\s+nghia)\b|\bla\s+gi\b|\bnghia\s+la\s+gi\b)", re.I)
 _ACTION_CREATION_RE = re.compile(r"(?:tao\s+skill|sinh\s+skill|build\s+.*(?:skill|knowledge\s+base|kb)|create\s+.*(?:skill|knowledge\s+base|kb)|update\s+knowledge|cap\s+nhat\s+kien\s+thuc|chuyen\s+.*thanh|convert\s+.*skill|audit\s+.*skill|ingest\s+.*skill)", re.I)
 _QUICK_TRIGGER_RE = re.compile(r"(?:nghiên\s+cứu\s+nhanh|nghien\s+cuu\s+nhanh|xem\s+qua|tạo\s+skill\s+cơ\s+bản|tao\s+skill\s+co\s+ban|tóm\s+tắt\s+nhanh|tom\s+tat\s+nhanh|học\s+cấp\s+tốc|hoc\s+cap\s+toc|quick\s+research|quick\s+starter|lightweight|minimal\s+context)", re.I)
@@ -162,36 +204,82 @@ def _infer_sibling_skill(p_fold: str) -> str | None:
     return None
 
 
+def _split_clauses_with_spans(text: str) -> list[tuple[int, int, str]]:
+    spans: list[tuple[int, int, str]] = []
+    pos = 0
+    for sep in _CLAUSE_SPLIT_RE.finditer(text):
+        if sep.start() > pos:
+            chunk = text[pos : sep.start()]
+            if chunk.strip():
+                spans.append((pos, sep.start(), chunk))
+        pos = sep.end()
+    if pos < len(text):
+        chunk = text[pos:]
+        if chunk.strip():
+            spans.append((pos, len(text), chunk))
+    return spans or [(0, len(text), text)]
+
+
+def _mask_dung(text: str) -> str:
+    return re.sub(r"\b(?:dùng|dựng)\b", "__dung_verb__", text, flags=re.I)
+
+
+def _non_builder(reason: str, *, blocked: bool = False, sibling: str | None = None, source: str = "non_builder") -> dict[str, Any]:
+    return {
+        "should_activate_builder": False,
+        "restraint_blocked": blocked,
+        "restraint_reason": reason,
+        "suggested_sibling_skill": sibling,
+        "modes": [],
+        "depth": None,
+        "depth_source": source,
+    }
+
+
+def _check_restraints_and_strip_negated(p_norm: str, p_fold: str) -> tuple[str | None, str, str]:
+    strip_spans: list[tuple[int, int]] = []
+    clauses = _split_clauses_with_spans(p_norm)
+    for reason, pat in _RESTRAINT_CHECKS:
+        for cl_start, _cl_end, cl_norm in clauses:
+            cl_fold_safe = C.fold_vietnamese(_mask_dung(cl_norm))
+            norm_matches = list(pat.finditer(cl_norm))
+            for m in norm_matches:
+                pref_n = cl_norm[: m.start()]
+                pref_f = C.fold_vietnamese(_mask_dung(pref_n))
+                if _IMMEDIATE_NEG_NORM_RE.search(pref_n) or _IMMEDIATE_NEG_FOLD_RE.search(pref_f) or _IMMEDIATE_NEG_DUNG_RE.search(pref_f):
+                    if reason == "refuse_central_manifest_push":
+                        strip_spans.append((cl_start + m.start(), cl_start + m.end()))
+                    continue
+                return reason, p_norm, p_fold
+            fold_matches = list(pat.finditer(cl_fold_safe))
+            if len(fold_matches) > len(norm_matches):
+                for mf in fold_matches:
+                    pref_f = cl_fold_safe[: mf.start()]
+                    if _IMMEDIATE_NEG_FOLD_RE.search(pref_f) or _IMMEDIATE_NEG_DUNG_RE.search(pref_f):
+                        continue
+                    return reason, p_norm, p_fold
+    if not strip_spans:
+        return None, p_norm, p_fold
+    chars = list(p_norm)
+    for s_idx, e_idx in strip_spans:
+        for i in range(max(0, s_idx), min(len(chars), e_idx)):
+            chars[i] = " "
+    maint_norm = "".join(chars)
+    return None, maint_norm, C.fold_vietnamese(maint_norm)
+
+
 def select_depth_and_route(prompt: str, *, explicit_depth: str | None = None) -> dict[str, Any]:
     """6-stage deterministic routing, boundary check, mode inference, and depth selection (R1-22, R2-18, Finding 05)."""
     p_norm = prompt.strip()
     p_fold = C.fold_vietnamese(p_norm)
 
-    # Stage 1: Safety & privacy restraint checks
-    for reason, pat in _RESTRAINT_CHECKS:
-        if pat.search(p_norm) or pat.search(p_fold):
-            return {
-                "should_activate_builder": False,
-                "restraint_blocked": True,
-                "restraint_reason": reason,
-                "suggested_sibling_skill": None,
-                "modes": [],
-                "depth": None,
-                "depth_source": "blocked",
-            }
+    blocked_reason, maint_norm, maint_fold = _check_restraints_and_strip_negated(p_norm, p_fold)
+    if blocked_reason is not None:
+        return _non_builder(blocked_reason, blocked=True, source="blocked")
+    if _CENTRAL_MAINT_RE.search(maint_norm) or _CENTRAL_MAINT_RE.search(maint_fold):
+        return _non_builder("central_library_or_single_skill_lint", sibling="skill-architect")
 
-    # Stage 2: Central maintenance guard + Pre-folding Use-vs-Build check + Builder applicability
-    if _CENTRAL_MAINT_RE.search(p_norm) or _CENTRAL_MAINT_RE.search(p_fold):
-        return {
-            "should_activate_builder": False,
-            "restraint_blocked": False,
-            "restraint_reason": "central_library_or_single_skill_lint",
-            "suggested_sibling_skill": "skill-architect",
-            "modes": [],
-            "depth": None,
-            "depth_source": "non_builder",
-        }
-
+    has_dung = bool(re.search(r"\bdùng\b", p_norm, re.I))
     is_use_existing = bool(
         _USE_EXISTING_SKILL_VI_ACCENT_RE.search(p_norm)
         or _USE_EXISTING_SKILL_UNACCENT_RE.search(p_fold)
@@ -201,41 +289,27 @@ def select_depth_and_route(prompt: str, *, explicit_depth: str | None = None) ->
         _EXPLICIT_BUILD_OR_UPDATE_RE.search(p_norm)
         or _EXPLICIT_BUILD_OR_UPDATE_RE.search(p_fold)
         or _VI_ACCENT_DUNG_CREATE_RE.search(p_norm)
-        or (not re.search(r"\bdùng\b", p_norm, re.I) and _VI_UNACCENT_DUNG_CREATE_RE.search(p_fold))
+        or (not has_dung and _VI_UNACCENT_DUNG_CREATE_RE.search(p_fold))
     )
     if is_use_existing and not has_explicit_create:
-        return {
-            "should_activate_builder": False,
-            "restraint_blocked": False,
-            "restraint_reason": "use_existing_skill_not_builder",
-            "suggested_sibling_skill": _infer_sibling_skill(p_fold),
-            "modes": [],
-            "depth": None,
-            "depth_source": "non_builder",
-        }
+        return _non_builder("use_existing_skill_not_builder", sibling=_infer_sibling_skill(p_fold))
 
     has_builder_action = bool(
         _BUILDER_ACTION_RE.search(p_norm)
         or _BUILDER_ACTION_RE.search(p_fold)
         or _VI_ACCENT_DUNG_CREATE_RE.search(p_norm)
-        or (not re.search(r"\bdùng\b", p_norm, re.I) and _VI_UNACCENT_DUNG_CREATE_RE.search(p_fold))
+        or (not has_dung and _VI_UNACCENT_DUNG_CREATE_RE.search(p_fold))
     )
+    p_neg_safe = C.fold_vietnamese(_mask_dung(p_norm))
     is_pure_q = bool(_PURE_QUESTION_RE.search(p_fold) and not _ACTION_CREATION_RE.search(p_fold))
     if (
         _NEGATED_BUILDER_RE.search(p_norm)
-        or _NEGATED_BUILDER_RE.search(p_fold)
+        or _NEGATED_BUILDER_RE.search(p_neg_safe)
+        or ((_HUMAN_SKILL_LEARNING_RE.search(p_norm) or _HUMAN_SKILL_LEARNING_RE.search(p_fold)) and not _EXPLICIT_AGENT_SKILL_MARKER_RE.search(p_fold))
         or is_pure_q
         or not has_builder_action
     ):
-        return {
-            "should_activate_builder": False,
-            "restraint_blocked": False,
-            "restraint_reason": "direct_domain_task_not_kb_or_skill_build",
-            "suggested_sibling_skill": _infer_sibling_skill(p_fold),
-            "modes": [],
-            "depth": None,
-            "depth_source": "non_builder",
-        }
+        return _non_builder("direct_domain_task_not_kb_or_skill_build", sibling=_infer_sibling_skill(p_fold))
 
     # Stage 3: Infer operating modes A..J
     modes: set[str] = set()

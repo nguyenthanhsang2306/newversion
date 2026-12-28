@@ -67,17 +67,22 @@ def validate_source_registry_data(
             errors.append(f"{sid}: duplicate source_id")
         seen_ids.add(str(sid))
 
-        for bfield in ("user_designated_primary", "generated_by_ai", "historical_use_only"):
+        for bfield in ("user_designated_primary", "generated_by_ai", "historical_use_only", "safety_critical"):
             if bfield in raw_src and type(raw_src[bfield]) is not bool:
                 errors.append(f"{sid}: {bfield} must be a JSON boolean (got {type(raw_src[bfield]).__name__})")
-        cd_raw = raw_src.get("conflict_details")
-        if cd_raw is not None:
+        if "conflict_details" in raw_src:
+            cd_raw = raw_src["conflict_details"]
             if not isinstance(cd_raw, dict):
                 errors.append(f"{sid}: conflict_details must be a JSON object")
-            elif "safety_critical" in cd_raw and type(cd_raw["safety_critical"]) is not bool:
-                errors.append(
-                    f"{sid}: conflict_details.safety_critical must be a JSON boolean (got {type(cd_raw['safety_critical']).__name__})"
-                )
+            else:
+                if "safety_critical" in cd_raw and type(cd_raw["safety_critical"]) is not bool:
+                    errors.append(
+                        f"{sid}: conflict_details.safety_critical must be a JSON boolean (got {type(cd_raw['safety_critical']).__name__})"
+                    )
+                for cd_sf in ("reason", "summary"):
+                    if cd_sf in cd_raw and (not isinstance(cd_raw[cd_sf], str) or not cd_raw[cd_sf].strip()):
+                        errors.append(f"{sid}: conflict_details.{cd_sf} must be a non-empty string")
+        _evid._validate_raw_source_types(raw_src, str(sid), errors)
 
         src = _evid.normalize_source_record(raw_src, schema_version)
         sources_by_id[str(sid)] = src
@@ -240,15 +245,19 @@ def validate_source_registry_data(
                 errors.append(f"{sid}: CONFLICTING source must populate non-empty conflict_with IDs")
             else:
                 for ref_id in cwith:
-                    if ref_id == sid:
+                    if not isinstance(ref_id, str):
+                        errors.append(f"{sid}: conflict_with element must be a string")
+                    elif ref_id == sid:
                         errors.append(f"{sid}: self-conflict not allowed in conflict_with")
-                    elif not isinstance(ref_id, str) or ref_id not in all_ids:
+                    elif ref_id not in all_ids:
                         errors.append(f"{sid}: conflict_with references unknown source_id '{ref_id}'")
         elif src.get("conflict_with"):
             for ref_id in src["conflict_with"]:
-                if ref_id == sid:
+                if not isinstance(ref_id, str):
+                    errors.append(f"{sid}: conflict_with element must be a string")
+                elif ref_id == sid:
                     errors.append(f"{sid}: self-conflict not allowed in conflict_with")
-                elif not isinstance(ref_id, str) or ref_id not in all_ids:
+                elif ref_id not in all_ids:
                     errors.append(f"{sid}: conflict_with references unknown source_id '{ref_id}'")
 
         if vstat == "OUTDATED":
@@ -365,6 +374,19 @@ def validate_source_registry_data(
     unavailable_ids = sorted(sid for sid, s in sources_by_id.items() if s.get("verification_status") == "UNAVAILABLE")
     primary_source_ids = sorted(sid for sid, s in sources_by_id.items() if s.get("source_role") == "PRIMARY_USER_MATERIAL")
     supplementary_source_ids = sorted(sid for sid, s in sources_by_id.items() if str(s.get("source_role") or "").startswith("SUPPLEMENTARY_"))
+    # A non-empty safety link list cannot silently lose every target.
+    for sid, src in sources_by_id.items():
+        if not (_evtop.is_safety_override_source(src) or (
+            src["authority_scope"] == "SAFETY_CONSTRAINT" and src["conflict_status"] != "NONE"
+        )):
+            continue
+        for field, role in (("primary_source_ids", "PRIMARY_USER_MATERIAL"), ("supplementary_source_ids", "SUPPLEMENTARY_")):
+            links = src[field]
+            if links and not any(
+                ref != sid and str(sources_by_id.get(ref, {}).get("source_role", "")).startswith(role)
+                for ref in links
+            ):
+                errors.append(f"{sid}: no valid safety target in {field}")
     eff_plan = plan_state if isinstance(plan_state, dict) else _evid._ev_hook("_load_plan_state_optional", _evtop._load_plan_state_optional)((project_root / ".domain-kb") if project_root is not None else None)
     active_gaps_by_id: dict[str, dict[str, Any]] = {}
     plan_topics: set[str] = set()
@@ -442,7 +464,7 @@ def validate_source_registry_data(
             )
         else:
             topic_ok = False
-        conf_pris = set(s_rec.get("conflict_with") or []) & pri_set
+        conf_pris = {x for x in (s_rec.get("conflict_with") or []) if isinstance(x, str)} & pri_set
         has_real_conflict = bool(
             conf_pris
             and (

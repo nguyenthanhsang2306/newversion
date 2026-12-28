@@ -1,10 +1,10 @@
 # Third-Party Notices & Attribution (`THIRD_PARTY_NOTICES.md`)
 
-Tài liệu này liệt kê đầy đủ nguồn gốc, license và thông báo sửa đổi cho các thành phần bên thứ ba đi kèm **Personal AI Skills Library V5.1-Hardened**, cũng như phân biệt rõ nhóm repo **được phép phân phối**, **chỉ chưng cất khái niệm (clean-room)** và **chỉ tham khảo / bị loại trừ**.
+Tài liệu này liệt kê đầy đủ nguồn gốc, license và thông báo sửa đổi cho các thành phần bên thứ ba đi kèm **Personal AI Skills Library V5.1.1-Hardened** (`34` skills = `27` custom `MIT-Custom` + `7` Apache-2.0), cũng như phân biệt rõ nhóm repo **được phép phân phối**, **chỉ chưng cất khái niệm (clean-room)** và **chỉ tham khảo / bị loại trừ**.
 
 ---
 
-## 1. Thành phần bên thứ ba ĐƯỢC PHÂN PHỐI trong release (`7/35` skills — Apache-2.0)
+## 1. Thành phần bên thứ ba ĐƯỢC PHÂN PHỐI trong release (`7/34` skills — Apache-2.0)
 
 | Skill trong thư viện | Upstream Repo & Đường dẫn | Commit đã khóa | License | Trạng thái & Thông báo sửa đổi (Apache-2.0 §4(b)) |
 |---|---|---|---|---|

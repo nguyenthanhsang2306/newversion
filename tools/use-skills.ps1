@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 <#
 .SYNOPSIS
 Install V5 skills into one project. Both agents share .agents/skills.
@@ -230,6 +230,7 @@ function Import-Catalog($Data) {
 }
 
 $selected = [ordered]@{}
+$script:retiredSkills = @('android-adb-device-ops')
 $script:ledgerRequiredSafetyDeps = @()
 $script:activeRequiredSafetyDeps = @()
 $script:ledgerLegacyCompat = $false
@@ -247,6 +248,13 @@ function Resolve-Selection {
     if ($Upgrade -and -not $Preset -and -not $Skill) {
         if (-not $owners.Count) { throw 'No managed skills found to upgrade. Install with -Preset or -Skill first.' }
         foreach ($n in ($owners.Keys | Sort-Object)) {
+            if ($script:retiredSkills -contains $n) {
+                Write-Warning "MIGRATION [RETIRED]: '$n' was retired after V5.1; preserving local files and ledger entry without reinstalling. Run -Remove $n if you wish to remove it."
+                continue
+            }
+            if (-not $catalog.ContainsKey($n)) {
+                throw "Unknown skill reference in ledger: '$n'"
+            }
             $t = if ($owners[$n].tier) { [string]$owners[$n].tier } else { 'explicit' }
             Add-Selection $n $t
         }
@@ -595,7 +603,7 @@ function Read-Owners {
         if ($state.managed_instructions -isnot [array]) { throw "Invalid managed_instructions in ledger: $ledger" }
         foreach ($inst in $state.managed_instructions) {
             $p = [string]$inst.path
-            if ($p -notin @('AGENTS.md','rules/language-policy.md') -or $inst.sha256 -notmatch '\A[a-f0-9]{64}\z') {
+            if ($p -notin @('AGENTS.md','rules/language-policy.md','policies/skill-routing.md') -or $inst.sha256 -notmatch '\A[a-f0-9]{64}\z') {
                 throw "Invalid managed_instructions entry: $p"
             }
             $script:managedInstructions[$p] = $inst
@@ -621,7 +629,10 @@ function Get-SkillState($OwnerRow, $Entry, $ActualHash) {
     }
     if (-not $ActualHash) { return 'MISSING' }
     if ($ActualHash -cne $OwnerRow.tree_sha256) { return 'MODIFIED' }
-    if (-not $Entry) { return 'CONFLICT' }
+    if (-not $Entry) {
+        if ($script:retiredSkills -contains $OwnerRow.skill_name) { return 'RETIRED-PRESERVED' }
+        return 'CONFLICT'
+    }
     $exp = Get-ExpectedMeta $Entry
     $implOk = [bool]$OwnerRow.implementation_version -and ($OwnerRow.implementation_version -ceq $exp.impl)
     $relOk = [bool]$OwnerRow.release_version -and ($OwnerRow.release_version -ceq $exp.rel)
@@ -639,16 +650,26 @@ function Get-PolicyPayloads {
     $raw = [IO.File]::ReadAllText($polFile, $utf8).Replace("`r`n","`n").TrimEnd("`n") + "`n"
     $ruleText = "---`ndescription: Shared language policy - English internal instructions, Vietnamese default responses`n---`n`n" + $raw
     $agentsText = "<!-- personal-ai-skills-library:language-policy:start -->`n" + $raw + "<!-- personal-ai-skills-library:language-policy:end -->`n"
+    $payloads = [ordered]@{
+        'rules/language-policy.md' = $utf8.GetBytes($ruleText)
+    }
     $routeFile = Join-Path $polDir 'skill-routing.md'
     if ([IO.File]::Exists($routeFile)) {
         Assert-Physical $routeFile
         $routeRaw = [IO.File]::ReadAllText($routeFile, $utf8).Replace("`r`n","`n").TrimEnd("`n") + "`n"
-        $agentsText += "`n<!-- personal-ai-skills-library:skill-routing:start -->`n" + $routeRaw + "<!-- personal-ai-skills-library:skill-routing:end -->`n"
+        $payloads['policies/skill-routing.md'] = $utf8.GetBytes($routeRaw)
+        $routingPtr = @(
+            '## Operating Principles & On-Demand Routing'
+            ''
+            '- **Explicit Intent First:** Direct user requests, commands, or named formats override default heuristics.'
+            '- **Local-First:** Inspect and cite local workspace sources before external search; never fabricate results or citations.'
+            '- **Token Efficiency:** Match frontmatter first; load only needed skills/references—never preload full policies or references.'
+            '- **Routing Policy (On-Demand):** Read `.agents/policies/skill-routing.md` (or `policies/skill-routing.md` at library root) only when disambiguating overlapping clusters.'
+        ) -join "`n"
+        $agentsText += "`n<!-- personal-ai-skills-library:skill-routing:start -->`n" + $routingPtr + "`n<!-- personal-ai-skills-library:skill-routing:end -->`n"
     }
-    return [ordered]@{
-        'rules/language-policy.md' = $utf8.GetBytes($ruleText)
-        'AGENTS.md' = $utf8.GetBytes($agentsText)
-    }
+    $payloads['AGENTS.md'] = $utf8.GetBytes($agentsText)
+    return $payloads
 }
 
 function Get-PolicyChanges {
@@ -667,7 +688,7 @@ function Get-PolicyChanges {
         }
         if ($before -and -not $managed) {
             if ($key -eq 'AGENTS.md') {
-                Write-Host "PRESERVE existing user AGENTS.md (UNMANAGED - untouched; Antigravity uses .agents/rules/language-policy.md; append snippet manually for Codex CLI if desired)"
+                Write-Host "PRESERVE existing user AGENTS.md (UNMANAGED - untouched; Antigravity uses .agents/rules/language-policy.md & .agents/policies/skill-routing.md; append snippet manually for Codex CLI if desired)"
             } else {
                 Write-Warning "PRESERVE existing unmanaged rule: $live"
             }
@@ -675,6 +696,11 @@ function Get-PolicyChanges {
         }
         if ($before -and $managed) {
             if ($before -cne $managed.sha256) {
+                if ($key -eq 'AGENTS.md') {
+                    Write-Warning "CONFLICT [MODIFIED]: user-modified AGENTS.md preserved (use manual diff against .agents/rules/language-policy.md & .agents/policies/skill-routing.md; -Force does not overwrite user-edited AGENTS.md)."
+                    Write-Host "PRESERVE existing user AGENTS.md (MODIFIED - untouched; manual merge required, even with -Force)"
+                    continue
+                }
                 if (-not $Force) {
                     Write-Host "PRESERVE existing user $key (MODIFIED - untouched; use -Force to back up and replace)"
                     continue
@@ -700,6 +726,13 @@ function Get-PolicyChanges {
 }
 
 function Get-RequiredSkills($Name) {
+    if (-not $catalog.ContainsKey($Name)) {
+        $rowMissing = $owners[$Name]
+        if ($rowMissing -and -not $script:ledgerLegacyCompat -and $rowMissing.tier -in 'primary','supporting','optional') {
+            foreach ($dep in $script:ledgerRequiredSafetyDeps) { $dep }
+        }
+        return
+    }
     foreach ($dep in $catalog[$Name].dependencies) { $dep }
     $row = $owners[$Name]
     if (-not $script:ledgerLegacyCompat -and $row -and $row.tier -in 'primary','supporting','optional') {
@@ -734,6 +767,9 @@ function Test-Installed {
         }
         if ($state -eq 'UP-TO-DATE' -and $depsOk) {
             Write-Output "VERIFIED $n $actual [UP-TO-DATE]"
+        } elseif ($state -eq 'RETIRED-PRESERVED') {
+            Write-Warning "RETIRED-PRESERVED $n (retired in V5.1.1; local files and ledger entry preserved - run -Remove $n if no longer needed)"
+            Write-Output "VERIFIED $n $actual [RETIRED-PRESERVED]"
         } elseif ($state -eq 'OUTDATED') {
             $exp = Get-ExpectedMeta $entry
             Write-Warning "OUTDATED $n (installed $($owners[$n].release_version)/$($owners[$n].implementation_version), library $($exp.rel)/$($exp.impl) - run -Upgrade -Preview)"
@@ -892,6 +928,10 @@ function Get-LedgerText {
                 foreach ($remName in $owners.Keys) {
                     $remRow = $owners[$remName]
                     if ($remRow.tier -notin 'primary','supporting','optional') { continue }
+                    if (-not $catalog.ContainsKey($remName)) {
+                        $stillNeeded = $true
+                        break
+                    }
                     foreach ($p in $manifest.presets) {
                         if (($p.tiers.primary -contains $remName -or $p.tiers.supporting -contains $remName -or $p.tiers.optional -contains $remName) -and
                             ($p.tiers.required_safety_deps -contains $dep)) {
@@ -924,6 +964,7 @@ function Get-LivePath($Name) {
     if ($Name -ceq '.agents') { return $agentsDir }
     if ($Name -ceq 'installed-skills.json') { return $ledger }
     if ($Name -ceq 'rules/language-policy.md') { return (Join-Path (Join-Path $agentsDir 'rules') 'language-policy.md') }
+    if ($Name -ceq 'policies/skill-routing.md') { return (Join-Path (Join-Path $agentsDir 'policies') 'skill-routing.md') }
     if ($Name -ceq 'AGENTS.md') { return (Join-Path $Target 'AGENTS.md') }
     Assert-Name $Name
     return Join-Path $destRoot $Name
@@ -1014,11 +1055,14 @@ function Undo-Transaction($Dir,$Journal,[bool]$Plan) {
         }
         if (-not $seen['.agents']) {
             $rulesDir = Join-Path $agentsDir 'rules'
+            $policiesDir = Join-Path $agentsDir 'policies'
             $hadRules = [bool]$Journal.had_rules
-            foreach ($path in @($rulesDir,$destRoot,$agentsDir)) {
+            $hadPolicies = [bool]$Journal.had_policies
+            foreach ($path in @($rulesDir,$policiesDir,$destRoot,$agentsDir)) {
                 $existed = $Journal.had_agents
                 if ($path -eq $destRoot) { $existed = $Journal.had_skills }
                 elseif ($path -eq $rulesDir) { $existed = $hadRules }
+                elseif ($path -eq $policiesDir) { $existed = $hadPolicies }
                 if (-not $existed -and [IO.Directory]::Exists($path) -and
                     -not [IO.Directory]::GetFileSystemEntries($path).Length) {
                     Assert-Physical $path
@@ -1036,10 +1080,11 @@ function Invoke-Transaction($Dir,$Changes,$LedgerText) {
     $stage = Join-Path $Dir 'stage'
     $old = Join-Path $Dir 'backup'
     $rulesDir = Join-Path $agentsDir 'rules'
+    $policiesDir = Join-Path $agentsDir 'policies'
     $j = [pscustomobject]@{
         tx_id=[IO.Path]::GetFileName($Dir); project_path=$Target; phase='staging'
         had_agents=[IO.Directory]::Exists($agentsDir); had_skills=[IO.Directory]::Exists($destRoot)
-        had_rules=[IO.Directory]::Exists($rulesDir); changes=$Changes
+        had_rules=[IO.Directory]::Exists($rulesDir); had_policies=[IO.Directory]::Exists($policiesDir); changes=$Changes
     }
     Assert-Physical $Dir
     if (Test-Path -LiteralPath $Dir) { throw "Transaction already exists: $Dir" }
@@ -1077,6 +1122,10 @@ function Invoke-Transaction($Dir,$Changes,$LedgerText) {
                 Assert-Physical $rulesDir
                 [void][IO.Directory]::CreateDirectory($rulesDir)
             }
+            if ($Changes | Where-Object { $_.name -ceq 'policies/skill-routing.md' -and $_.after }) {
+                Assert-Physical $policiesDir
+                [void][IO.Directory]::CreateDirectory($policiesDir)
+            }
         }
         $count = 0
         foreach ($op in $Changes) {
@@ -1091,7 +1140,7 @@ function Invoke-Transaction($Dir,$Changes,$LedgerText) {
                 Move-Entry (Join-Path $stage $op.name) $live
             }
             if ((Get-PathHash $live) -ne $op.after) { throw "Post-swap mismatch: $live" }
-            if ($op.name -notin @('installed-skills.json','rules/language-policy.md','AGENTS.md')) {
+            if ($op.name -notin @('installed-skills.json','rules/language-policy.md','policies/skill-routing.md','AGENTS.md')) {
                 $count++
                 if ($TestSimulateFailureAfterSkill -eq $count) { throw "Simulated failure after skill $count" }
             }

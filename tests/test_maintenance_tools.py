@@ -1,4 +1,4 @@
-"""Regression tests for V5.1-Hardened maintenance tools and Round 1 hardening fixes."""
+"""Regression tests for V5.1.1-Hardened maintenance tools and hardening fixes."""
 from __future__ import annotations
 
 import importlib.util
@@ -30,6 +30,7 @@ import context_opt as opt  # noqa: E402
 import detect_knowledge_changes as DKC  # noqa: E402
 import sync_office_common as SOC  # noqa: E402
 import update_release_metadata as URM  # noqa: E402
+import validate_generated_skills as VGS  # noqa: E402
 import verify_release as VR  # noqa: E402
 
 
@@ -45,14 +46,16 @@ class TestMaintenanceTools(unittest.TestCase):
     def test_audit_skill_budget_passes_repo_and_detects_over_budget(self) -> None:
         rep = ASB.audit_budgets(ROOT)
         self.assertTrue(rep["passed"], rep["violations"])
-        self.assertEqual(rep["skills_checked"], 35)
+        self.assertEqual(rep["skills_checked"], 34)
         self.assertEqual(rep["max_module_bytes"], 30000)
         self.assertGreater(rep["modules_checked"], 20)
-        self.assertEqual(rep["split_tests_checked"], 13)
+        self.assertEqual(rep["split_tests_checked"], 26)
+        vgs_mod = next(r for r in rep["modules"] if r["path"] == "skills/domain-skill-builder/scripts/validate_generated_skills.py")
+        self.assertEqual(vgs_mod["status"], "EXEMPT_LEGACY_SINGLE")
+        cmn_mod = next(r for r in rep["modules"] if r["path"] == "skills/domain-skill-builder/scripts/_common.py")
+        self.assertEqual(cmn_mod["status"], "EXEMPT_LEGACY_SINGLE")
         pptx_row = next(r for r in rep["skills"] if r["skill"] == "pptx")
         self.assertLessEqual(pptx_row["est_body_tokens"], 1300.0)
-        android_row = next(r for r in rep["skills"] if r["skill"] == "android-adb-device-ops")
-        self.assertLessEqual(android_row["est_body_tokens"], 1300.0)
 
         with tempfile.TemporaryDirectory() as td:
             fake_root = Path(td)
@@ -334,10 +337,12 @@ class TestMaintenanceTools(unittest.TestCase):
             self.assertTrue((tr / "CHECKSUMS.sha256").is_file())
             orig_run = URM.run
 
-            def fail_verify_pass(*, apply: bool, root: Path = URM.ROOT):
+            def fail_verify_pass(*, apply: bool, root: Path = URM.ROOT, scope: str | None = None):
                 if not apply:
                     return 1, ["Simulated post-write drift"]
-                return orig_run(apply=apply, root=root)
+                if scope is None:
+                    return orig_run(apply=apply, root=root)
+                return orig_run(apply=apply, root=root, scope=scope)
 
             with patch.object(URM, "run", side_effect=fail_verify_pass):
                 rc_post, msgs_post = orig_run(apply=True, root=tr)
@@ -350,11 +355,18 @@ class TestMaintenanceTools(unittest.TestCase):
         self.assertFalse(rep["passed"])
         self.assertEqual(rep["status"], "BLOCKED")
         self.assertEqual(rep["package_smoke"]["status"], "BLOCKED_NO_POWERSHELL")
+        zip_chk = next(c for c in rep["checks"] if c["name"] == "package_zip_integrity")
+        smoke_chk = next(c for c in rep["checks"] if c["name"] == "standalone_install_smoke")
+        self.assertTrue(zip_chk["passed"], zip_chk)
+        self.assertEqual(zip_chk["status"], "PASS")
+        self.assertFalse(smoke_chk["passed"])
+        self.assertEqual(smoke_chk["status"], "BLOCKED_NO_POWERSHELL")
 
         with patch.object(VR.sys, "platform", "win32"), patch.object(shutil, "which", return_value=None):
             rep_win = VR.verify_release(ROOT, package_smoke=True)
         self.assertEqual(rep_win["status"], "BLOCKED")
         self.assertEqual(rep_win["package_smoke"]["status"], "BLOCKED_NO_POWERSHELL")
+        self.assertTrue(next(c for c in rep_win["checks"] if c["name"] == "package_zip_integrity")["passed"])
 
         with patch.object(VR.sys, "platform", "win32"), patch.object(shutil, "which", return_value="powershell.exe"), patch.object(
             VR, "_run_ps", return_value=None
@@ -534,8 +546,155 @@ class TestMaintenanceTools(unittest.TestCase):
     def test_verify_release_read_only_passes(self) -> None:
         rep = VR.verify_release(ROOT, package_smoke=False)
         self.assertTrue(rep["passed"], rep)
-        self.assertEqual([c["name"] for c in rep["checks"]], ["office_common", "release_metadata", "skill_budget"])
+        self.assertEqual(
+            [c["name"] for c in rep["checks"]],
+            ["office_common", "release_metadata", "skill_budget", "eval_lock_integrity", "eval_schema_validation"],
+        )
         self.assertTrue(all(c["passed"] for c in rep["checks"]))
+
+    def test_eval_tamper_detected_even_after_checksums_regen_and_no_auto_relock(self) -> None:
+        import verify_eval_locks as VEL
+
+        with tempfile.TemporaryDirectory() as td:
+            syn = Path(td) / "syn_release"
+            for rel_dir in ("tools", "manifests", "evals", "policies", "skills/alpha"):
+                (syn / rel_dir).mkdir(parents=True, exist_ok=True)
+            shutil.copytree(ROOT / "tools" / "office_common", syn / "tools" / "office_common")
+            for tname in ("sync_office_common.py", "update_release_metadata.py", "audit_skill_budget.py", "verify_eval_locks.py", "verify_release.py"):
+                shutil.copy2(ROOT / "tools" / tname, syn / "tools" / tname)
+            for sk in ("docx", "pptx", "xlsx"):
+                od = syn / "skills" / sk / "scripts" / "office"
+                shutil.copytree(ROOT / "tools" / "office_common", od)
+                shutil.copy2(ROOT / "skills" / sk / "SKILL.md", syn / "skills" / sk / "SKILL.md")
+                shutil.copy2(ROOT / "skills" / sk / "LICENSE.txt", syn / "skills" / sk / "LICENSE.txt")
+            (syn / "skills" / "alpha" / "SKILL.md").write_text(
+                "---\nname: alpha\ndescription: Synthetic alpha skill for eval tamper test.\n---\nBody\n",
+                encoding="utf-8",
+            )
+            shutil.copytree(ROOT / "evals", syn / "evals", dirs_exist_ok=True)
+            # Minimal valid manifest + audit matching skills in synthetic copy
+            m_skills = []
+            for sname in ("alpha", "docx", "pptx", "xlsx"):
+                m_skills.append(
+                    {
+                        "skill_name": sname,
+                        "license": "MIT-Custom" if sname == "alpha" else "Apache-2.0",
+                        "checksum": "0" * 64,
+                        "verification_evidence": {"skill_tree_sha256": "0" * 64},
+                    }
+                )
+            (syn / "manifests" / "skills-manifest.json").write_text(
+                json.dumps({"schema_version": "5.0.0", "library_version": "V5.1.1-Hardened", "skills": m_skills, "presets": []}),
+                encoding="utf-8",
+            )
+            (syn / "manifests" / "third_party_audit.json").write_text(
+                json.dumps({"skills": [{"skill_name": s, "release_tree_sha256": "0" * 64, "release_file_count": 0} for s in ("docx", "pptx", "xlsx")]}),
+                encoding="utf-8",
+            )
+            # Tamper one historical eval dataset AND its sidecar lock, then run update_release_metadata --apply!
+            ev_path = syn / "evals" / "V5_ROUTING_AND_ANDROID_EVALS.json"
+            sha_path = syn / "evals" / "V5_ROUTING_AND_ANDROID_EVALS.sha256"
+            orig_lock_bytes = sha_path.read_bytes()
+            ev_data = json.loads(ev_path.read_text(encoding="utf-8"))
+            ev_data["cases"][0]["prompt"] = "TAMPERED PROMPT"
+            ev_path.write_text(json.dumps(ev_data, indent=2), encoding="utf-8")
+
+            rc_apply, _ = URM.run(apply=True, root=syn)
+            self.assertEqual(rc_apply, 0)
+            # update_release_metadata --apply MUST NOT auto-relock historical eval sidecars
+            self.assertEqual(sha_path.read_bytes(), orig_lock_bytes)
+
+            # Even after CHECKSUMS.sha256 was regenerated, verify_release catches eval lock mismatch!
+            rep = VR.verify_release(syn, package_smoke=False)
+            self.assertFalse(rep["passed"])
+            eval_chk = next(c for c in rep["checks"] if c["name"] == "eval_lock_integrity")
+            self.assertFalse(eval_chk["passed"])
+
+            # Even if attacker also updated the sidecar lock AND regenerated CHECKSUMS.sha256,
+            # baseline pinning catches it!
+            import hashlib
+            tampered_sha = hashlib.sha256(ev_path.read_bytes()).hexdigest().lower()
+            sha_path.write_text(f"{tampered_sha}  {ev_path.name}\n", encoding="utf-8")
+            rc_apply2, _ = URM.run(apply=True, root=syn)
+            self.assertEqual(rc_apply2, 0)
+            lock_rep = VEL.check_eval_locks(syn)
+            self.assertFalse(lock_rep["passed"])
+            self.assertTrue(any("baseline mismatch" in e for e in lock_rep["errors"]), lock_rep["errors"])
+
+            # Reject orphaned and double-extension locks
+            (syn / "evals" / "ORPHAN.sha256").write_text(f"{'a'*64}  MISSING.json\n", encoding="utf-8")
+            (syn / "evals" / "V5_ROUTING_AND_ANDROID_EVALS.json.sha256").write_bytes(orig_lock_bytes)
+            lock_rep2 = VEL.check_eval_locks(syn)
+            self.assertFalse(lock_rep2["passed"])
+            # Reject duplicate dataset stems (.jsonl next to .json), empty JSONL, and invalid eval field types without TypeError.
+            (syn / "evals" / "V5_ROUTING_AND_ANDROID_EVALS.jsonl").write_text("", encoding="utf-8")
+            coll_rep = VEL.check_eval_locks(syn)
+            self.assertFalse(coll_rep["passed"])
+            self.assertTrue(any("Duplicate eval dataset stem" in e for e in coll_rep["errors"]), coll_rep["errors"])
+
+            (syn / "evals" / "V5_ROUTING_AND_ANDROID_EVALS.jsonl").unlink()
+            empty_l = syn / "evals" / "EMPTY_TEST.jsonl"
+            empty_l.write_text("\n", encoding="utf-8")
+            empty_sha = hashlib.sha256(empty_l.read_bytes()).hexdigest().lower()
+            (syn / "evals" / "EMPTY_TEST.sha256").write_text(f"{empty_sha}  EMPTY_TEST.jsonl\n", encoding="utf-8")
+            sch_bad = VEL.check_eval_schemas(syn)
+            self.assertFalse(sch_bad["passed"])
+            self.assertTrue(any("empty JSONL dataset" in e for e in sch_bad["errors"]), sch_bad["errors"])
+            empty_l.unlink()
+            (syn / "evals" / "EMPTY_TEST.sha256").unlink()
+
+            # Mutate holdout row to test bad schema types (missing id, expected_primary=42, negative_skills=1 and [None]).
+            v5_p = syn / "evals" / "V5_ROUTING_AND_ANDROID_EVALS.json"
+            v5_bad = json.loads(v5_p.read_text(encoding="utf-8"))
+            v5_bad["cases"][0].pop("id", None)
+            v5_bad["cases"][0]["expected_primary"] = 42
+            v5_bad["cases"][0]["negative_skills"] = [None]
+            v5_bad["cases"][1]["negative_skills"] = 1
+            v5_p.write_text(json.dumps(v5_bad), encoding="utf-8")
+            sch_types = VEL.check_eval_schemas(syn)
+            self.assertFalse(sch_types["passed"])
+            joined = "\n".join(sch_types["errors"])
+            self.assertIn("missing or non-string id", joined)
+            self.assertIn("expected_primary has invalid type", joined)
+            self.assertIn("negative_skills item must be non-empty str", joined)
+            self.assertIn("negative_skills must be a list", joined)
+
+    def test_r1_13_and_r1_16_zip_only_no_powershell_mutually_exclusive_and_pythonoptimize(self) -> None:
+        # Mutually exclusive CLI flags --zip-only and --package-smoke.
+        p_both = subprocess.run(
+            [sys.executable, "-B", str(TOOLS_DIR / "verify_release.py"), "--zip-only", "--package-smoke"],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        self.assertNotEqual(p_both.returncode, 0)
+
+        # Real subprocess with empty PATH (no powershell.exe/pwsh) MUST pass --zip-only even with PYTHONOPTIMIZE=1!
+        env_no_ps = os.environ.copy()
+        env_no_ps["PATH"] = ""
+        env_no_ps["PYTHONOPTIMIZE"] = "1"
+        p_zip = subprocess.run(
+            [sys.executable, "-B", str(TOOLS_DIR / "verify_release.py"), "--zip-only", "--json"],
+            cwd=str(ROOT),
+            env=env_no_ps,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        self.assertEqual(p_zip.returncode, 0, p_zip.stdout + p_zip.stderr)
+        zrep = json.loads(p_zip.stdout)
+        self.assertEqual(zrep["status"], "PASS")
+        self.assertEqual(zrep["package_smoke"]["status"], "SKIPPED_ZIP_ONLY")
+        zip_chk = next(c for c in zrep["checks"] if c["name"] == "package_zip_integrity")
+        self.assertTrue(zip_chk["passed"], zip_chk)
+
+        # Scrubbed env strips PYTHONOPTIMIZE so Python probes cannot disable assertions silently.
+        scrubbed = VR._scrubbed_env()
+        self.assertNotIn("PYTHONPATH", scrubbed)
+        self.assertNotIn("PYTHONOPTIMIZE", scrubbed)
 
 
 if __name__ == "__main__":

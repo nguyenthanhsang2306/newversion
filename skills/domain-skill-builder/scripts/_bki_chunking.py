@@ -453,7 +453,19 @@ def _collect_kb_chunks(kb_dir: Path, project_root: Path) -> tuple[list[dict[str,
                     sorig = str(ns.get("source_origin") or "UNKNOWN")
                     cstat = str(ns.get("conflict_status") or "NONE")
                     pri_ids_m = [sid] if E.is_valid_primary_source(ns) else []
-                    linked_pri_ids_m = list(ns.get("primary_source_ids") or []) if srole.startswith("SUPPLEMENTARY_") else []
+                    linked_pri_ids_m: list[str] = []
+                    if srole.startswith("SUPPLEMENTARY_"):
+                        valid_m = set(src_map_norm) if reg_res is not None else None
+                        explicit_pri_m = set(_ba._extract_source_link_ids(ns, fields=("primary_source_ids",), valid_ids=None))
+                        for psid in _ba._extract_source_link_ids(ns, fields=("primary_source_ids", "conflict_with"), valid_ids=valid_m):
+                            target_m = src_map_norm.get(psid) if reg_res is not None else None
+                            if psid in explicit_pri_m or (target_m and E.is_valid_primary_source(target_m)):
+                                if psid not in linked_pri_ids_m:
+                                    linked_pri_ids_m.append(psid)
+                        if valid_m is None:
+                            for psid in sorted(explicit_pri_m):
+                                if psid != sid and psid not in linked_pri_ids_m:
+                                    linked_pri_ids_m.append(psid)
                     sup_ids_m = [sid] if srole.startswith("SUPPLEMENTARY_") else []
                     cwork = [work_map_norm.get(sid, str(ns.get("canonical_work_id") or sid))]
                     has_safe_m = E.is_safety_override_source(ns) or (ns.get("authority_scope") == "SAFETY_CONSTRAINT" and cstat != "NONE")

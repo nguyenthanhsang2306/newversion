@@ -160,8 +160,8 @@ def is_valid_primary_source(src: dict[str, Any]) -> bool:
 
 
 def is_safety_override_source(src: dict[str, Any]) -> bool:
-    """Return True when source triggers SAFETY_OVERRIDE_REQUIRED via conflict_status or conflict_details.safety_critical."""
-    if str(src.get("conflict_status") or "") == "SAFETY_OVERRIDE_REQUIRED":
+    """Honor either validated safety flag, including when only one is true."""
+    if src.get("safety_critical") is True or src.get("conflict_status") == "SAFETY_OVERRIDE_REQUIRED":
         return True
     cd = src.get("conflict_details")
     return isinstance(cd, dict) and (cd.get("safety_critical") is True)

@@ -1,7 +1,7 @@
 {
   "schema_version": "5.0.0",
-  "library_version": "V5.1-Hardened",
-  "generated_utc": "2026-12-25T11:56:59Z",
+  "library_version": "V5.1.1-Hardened",
+  "generated_utc": "2026-12-26T15:00:00Z",
   "upstream_lock_ref": "manifests/upstream-lock.json",
   "skills": [
     {
@@ -26,7 +26,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1-Hardened",
+        "release_version": "V5.1.1-Hardened",
         "implementation_version": "5.0.0-patched",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -154,7 +154,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1-Hardened",
+        "release_version": "V5.1.1-Hardened",
         "implementation_version": "4.1.0",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -254,7 +254,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1-Hardened",
+        "release_version": "V5.1.1-Hardened",
         "implementation_version": "5.0.0-patched",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -373,7 +373,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1-Hardened",
+        "release_version": "V5.1.1-Hardened",
         "implementation_version": "5.0.0-patched",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -473,7 +473,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1-Hardened",
+        "release_version": "V5.1.1-Hardened",
         "implementation_version": "4.1.0",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -554,7 +554,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1-Hardened",
+        "release_version": "V5.1.1-Hardened",
         "implementation_version": "4.1.0",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -635,7 +635,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1-Hardened",
+        "release_version": "V5.1.1-Hardened",
         "implementation_version": "4.1.0",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -716,7 +716,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1-Hardened",
+        "release_version": "V5.1.1-Hardened",
         "implementation_version": "4.1.0",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -797,7 +797,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1-Hardened",
+        "release_version": "V5.1.1-Hardened",
         "implementation_version": "5.0.0-rc3",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -943,7 +943,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1-Hardened",
+        "release_version": "V5.1.1-Hardened",
         "implementation_version": "5.0.0-rc3",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -1043,7 +1043,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1-Hardened",
+        "release_version": "V5.1.1-Hardened",
         "implementation_version": "5.0.0-rc3",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -1055,7 +1055,7 @@
           "structural_layout"
         ],
         "environment": "Windows-11-PS5.1-Python3.12-ModelSim2020.1 (no soffice/pdflatex/idf.py/arm-none-eabi-gcc/tiktoken/pytest)",
-        "skill_tree_sha256": "a2811b066b983e94a8aaf998ea41a0c6301e3a8f8c8b908b50385cfbd0fba175",
+        "skill_tree_sha256": "243ecbc3637fbf9ad65bc70956765b1dc19c24c31f6f9ae4b26e02338265a1fd",
         "historical_candidate_sha256": "a2811b066b983e94a8aaf998ea41a0c6301e3a8f8c8b908b50385cfbd0fba175",
         "test_records": [
           {
@@ -1112,7 +1112,7 @@
         ]
       },
       "security_status": "PASS_STATIC_LOCAL",
-      "checksum": "a2811b066b983e94a8aaf998ea41a0c6301e3a8f8c8b908b50385cfbd0fba175",
+      "checksum": "243ecbc3637fbf9ad65bc70956765b1dc19c24c31f6f9ae4b26e02338265a1fd",
       "last_reviewed": "2026-12-22",
       "v5_decision": "ENHANCE",
       "lineage_notes": "Update embedded preset recommendations to match V5 canonical presets + 4-tier semantics; trim Tier-1 description.",
@@ -1143,7 +1143,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1-Hardened",
+        "release_version": "V5.1.1-Hardened",
         "implementation_version": "5.0.0-rc2",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -1243,7 +1243,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1-Hardened",
+        "release_version": "V5.1.1-Hardened",
         "implementation_version": "5.0.0-rc2",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -1343,7 +1343,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1-Hardened",
+        "release_version": "V5.1.1-Hardened",
         "implementation_version": "5.0.0-rc2",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -1424,7 +1424,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1-Hardened",
+        "release_version": "V5.1.1-Hardened",
         "implementation_version": "5.0.0-rc3",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -1524,7 +1524,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1-Hardened",
+        "release_version": "V5.1.1-Hardened",
         "implementation_version": "5.0.0-rc2",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -1605,7 +1605,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1-Hardened",
+        "release_version": "V5.1.1-Hardened",
         "implementation_version": "5.0.0-rc2",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -1686,7 +1686,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1-Hardened",
+        "release_version": "V5.1.1-Hardened",
         "implementation_version": "5.0.0-rc2",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -1698,7 +1698,7 @@
           "structural_layout"
         ],
         "environment": "Windows-11-PS5.1-Python3.12-ModelSim2020.1 (no soffice/pdflatex/idf.py/arm-none-eabi-gcc/tiktoken/pytest)",
-        "skill_tree_sha256": "a46019ccf3982d14cb32881c536c61644e79abc06ed74680610fe28533bcd531",
+        "skill_tree_sha256": "b70e2da3d859402d3e4a2fbc9e132143be33bf48f26140178862eed72860dd88",
         "historical_candidate_sha256": "a46019ccf3982d14cb32881c536c61644e79abc06ed74680610fe28533bcd531",
         "test_records": [
           {
@@ -1755,7 +1755,7 @@
         ]
       },
       "security_status": "PASS_STATIC_LOCAL",
-      "checksum": "a46019ccf3982d14cb32881c536c61644e79abc06ed74680610fe28533bcd531",
+      "checksum": "b70e2da3d859402d3e4a2fbc9e132143be33bf48f26140178862eed72860dd88",
       "last_reviewed": "2026-12-22",
       "v5_decision": "ENHANCE",
       "lineage_notes": "Distill prerequisite DAG course sequencing and 7 adaptive teaching modes (Beginner..Research, Guided vs Direct Solution, EN/VI terminology); exclude numerical proof verification (-> math-engineering-verification) and testing (-> exam-and-lab-strategist).",
@@ -1786,7 +1786,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1-Hardened",
+        "release_version": "V5.1.1-Hardened",
         "implementation_version": "5.0.0-rc3",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -1886,7 +1886,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1-Hardened",
+        "release_version": "V5.1.1-Hardened",
         "implementation_version": "5.0.0-rc2",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -1967,7 +1967,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1-Hardened",
+        "release_version": "V5.1.1-Hardened",
         "implementation_version": "5.0.0-rc2",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -2067,7 +2067,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1-Hardened",
+        "release_version": "V5.1.1-Hardened",
         "implementation_version": "5.0.0-rc3",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -2148,7 +2148,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1-Hardened",
+        "release_version": "V5.1.1-Hardened",
         "implementation_version": "5.0.0-rc2",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -2248,7 +2248,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1-Hardened",
+        "release_version": "V5.1.1-Hardened",
         "implementation_version": "5.0.0-rc2",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -2348,7 +2348,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1-Hardened",
+        "release_version": "V5.1.1-Hardened",
         "implementation_version": "5.0.0-rc2",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -2457,7 +2457,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1-Hardened",
+        "release_version": "V5.1.1-Hardened",
         "implementation_version": "5.0.0-rc2",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -2557,7 +2557,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1-Hardened",
+        "release_version": "V5.1.1-Hardened",
         "implementation_version": "5.0.0-rc3",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -2657,7 +2657,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1-Hardened",
+        "release_version": "V5.1.1-Hardened",
         "implementation_version": "5.0.0-rc2",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -2757,7 +2757,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1-Hardened",
+        "release_version": "V5.1.1-Hardened",
         "implementation_version": "5.0.0-rc2",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -2857,7 +2857,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1-Hardened",
+        "release_version": "V5.1.1-Hardened",
         "implementation_version": "5.0.0-rc3",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -2957,7 +2957,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1-Hardened",
+        "release_version": "V5.1.1-Hardened",
         "implementation_version": "5.0.0-rc2",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -3038,7 +3038,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1-Hardened",
+        "release_version": "V5.1.1-Hardened",
         "implementation_version": "5.0.0-rc2",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -3119,7 +3119,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1-Hardened",
+        "release_version": "V5.1.1-Hardened",
         "implementation_version": "5.0.0-rc3",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -3200,7 +3200,7 @@
       "verification_evidence": {
         "structural_level": "STRUCTURALLY VALID",
         "release_candidate": "V5.0-RC3",
-        "release_version": "V5.1-Hardened",
+        "release_version": "V5.1.1-Hardened",
         "implementation_version": "5.0.0-db4",
         "last_verified_version": "V5.0-RC3-Hardened",
         "verification_scope": [
@@ -3209,7 +3209,7 @@
           "eval_64_locked_integrity"
         ],
         "environment": "Windows-11-PS5.1-Python3.12-Node24 (no soffice/pdflatex/idf.py/arm-none-eabi-gcc/tiktoken/pytest/jsonschema)",
-        "skill_tree_sha256": "5a5688b1c925bd6a1a8a229bab195f1b105c7e6d7630044db1d0acf50fa68664",
+        "skill_tree_sha256": "d82072dc520e4e4515c9b2e240bfcdd2d5c75d2a3581acaabe77f4d7f85aa4d9",
         "test_records": [
           {
             "scope": "structural_hash_domain_builder",
@@ -3246,65 +3246,13 @@
         ]
       },
       "security_status": "PASS_STATIC_LOCAL",
-      "checksum": "5a5688b1c925bd6a1a8a229bab195f1b105c7e6d7630044db1d0acf50fa68664",
+      "checksum": "d82072dc520e4e4515c9b2e240bfcdd2d5c75d2a3581acaabe77f4d7f85aa4d9",
       "last_reviewed": "2026-12-24",
       "v5_decision": "ADD",
       "lineage_notes": "Clean-room autonomous domain research, Local-First knowledge policy, Findings 01-05 & LF-01..LF-05 hardening (citation-driven authority, mixed provenance separation/exclusion, statement-level primary checks, CLI required primary topics, gap-ID resolution & off-topic exclusion), Schema 2.2.0 SQLite FTS5 + Vietnamese folding + JSON fallback, three-way user-edit preservation, and project-local skill generation. Keeps all 33 existing skills untouched.",
       "token_budget": {
         "tier1_tokens_chars4": 117,
         "tier2_target_max_tokens": 1285
-      }
-    },
-    {
-      "skill_id": "android-adb-device-ops",
-      "skill_name": "android-adb-device-ops",
-      "version": "5.1.0",
-      "category": "software-engineering",
-      "description": "Use when automating Android device inspections, USB ADB workflows, safe package disable/restore with WAL state-machine recovery, rollback conflict handling, or authorized Frida and AVD emulator instrumentation. Not for STM32/ESP32 MCU bring-up, kernel driver compilation, generic app bugs, or unauthorized bypass.",
-      "original_source": "Authored V5.1 Clean-Room",
-      "source_commit": "v5.1-hardened",
-      "license": "MIT-Custom",
-      "local_path": "skills/android-adb-device-ops",
-      "dependencies": [],
-      "agent_compatibility": {
-        "codex": "COMPATIBLE",
-        "antigravity": "COMPATIBLE",
-        "notes": "Verified .agents/skills/android-adb-device-ops/SKILL.md dual-agent discovery layout."
-      },
-      "required_api": [],
-      "offline_capability": "FULL_OFFLINE",
-      "validation_status": "STRUCTURALLY VALID",
-      "verification_evidence": {
-        "structural_level": "STRUCTURALLY VALID",
-        "release_candidate": "V5.1-Hardened",
-        "release_version": "V5.1-Hardened",
-        "implementation_version": "5.1.0",
-        "last_verified_version": "V5.1-Hardened",
-        "verification_scope": [
-          "structural_layout",
-          "standalone_install_verify"
-        ],
-        "environment": "Windows-11-PS5.1-Python3.12 (static + standalone installer verified; physical Android device & AVD runtime NOT TESTED)",
-        "skill_tree_sha256": "3394a9d73d2353bd2ba8a3e2aa1739b36ae8ee6434f0823e0b1bb759816a0234",
-        "test_records": [
-          {
-            "scope": "structural_layout",
-            "status": "STRUCTURALLY VALID (YAML frontmatter <= 1,300 est. body tokens, 3 reference files, valid 4-tier preset linkage, 0 __pycache__/symlinks; live USB phone & AVD execution NOT TESTED)",
-            "version": "5.1.0",
-            "environment": "Windows-11-PS5.1-Python3.12 (static + standalone installer verified; physical Android device & AVD runtime NOT TESTED)",
-            "evidence_ref": "manifests/skills-manifest.json; presets/presets-index.json",
-            "evidence_origin": "standalone_release"
-          }
-        ]
-      },
-      "security_status": "PASS_STATIC_LOCAL",
-      "checksum": "3394a9d73d2353bd2ba8a3e2aa1739b36ae8ee6434f0823e0b1bb759816a0234",
-      "last_reviewed": "2026-12-25",
-      "v5_decision": "ADD",
-      "lineage_notes": "Clean-room V5.1 skill covering serial-pinned USB ADB automation, 4-tier package protection (ESSENTIAL/PROTECTED/OPTIONAL/UNKNOWN), WAL state-machine optimize/restore, conflict halts (no blind --force), and authorized Frida/AVD instrumentation.",
-      "token_budget": {
-        "tier1_tokens_chars4": 70,
-        "tier2_target_max_tokens": 1214
       }
     }
   ],
@@ -3991,34 +3939,6 @@
           "exam-and-lab-strategist",
           "paper-dissector-reproducer",
           "scientific-dl-experiment-rigor"
-        ]
-      }
-    },
-    {
-      "canonical_id": "android-ops",
-      "purpose": "Safe Android USB ADB device operations, 4-tier package protection, WAL optimize/restore conflict handling, and authorized Frida/AVD workflows.",
-      "aliases": [
-        "android",
-        "adb"
-      ],
-      "default_install_tiers": [
-        "primary",
-        "required_safety_deps"
-      ],
-      "tiers": {
-        "primary": [
-          "android-adb-device-ops"
-        ],
-        "required_safety_deps": [
-          "token-budget-guard"
-        ],
-        "supporting": [
-          "plan-first-debugger",
-          "git-branch-hygiene"
-        ],
-        "optional": [
-          "software-engineering-workflow",
-          "embedded-bringup"
         ]
       }
     }

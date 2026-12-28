@@ -1,0 +1,73 @@
+name: Verify Personal AI Skills Library
+
+on:
+  push:
+    branches:
+      - main
+      - "upgrade/**"
+      - "release/**"
+  pull_request:
+    branches:
+      - main
+      - "upgrade/**"
+      - "release/**"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4 # UNVERIFIED_SHA_FALLBACK: offline env; pin commit SHA when network verified
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5 # UNVERIFIED_SHA_FALLBACK: offline env; pin commit SHA when network verified
+        with:
+          python-version: "3.12"
+
+      - name: Install minimal verification dependencies
+        # pyyaml: fail-closed CI workflow YAML checks & use-skills.ps1 -Info; pymupdf: PDF extraction tests
+        run: python -m pip install --upgrade pip && python -m pip install pymupdf pyyaml
+
+      - name: Run unit and regression test suite
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          REQUIRE_INTERNAL_CHECKSUMS: "1"
+          RELEASE_INTEGRITY_SCOPE: "dev_workspace"
+        run: python -B -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: Verify Office parity, skill budget, metadata checksums, and eval locks
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          RELEASE_INTEGRITY_SCOPE: "dev_workspace"
+        run: |
+          python -B tools/sync_office_common.py --check
+          python -B tools/audit_skill_budget.py --check
+          python -B tools/update_release_metadata.py --check
+          python -B tools/verify_eval_locks.py
+
+      - name: Verify ZIP integrity and standalone installer smoke (Windows)
+        if: runner.os == 'Windows'
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python -B tools/verify_release.py --package-smoke
+
+      - name: Verify ZIP integrity and standalone smoke when pwsh available (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          if command -v pwsh >/dev/null 2>&1; then
+            python -B tools/verify_release.py --package-smoke
+          else
+            echo "BLOCKED_NO_POWERSHELL: pwsh unavailable; running pure-Python --zip-only"
+            python -B tools/verify_release.py --zip-only
+          fi

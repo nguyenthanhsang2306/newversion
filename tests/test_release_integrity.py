@@ -1,4 +1,4 @@
-"""Standalone integrity, link, privacy, and PowerShell syntax checks for V5.1-Hardened."""
+"""Standalone integrity, link, privacy, and PowerShell syntax checks for V5.1.1-Hardened."""
 from __future__ import annotations
 
 import hashlib
@@ -31,6 +31,7 @@ VALID_SCOPES = ("standalone_release", "dev_workspace")
 FORBIDDEN_RELEASE_DIRS = frozenset(
     {
         "_" + "v5_workspace",
+        ".github",
         "external-repositories",
         "sandbox",
         "backup",
@@ -421,7 +422,10 @@ def _iter_scoped_files(root: Path, scope: str = "standalone_release") -> list[Pa
         raise ValueError(f"Unsupported scope: {scope!r}; expected one of {VALID_SCOPES}")
     bases = [root] if scope == "standalone_release" else [root / t for t in LIBRARY_TREES if (root / t).is_dir()]
     if scope == "dev_workspace":
-        bases.extend([p for p in root.iterdir() if p.is_file()])
+        bases.extend(
+            p for p in sorted(root.iterdir())
+            if p.is_file() and p.name.lower() != ".git" and not _is_reparse_point(p)
+        )
     files: list[Path] = []
     for base in bases:
         if base.is_file():
@@ -431,7 +435,7 @@ def _iter_scoped_files(root: Path, scope: str = "standalone_release") -> list[Pa
             wr = Path(cur_root)
             kept: list[str] = []
             for d in sorted(dirnames):
-                if cur_root == str(root) and d.lower() == ".git":
+                if wr == root and d.lower() == ".git":
                     continue
                 dp = wr / d
                 if _is_reparse_point(dp):
@@ -440,12 +444,14 @@ def _iter_scoped_files(root: Path, scope: str = "standalone_release") -> list[Pa
             dirnames[:] = kept
             for fn in sorted(filenames):
                 fp = wr / fn
+                if wr == root and fn.lower() == ".git":
+                    continue
                 if not _is_reparse_point(fp):
                     files.append(fp)
     return files
 
 
-def _scan_dir_hygiene(root: Path, base: Path, *, check_forbidden: bool) -> list[str]:
+def _scan_dir_hygiene(root: Path, base: Path, *, check_forbidden: bool, allow_root_git: bool = False) -> list[str]:
     issues: list[str] = []
     if base != root and _is_reparse_point(base):
         return [f"Symlink/reparse point found: {base.relative_to(root).as_posix()}"]
@@ -456,7 +462,13 @@ def _scan_dir_hygiene(root: Path, base: Path, *, check_forbidden: bool) -> list[
             dp = wr / d
             rel = dp.relative_to(root).as_posix()
             dl = d.lower()
-            if cur_root == str(root) and dl == ".git":
+            if wr == root and dl == ".git":
+                if _is_reparse_point(dp):
+                    issues.append(f"Symlink/reparse point found: {rel}")
+                    continue
+                if allow_root_git:
+                    continue
+                issues.append(f"Root .git refused in standalone_release: {rel}")
                 continue
             if _is_reparse_point(dp):
                 issues.append(f"Symlink/reparse point found: {rel}")
@@ -478,6 +490,10 @@ def _scan_dir_hygiene(root: Path, base: Path, *, check_forbidden: bool) -> list[
             fnl = fn.lower()
             if _is_reparse_point(fp):
                 issues.append(f"Symlink/reparse point found: {rel}")
+            elif wr == root and fnl == ".git":
+                if allow_root_git:
+                    continue
+                issues.append(f"Root .git file refused in standalone_release: {rel}")
             elif fnl == ".git":
                 issues.append(f"Nested .git file found: {rel}")
             elif (
@@ -492,17 +508,55 @@ def _scan_dir_hygiene(root: Path, base: Path, *, check_forbidden: bool) -> list[
     return issues
 
 
-def audit_tree_hygiene(root: Path, *, scope: str = "standalone_release") -> list[str]:
-    """Check tree cleanliness under explicit scope: 'standalone_release' (strict default) or 'dev_workspace'."""
-    if scope not in VALID_SCOPES:
-        raise ValueError(f"Unsupported scope: {scope!r}; expected one of {VALID_SCOPES}")
-    if scope == "standalone_release":
-        return _scan_dir_hygiene(root, root, check_forbidden=True)
+def _default_scope(root: Path = ROOT) -> str:
+    tools_dir = str(ROOT / "tools")
+    if tools_dir not in sys.path:
+        sys.path.insert(0, tools_dir)
+    import update_release_metadata as URM  # noqa: E402
+    return URM.resolve_default_scope(root)
+
+
+def _validate_dev_ci_dir(root: Path) -> list[str]:
+    tools_dir = str(ROOT / "tools")
+    if tools_dir not in sys.path:
+        sys.path.insert(0, tools_dir)
+    import update_release_metadata as URM  # noqa: E402
+    return URM.validate_dev_ci_workflows(root)
+
+
+def audit_tree_hygiene(root: Path, *, scope: str | None = None) -> list[str]:
+    """Check tree cleanliness under explicit scope: 'standalone_release' (strict) or 'dev_workspace'."""
+    eff_scope = scope or _default_scope(root)
+    if eff_scope not in VALID_SCOPES:
+        raise ValueError(f"Unsupported scope: {eff_scope!r}; expected one of {VALID_SCOPES}")
+    if eff_scope == "standalone_release":
+        return _scan_dir_hygiene(root, root, check_forbidden=True, allow_root_git=False)
+    tools_dir = str(ROOT / "tools")
+    if tools_dir not in sys.path:
+        sys.path.insert(0, tools_dir)
+    import update_release_metadata as URM  # noqa: E402
     issues: list[str] = []
+    issues.extend(_validate_dev_ci_dir(root))
+    for entry in sorted(root.iterdir()):
+        en = entry.name.lower()
+        if en == ".github":
+            continue
+        if _is_reparse_point(entry):
+            issues.append(f"Symlink/reparse point found: {entry.name}")
+        elif en == ".git":
+            if not URM._is_valid_root_git(root):
+                issues.append(f"Invalid root .git entry in dev_workspace: {entry.name}")
+            continue
+        elif entry.is_file() and (
+            en == ".env"
+            or en.startswith((".env.", "_" + "v5_"))
+            or en.endswith((".pem", ".key", ".bak", ".tmp", ".swp", ".orig", ".pyc"))
+        ):
+            issues.append(f"Forbidden/secret artifact found: {entry.name}")
     for tree in LIBRARY_TREES:
         sub = root / tree
         if sub.is_dir():
-            issues.extend(_scan_dir_hygiene(root, sub, check_forbidden=True))
+            issues.extend(_scan_dir_hygiene(root, sub, check_forbidden=True, allow_root_git=False))
     return issues
 
 
@@ -510,10 +564,12 @@ def audit_installed_project(project_root: Path) -> list[str]:
     """Verify ONLY validated single-component managed entries inside <project>/.agents/skills/."""
     issues: list[str] = []
     agents_dir = project_root / ".agents"
+    rules_dir = agents_dir / "rules"
+    policies_dir = agents_dir / "policies"
     skills_dir = agents_dir / "skills"
     ledger = agents_dir / "installed-skills.json"
-    for p in (project_root, agents_dir, skills_dir, ledger):
-        if p.exists() and _is_reparse_point(p):
+    for p in (project_root, agents_dir, rules_dir, policies_dir, skills_dir, ledger):
+        if os.path.lexists(p) and _is_reparse_point(p):
             return [f"Reparse point refused: {p.name}"]
     if not ledger.is_file():
         return [f"Missing ownership ledger: {ledger.name}"]
@@ -525,6 +581,40 @@ def audit_installed_project(project_root: Path) -> list[str]:
         return ["Invalid ownership ledger schema"]
     if not skills_dir.is_dir():
         return ["Managed skills directory missing"]
+
+    managed_root_dirs = {
+        (skills_dir / row["skill_name"])
+        for row in data["managed_skills"]
+        if isinstance(row, dict)
+        and isinstance(row.get("skill_name"), str)
+        and _SKILL_NAME_RE.match(row["skill_name"])
+        and not _RESERVED_WIN_NAMES.match(row["skill_name"])
+    }
+    if agents_dir.is_dir():
+        for cur_root, dirnames, filenames in os.walk(agents_dir, topdown=True, followlinks=False, onerror=_walk_fail):
+            wr = Path(cur_root)
+            kept_dirs: list[str] = []
+            for d in sorted(dirnames):
+                dp = wr / d
+                rel = dp.relative_to(agents_dir).as_posix()
+                if d.lower() == ".github":
+                    issues.append(f"Forbidden CI entry inside .agents/: {rel}")
+                    continue
+                if _is_reparse_point(dp):
+                    if dp not in managed_root_dirs:
+                        issues.append(f"Reparse point refused inside .agents/: {rel}")
+                    continue
+                if dp in managed_root_dirs:
+                    continue
+                kept_dirs.append(d)
+            dirnames[:] = kept_dirs
+            for fn in sorted(filenames):
+                fp = wr / fn
+                rel = fp.relative_to(agents_dir).as_posix()
+                if fn.lower() == ".github":
+                    issues.append(f"Forbidden CI entry inside .agents/: {rel}")
+                elif _is_reparse_point(fp):
+                    issues.append(f"Reparse point refused inside .agents/: {rel}")
     resolved_skills = skills_dir.resolve()
     for row in data["managed_skills"]:
         if not isinstance(row, dict):
@@ -558,6 +648,10 @@ def audit_installed_project(project_root: Path) -> list[str]:
         # Reject reparse points inside descendants before hashing
         reparse_inside = False
         for cur_r, dns, fns in os.walk(resolved_target, followlinks=False, onerror=_walk_fail):
+            if any(d.lower() == ".github" for d in dns) or any(fn.lower() == ".github" for fn in fns):
+                issues.append(f"Forbidden CI directory inside installed skill: {name}")
+                reparse_inside = True
+                break
             for entry in dns + fns:
                 if _is_reparse_point(Path(cur_r) / entry):
                     issues.append(f"Descendant reparse point refused in managed skill: {name}")
@@ -580,10 +674,17 @@ def audit_installed_project(project_root: Path) -> list[str]:
                     continue
                 ip = inst.get("path")
                 ih = inst.get("sha256")
-                if ip not in ("AGENTS.md", "rules/language-policy.md") or not isinstance(ih, str) or not re.fullmatch(r"[a-f0-9]{64}", ih):
+                if ip not in ("AGENTS.md", "rules/language-policy.md", "policies/skill-routing.md") or not isinstance(ih, str) or not re.fullmatch(r"[a-f0-9]{64}", ih):
                     issues.append(f"Invalid managed_instructions entry rejected: {ip!r}")
                     continue
-                fp = project_root / ip if ip == "AGENTS.md" else agents_dir / "rules" / "language-policy.md"
+                fp = project_root / ip if ip == "AGENTS.md" else agents_dir / ip
+                parent_reparse = (
+                    (ip.startswith("rules/") and _is_reparse_point(rules_dir))
+                    or (ip.startswith("policies/") and _is_reparse_point(policies_dir))
+                )
+                if _is_reparse_point(project_root) or _is_reparse_point(agents_dir) or parent_reparse:
+                    issues.append(f"Managed instruction ancestor reparse point refused: {ip}")
+                    continue
                 if not fp.is_file() or _is_reparse_point(fp):
                     issues.append(f"Managed instruction missing or reparse point: {ip}")
                     continue
@@ -592,13 +693,24 @@ def audit_installed_project(project_root: Path) -> list[str]:
     return issues
 
 
-def verify_internal_checksums(root: Path, *, require_present: bool = False) -> list[str]:
-    """Verify CHECKSUMS.sha256 inside root with strict containment before hashing."""
+def verify_internal_checksums(root: Path, *, require_present: bool = False, scope: str | None = None) -> list[str]:
+    """Verify CHECKSUMS.sha256 inside root with strict containment and scope isolation before hashing."""
+    eff_scope = scope or _default_scope(root)
+    if eff_scope not in VALID_SCOPES:
+        return [f"Unsupported scope: {eff_scope!r}"]
+    scope_issues: list[str] = []
+    if eff_scope == "dev_workspace":
+        scope_issues.extend(_validate_dev_ci_dir(root))
+    else:
+        if os.path.lexists(root / ".github"):
+            scope_issues.append("Forbidden .github directory in standalone_release scope")
+        if os.path.lexists(root / ".git"):
+            scope_issues.append("Forbidden .git in standalone_release scope")
     cs_path = root / "CHECKSUMS.sha256"
     if not cs_path.is_file():
-        return ["Missing required internal CHECKSUMS.sha256"] if require_present else []
+        return scope_issues + (["Missing required internal CHECKSUMS.sha256"] if require_present else [])
     resolved_root = root.resolve()
-    issues: list[str] = []
+    issues: list[str] = list(scope_issues)
     listed: dict[str, str] = {}
     for line_no, line in enumerate(cs_path.read_text(encoding="utf-8").splitlines(), 1):
         stripped = line.strip()
@@ -622,7 +734,7 @@ def verify_internal_checksums(root: Path, *, require_present: bool = False) -> l
         listed[rel] = digest
     actual_files = {
         p.relative_to(root).as_posix()
-        for p in _iter_scoped_files(root, "standalone_release")
+        for p in _iter_scoped_files(root, eff_scope)
         if p != cs_path
     }
     for missing in sorted(set(listed) - actual_files):
@@ -644,12 +756,12 @@ def verify_internal_checksums(root: Path, *, require_present: bool = False) -> l
 class TestReleaseIntegrity(unittest.TestCase):
     def test_catalog_counts_and_hashes(self) -> None:
         m = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
-        self.assertEqual(m["library_version"], "V5.1-Hardened")
-        self.assertEqual(len(m["skills"]), 35)
-        self.assertEqual(len(m["presets"]), 26)
+        self.assertEqual(m["library_version"], "V5.1.1-Hardened")
+        self.assertEqual(len(m["skills"]), 34)
+        self.assertEqual(len(m["presets"]), 25)
         aliases = [a for p in m["presets"] for a in p["aliases"]]
-        self.assertEqual(len(aliases), 16)
-        self.assertEqual(len(set(aliases)), 16)
+        self.assertEqual(len(aliases), 14)
+        self.assertEqual(len(set(aliases)), 14)
         self.assertEqual(len(m["legacy_v4_1_presets"]), 11)
 
         dsb_scripts = str(ROOT / "skills" / "domain-skill-builder" / "scripts")
@@ -683,7 +795,7 @@ class TestReleaseIntegrity(unittest.TestCase):
             self.assertEqual(actual, ve["skill_tree_sha256"], f"Evidence SHA mismatch: {sn}")
             for req in ("release_version", "implementation_version", "last_verified_version", "verification_scope", "environment", "test_records"):
                 self.assertIn(req, ve, f"Missing {req} in {sn}")
-            self.assertEqual(ve["release_version"], "V5.1-Hardened")
+            self.assertEqual(ve["release_version"], "V5.1.1-Hardened")
             for rec in ve["test_records"]:
                 origin = rec.get("evidence_origin")
                 self.assertIn(origin, ("standalone_release", "historical_staging_archive"), f"Invalid evidence_origin in {sn}: {rec}")
@@ -726,13 +838,13 @@ class TestReleaseIntegrity(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout + "\n" + proc.stderr)
 
     def test_clean_tree_no_cache_git_or_symlinks(self) -> None:
-        scope = os.environ.get("RELEASE_INTEGRITY_SCOPE", "standalone_release")
+        scope = _default_scope(ROOT)
         issues = audit_tree_hygiene(ROOT, scope=scope)
         self.assertEqual(issues, [], f"Tree hygiene violations ({scope}):\n" + "\n".join(issues))
 
     def test_internal_checksums_if_present(self) -> None:
         req = os.environ.get("REQUIRE_INTERNAL_CHECKSUMS", "0") == "1"
-        issues = verify_internal_checksums(ROOT, require_present=req)
+        issues = verify_internal_checksums(ROOT, require_present=req, scope=_default_scope(ROOT))
         self.assertEqual(issues, [], "Internal CHECKSUMS.sha256 errors:\n" + "\n".join(issues))
 
     def test_no_ignored_fixtures_in_gitignore(self) -> None:
@@ -749,7 +861,7 @@ class TestReleaseIntegrity(unittest.TestCase):
             self.assertIn(req, gi, f"Missing .gitignore fixture exception: {req}")
 
     def test_no_hardcoded_staging_or_personal_paths(self) -> None:
-        scope = os.environ.get("RELEASE_INTEGRITY_SCOPE", "standalone_release")
+        scope = _default_scope(ROOT)
         file_scheme = "file:" + "///"
         for p in _iter_scoped_files(ROOT, scope):
             rel = p.relative_to(ROOT).as_posix()
@@ -770,7 +882,7 @@ class TestReleaseIntegrity(unittest.TestCase):
                 self.assertNotIn(file_scheme, txt.lower(), f"{file_scheme} link found in {rel}")
 
     def test_relative_markdown_links_resolve(self) -> None:
-        scope = os.environ.get("RELEASE_INTEGRITY_SCOPE", "standalone_release")
+        scope = _default_scope(ROOT)
         broken = find_broken_markdown_links(ROOT, scope=scope)
         self.assertEqual(broken, [], "Broken markdown links:\n" + "\n".join(broken))
 
@@ -796,6 +908,18 @@ class TestReleaseIntegrity(unittest.TestCase):
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30, check=False,
         )
         self.assertEqual(proc.returncode, 0, proc.stdout + "\n" + proc.stderr)
+
+    def test_eval_locks_independent_integrity(self) -> None:
+        tools_dir = str(ROOT / "tools")
+        if tools_dir not in sys.path:
+            sys.path.insert(0, tools_dir)
+        import verify_eval_locks as VEL  # noqa: E402
+
+        lock_rep = VEL.check_eval_locks(ROOT)
+        self.assertTrue(lock_rep["passed"], lock_rep)
+        self.assertEqual(lock_rep["historical_verified"], 8)
+        schema_rep = VEL.check_eval_schemas(ROOT)
+        self.assertTrue(schema_rep["passed"], schema_rep)
 
 
 if __name__ == "__main__":

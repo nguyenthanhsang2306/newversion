@@ -15,9 +15,8 @@ import _bki_authority as _ba  # noqa: E402
 import _bki_live_state as _bls  # noqa: E402
 import _common as C  # noqa: E402
 
-_WARNING_BOUNDARY_RE = re.compile(
-    r"\[(?:SUPPLEMENTARY|PRIMARY MATERIAL|DERIVED|PROJECT POLICY|ASSUMPTION|CONFLICT|UNVERIFIED|SAFETY WARNING)\]"
-)
+_WARNING_BOUNDARY_RE = _ba._WARNING_BOUNDARY_RE
+_extract_safety_warnings = _ba._extract_safety_warnings
 _CITATION_META_WORDS = frozenset(
     {
         "doi", "url", "bibtex", "citation", "cite", "source", "lookup", "author", "authors",
@@ -291,76 +290,68 @@ def _deduplicate_supplementary_candidates(ranked: list[dict[str, Any]], intent: 
     return kept, dropped
 
 
-def _extract_safety_warnings(pool_item: dict[str, Any]) -> list[str]:
-    """Extract all safety warning spans, clipping cleanly before any subsequent authority/distinction tag (R2-04)."""
-    raw_body = str(pool_item.get("_body") or pool_item.get("body") or "")
-    sids = [str(x) for x in (pool_item.get("source_ids") or []) if str(x)]
-    section = str(pool_item.get("section_title") or "")
-    found: list[str] = []
-    if raw_body:
-        for ln in raw_body.splitlines():
-            pos = 0
-            while pos < len(ln):
-                idx = ln.find("[SAFETY WARNING]", pos)
-                if idx == -1:
-                    break
-                tail = ln[idx:]
-                m_bound = _WARNING_BOUNDARY_RE.search(tail, len("[SAFETY WARNING]"))
-                span = tail[: m_bound.start()] if m_bound else tail
-                cleaned = " ".join(span.split())[:240].strip()
-                if cleaned:
-                    found.append(cleaned)
-                pos = (idx + m_bound.start()) if m_bound else len(ln)
-        if found:
-            return found
-        m_ov = re.search(r"SAFETY_OVERRIDE_REQUIRED[^\r\n]*", raw_body)
-        if m_ov and not pool_item.get("is_metadata_only"):
-            tail_ov = m_ov.group(0)
-            m_bound = _WARNING_BOUNDARY_RE.search(tail_ov)
-            span_ov = tail_ov[: m_bound.start()] if m_bound else tail_ov
-            cleaned_ov = " ".join(span_ov.split())[:240].strip()
-            if cleaned_ov:
-                return [cleaned_ov]
-    sid_txt = ", ".join(sids) if sids else "unknown"
-    return [f"SAFETY_OVERRIDE_REQUIRED ({sid_txt}): {section}"[:240]]
-
-
 def _collect_conflicts_and_safety(
     sliced: list[dict[str, Any]],
     all_chunks: list[dict[str, Any]],
     extra_safety_candidates: list[dict[str, Any]] | None = None,
     extra_related_candidates: list[dict[str, Any]] | None = None,
+    *,
+    reg_res: dict[str, Any] | None = None,
+    safety_status: dict[str, Any] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    if safety_status and not safety_status.get("can_read_sources", True) and not safety_status.get("verified", True):
+        return (
+            [],
+            [
+                {
+                    "chunk_id": "live-registry",
+                    "rel_path": "source-registry.json",
+                    "section_title": "Safety Registry Status",
+                    "conflict_status": "SAFETY_STATE_UNVERIFIED",
+                    "source_ids": [],
+                    "warning": f"SAFETY_STATE_UNVERIFIED: {safety_status.get('detail', 'registry unreadable or missing')}",
+                }
+            ],
+        )
+
+    src_map = reg_res.get("sources_by_id", {}) if reg_res else {}
     active_conflicts: list[dict[str, Any]] = []
     safety_warnings: list[dict[str, Any]] = []
     seen_conf: set[str] = set()
-    seen_safe: set[tuple[str, str]] = set()
+    seen_safe: set[tuple[tuple[str, ...], str]] = set()
+    covered_safety_sids: set[str] = set()
+    covered_conflict_sids: set[str] = set()
+    meta_cid_by_sid: dict[str, str] = {}
+
     sliced_cids = {str(c.get("chunk_id") or "") for c in sliced}
     extra_safe_cids = {str(c.get("chunk_id") or "") for c in (extra_safety_candidates or [])}
     sliced_sections = {(str(c.get("rel_path") or ""), str(c.get("section_title") or "")) for c in sliced}
-    cited_ids = {
-        sid
-        for c in sliced
-        for sid in (c.get("source_ids") or []) + (c.get("primary_source_ids") or []) + (c.get("linked_primary_source_ids") or [])
-    }
+    base_cited = {sid for c in sliced for sid in _bls._chunk_relation_sids(c)}
     safety_pool = list(sliced) + list(extra_related_candidates or [])
     safety_sections = {(str(c.get("rel_path") or ""), str(c.get("section_title") or "")) for c in safety_pool}
-    safety_cited_ids = {
-        sid
-        for c in safety_pool
-        for sid in (c.get("source_ids") or []) + (c.get("primary_source_ids") or []) + (c.get("linked_primary_source_ids") or [])
-    }
+    base_safety_cited = {sid for c in safety_pool for sid in _bls._chunk_relation_sids(c)}
+    cited_ids = _ba._expand_related_safety_source_ids(base_cited, src_map) if src_map else base_cited
+    safety_cited_ids = _ba._expand_related_safety_source_ids(base_safety_cited, src_map) if src_map else base_safety_cited
 
-    for pool_item in list(sliced) + list(extra_safety_candidates or []) + list(all_chunks):
+    raw_pool = list(sliced) + list(extra_safety_candidates or []) + list(all_chunks)
+    reconciled_pool: list[dict[str, Any]] = []
+    for item in raw_pool:
+        rec = _bls._reconcile_chunk_live_safety(item, reg_res) if reg_res is not None else item
+        reconciled_pool.append(rec)
+        if rec.get("is_metadata_only"):
+            for sid in rec.get("source_ids") or ():
+                if str(sid) and str(sid) not in meta_cid_by_sid:
+                    meta_cid_by_sid[str(sid)] = str(rec.get("chunk_id") or "")
+
+    # Process non-metadata content chunks first so rich [SAFETY WARNING] spans take precedence over metadata summaries.
+    ordered_pool = sorted(reconciled_pool, key=lambda it: 1 if it.get("is_metadata_only") else 0)
+    for pool_item in ordered_pool:
         cid = str(pool_item.get("chunk_id") or "")
         cstat = str(pool_item.get("conflict_status") or "NONE")
         hsafe = bool(pool_item.get("has_safety_warning", False)) or cstat == "SAFETY_OVERRIDE_REQUIRED"
         posture = str(pool_item.get("evidence_posture") or "")
-        item_sids = set(
-            (pool_item.get("source_ids") or [])
-            + (pool_item.get("primary_source_ids") or [])
-            + (pool_item.get("linked_primary_source_ids") or [])
-        )
+        is_meta = bool(pool_item.get("is_metadata_only", False))
+        item_sids = set(_bls._chunk_relation_sids(pool_item))
         in_sliced = cid in sliced_cids
         item_sec = (str(pool_item.get("rel_path") or ""), str(pool_item.get("section_title") or ""))
         same_section = item_sec in sliced_sections
@@ -368,23 +359,41 @@ def _collect_conflicts_and_safety(
         related_safety = related or (item_sec in safety_sections) or bool(safety_cited_ids & item_sids)
         if not related and not (hsafe and related_safety):
             continue
+        direct_sids = [str(x) for x in (pool_item.get("source_ids") or ()) if str(x)]
         if related and (cstat != "NONE" or posture == "CONFLICTING") and cid not in seen_conf:
-            seen_conf.add(cid)
-            active_conflicts.append(
-                {
-                    "chunk_id": cid,
-                    "rel_path": pool_item.get("rel_path", ""),
-                    "section_title": pool_item.get("section_title", ""),
-                    "conflict_status": cstat,
-                    "source_ids": pool_item.get("source_ids", []),
-                }
-            )
+            if not (is_meta and direct_sids and all(s in covered_conflict_sids for s in direct_sids)):
+                seen_conf.add(cid)
+                covered_conflict_sids.update(direct_sids)
+                active_conflicts.append(
+                    {
+                        "chunk_id": cid,
+                        "rel_path": pool_item.get("rel_path", ""),
+                        "section_title": pool_item.get("section_title", ""),
+                        "conflict_status": cstat,
+                        "source_ids": direct_sids,
+                    }
+                )
         if hsafe and related_safety:
-            for w_txt in _extract_safety_warnings(pool_item):
-                w_key = (cid, " ".join(w_txt.lower().split()))
+            if is_meta and direct_sids and all(s in covered_safety_sids for s in direct_sids):
+                continue
+            emitted = False
+            if is_meta and len(direct_sids) == 1 and direct_sids[0] in src_map:
+                w_list = [_bls._format_live_source_safety_warning(direct_sids[0], src_map[direct_sids[0]])]
+            else:
+                w_list = _ba._extract_explicit_safety_warnings(pool_item)
+                if not w_list:
+                    w_list = [
+                        _bls._format_live_source_safety_warning(sid, src_map[sid])
+                        for sid in direct_sids
+                        if sid in src_map and _ba._is_source_safety_active(src_map[sid])
+                    ] or _extract_safety_warnings(pool_item)
+            sid_scope = tuple(sorted(direct_sids)) if direct_sids else (cid,)
+            for w_txt in w_list:
+                w_key = (sid_scope, " ".join(w_txt.lower().split()))
                 if w_key in seen_safe:
                     continue
                 seen_safe.add(w_key)
+                emitted = True
                 safety_warnings.append(
                     {
                         "chunk_id": cid,
@@ -394,6 +403,23 @@ def _collect_conflicts_and_safety(
                         "warning": w_txt,
                     }
                 )
+            if emitted:
+                covered_safety_sids.update(direct_sids)
+
+    # Emit live registry safety warnings/conflicts for related sources lacking indexed chunks or added post-build.
+    _ba._append_live_registry_safety_entries(
+        safety_cited_ids=safety_cited_ids,
+        cited_ids=cited_ids,
+        src_map=src_map,
+        meta_cid_by_sid=meta_cid_by_sid,
+        seen_conf=seen_conf,
+        seen_safe=seen_safe,
+        covered_conflict_sids=covered_conflict_sids,
+        covered_safety_sids=covered_safety_sids,
+        active_conflicts=active_conflicts,
+        safety_warnings=safety_warnings,
+        format_warning_fn=_bls._format_live_source_safety_warning,
+    )
     return active_conflicts, safety_warnings
 
 
@@ -489,11 +515,12 @@ def _finalize_search_response(
     mixed_before = sum(1 for c in candidates if c.get("source_role") == "MIXED_PRIMARY_AND_SUPPLEMENTARY")
     mixed_after = sum(1 for c in scoped if c.get("source_role") == "MIXED_PRIMARY_AND_SUPPLEMENTARY")
     excluded_mixed_cnt = max(0, mixed_before - mixed_after)
-    extra_safety = [
-        c
-        for c in candidates
-        if bool(c.get("has_safety_warning", False)) or str(c.get("conflict_status") or "") == "SAFETY_OVERRIDE_REQUIRED"
-    ]
+    safety_status = _bls._assess_registry_safety_status(reg_res, list(reg_load_errs or ()), indexed_source_hashes)
+    extra_safety = []
+    for cand in candidates:
+        rec_cand = _bls._reconcile_chunk_live_safety(cand, reg_res) if safety_status["can_read_sources"] else cand
+        if bool(rec_cand.get("has_safety_warning", False)) or str(rec_cand.get("conflict_status") or "") == "SAFETY_OVERRIDE_REQUIRED":
+            extra_safety.append(rec_cand)
     s_cache = source_cache if source_cache is not None else {}
     f_cache = file_cache if file_cache is not None else {}
     fresh, stale_cands, stale_sources = _bls._filter_fresh_candidates(
@@ -516,7 +543,10 @@ def _finalize_search_response(
         scope=scope,
     )
     deduped, dedup_cnt = _deduplicate_supplementary_candidates(ranked, eff_intent)
-    sliced = deduped[:limit]
+    sliced = [
+        _bls._reconcile_chunk_live_safety(c, reg_res) if safety_status["can_read_sources"] else c
+        for c in deduped[:limit]
+    ]
     ans = _compute_answerability(
         sliced,
         eff_intent,
@@ -532,6 +562,8 @@ def _finalize_search_response(
         all_chunks,
         extra_safety_candidates=extra_safety,
         extra_related_candidates=stale_cands,
+        reg_res=reg_res,
+        safety_status=safety_status,
     )
     pri_cnt = sum(1 for r in sliced if r.get("source_role") == "PRIMARY_USER_MATERIAL")
     sup_cnt = sum(1 for r in sliced if str(r.get("source_role") or "").startswith("SUPPLEMENTARY_"))
@@ -560,6 +592,9 @@ def _finalize_search_response(
             "update evidence and rebuild index."
         )
         pri_note = f"{pri_note} {stale_note}".strip() if pri_note else stale_note
+    if not safety_status["verified"]:
+        unver_note = f"SAFETY_STATE_UNVERIFIED: {safety_status['detail']}"
+        pri_note = f"{pri_note} {unver_note}".strip() if pri_note else unver_note
     for item in sliced:
         item.pop("_body", None)
     return {
@@ -569,6 +604,8 @@ def _finalize_search_response(
         "backend": backend,
         "index_generation_id": active_gen,
         "answerability": ans,
+        "safety_state_verified": safety_status["verified"],
+        "safety_verification_status": safety_status["status"],
         "local_foundation_present": local_foundation_present,
         "primary_result_count": pri_cnt,
         "supplementary_result_count": sup_cnt,

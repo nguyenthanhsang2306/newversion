@@ -381,20 +381,22 @@ class TestV51Round3HardeningRegressions(unittest.TestCase):
             tr = Path(td)
             ex = tr / "extract"
             proj = tr / "proj"
-            (ex / "skills" / "android-adb-device-ops").mkdir(parents=True)
-            (ex / "skills" / "android-adb-device-ops" / "SKILL.md").write_text("a\n", encoding="utf-8")
-            (proj / ".agents" / "skills" / "android-adb-device-ops").mkdir(parents=True)
-            (proj / ".agents" / "skills" / "android-adb-device-ops" / "SKILL.md").write_text("a\n", encoding="utf-8")
-            h, _ = URM.tree_sha256_and_count(ex / "skills" / "android-adb-device-ops")
+            (ex / "skills" / "domain-skill-builder").mkdir(parents=True)
+            (ex / "skills" / "domain-skill-builder" / "SKILL.md").write_text("a\n", encoding="utf-8")
+            (ex / "policies").mkdir(parents=True)
+            (ex / "policies" / "skill-routing.md").write_text("## Skill Routing\n", encoding="utf-8")
+            (proj / ".agents" / "skills" / "domain-skill-builder").mkdir(parents=True)
+            (proj / ".agents" / "skills" / "domain-skill-builder" / "SKILL.md").write_text("a\n", encoding="utf-8")
+            h, _ = URM.tree_sha256_and_count(ex / "skills" / "domain-skill-builder")
             (proj / ".agents" / "installed-skills.json").write_text(
-                json.dumps({"schema_version": "5.0.0", "managed_skills": [{"skill_name": "android-adb-device-ops", "tree_sha256": h}]}),
+                json.dumps({"schema_version": "5.0.0", "managed_skills": [{"skill_name": "domain-skill-builder", "tree_sha256": h}]}),
                 encoding="utf-8",
             )
             (proj / "AGENTS.md").write_text(
-                "<!-- personal-ai-skills-library:language-policy:start -->\n<!-- personal-ai-skills-library:skill-routing:start -->\n",
+                "<!-- personal-ai-skills-library:language-policy:start -->\n<!-- personal-ai-skills-library:skill-routing:start -->\n.agents/policies/skill-routing.md\n",
                 encoding="utf-8",
             )
-            err = VR._verify_smoke_installed_project(ex, proj, 521)
+            err = VR._verify_smoke_installed_project(ex, proj, 521, expected_skills={"domain-skill-builder", "token-budget-guard"})
             self.assertIsNotNone(err)
             self.assertEqual(err["status"], "FAILED_LEDGER_SKILLS_MISMATCH")
 
