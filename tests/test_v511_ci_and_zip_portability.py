@@ -1,12 +1,14 @@
 """Dedicated Groups C & D (P2) regression matrix for ZIP member normalization and semantic CI validation."""
 from __future__ import annotations
 
+import os
 import stat
 import sys
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 TESTS_DIR = Path(__file__).resolve().parent
 TOOLS_DIR = TESTS_DIR.parent / "tools"
@@ -85,7 +87,9 @@ class TestV511ZipPortabilityAndCiSemantics(unittest.TestCase):
             self.skipTest("Standalone release archive omits .github/workflows/verify-library.yml")
         valid_yml = wf_real.read_text(encoding="utf-8")
 
-        with tempfile.TemporaryDirectory() as td:
+        # Exercise automatic detection even when the outer CI job explicitly selects dev_workspace.
+        with patch.dict(os.environ), tempfile.TemporaryDirectory() as td:
+            os.environ.pop("RELEASE_INTEGRITY_SCOPE", None)
             tr = Path(td)
             for rel in URM._DEV_WORKSPACE_MARKERS:
                 if rel.startswith(".github/"):

@@ -3209,7 +3209,7 @@
           "eval_64_locked_integrity"
         ],
         "environment": "Windows-11-PS5.1-Python3.12-Node24 (no soffice/pdflatex/idf.py/arm-none-eabi-gcc/tiktoken/pytest/jsonschema)",
-        "skill_tree_sha256": "206bf531c5a71985b1ec9a7156ae19c429177d47a3ba56c7f94dd088f8084aad",
+        "skill_tree_sha256": "d82072dc520e4e4515c9b2e240bfcdd2d5c75d2a3581acaabe77f4d7f85aa4d9",
         "test_records": [
           {
             "scope": "structural_hash_domain_builder",
@@ -3246,7 +3246,7 @@
         ]
       },
       "security_status": "PASS_STATIC_LOCAL",
-      "checksum": "206bf531c5a71985b1ec9a7156ae19c429177d47a3ba56c7f94dd088f8084aad",
+      "checksum": "d82072dc520e4e4515c9b2e240bfcdd2d5c75d2a3581acaabe77f4d7f85aa4d9",
       "last_reviewed": "2026-12-24",
       "v5_decision": "ADD",
       "lineage_notes": "Clean-room autonomous domain research, Local-First knowledge policy, Findings 01-05 & LF-01..LF-05 hardening (citation-driven authority, mixed provenance separation/exclusion, statement-level primary checks, CLI required primary topics, gap-ID resolution & off-topic exclusion), Schema 2.2.0 SQLite FTS5 + Vietnamese folding + JSON fallback, three-way user-edit preservation, and project-local skill generation. Keeps all 33 existing skills untouched.",

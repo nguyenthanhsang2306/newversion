@@ -374,6 +374,19 @@ def validate_source_registry_data(
     unavailable_ids = sorted(sid for sid, s in sources_by_id.items() if s.get("verification_status") == "UNAVAILABLE")
     primary_source_ids = sorted(sid for sid, s in sources_by_id.items() if s.get("source_role") == "PRIMARY_USER_MATERIAL")
     supplementary_source_ids = sorted(sid for sid, s in sources_by_id.items() if str(s.get("source_role") or "").startswith("SUPPLEMENTARY_"))
+    # A non-empty safety link list cannot silently lose every target.
+    for sid, src in sources_by_id.items():
+        if not (_evtop.is_safety_override_source(src) or (
+            src["authority_scope"] == "SAFETY_CONSTRAINT" and src["conflict_status"] != "NONE"
+        )):
+            continue
+        for field, role in (("primary_source_ids", "PRIMARY_USER_MATERIAL"), ("supplementary_source_ids", "SUPPLEMENTARY_")):
+            links = src[field]
+            if links and not any(
+                ref != sid and str(sources_by_id.get(ref, {}).get("source_role", "")).startswith(role)
+                for ref in links
+            ):
+                errors.append(f"{sid}: no valid safety target in {field}")
     eff_plan = plan_state if isinstance(plan_state, dict) else _evid._ev_hook("_load_plan_state_optional", _evtop._load_plan_state_optional)((project_root / ".domain-kb") if project_root is not None else None)
     active_gaps_by_id: dict[str, dict[str, Any]] = {}
     plan_topics: set[str] = set()

@@ -18,6 +18,50 @@ from test_v511_closure_remediation import BKI, C, DSB_SCRIPTS, _init_git, _seed_
 
 
 class TestV511SafetyRegistryMatrix(unittest.TestCase):
+    def test_safety_links_must_resolve_without_losing_valid_siblings(self) -> None:
+        for fb in (False, True):
+            with self.subTest(fallback=fb), tempfile.TemporaryDirectory() as td:
+                proj = Path(td) / "board"
+                kb, local, ext, _ = _seed_gpio_kb(
+                    proj, conflict_with=[], primary_source_ids=["SRC-LOCAL-SCHEM"], include_ext_note=False
+                )
+                BKI.build_index(proj, force_fallback=fb)
+                reg = kb / "source-registry.json"
+
+                def search():
+                    return BKI.search_index(proj, "GPIO voltage 3.3V", scope="local_only", force_fallback=fb)
+
+                def replace_source(**fields):
+                    data = {"schema_version": "2.0.0", "sources": [local, {**ext, **fields}]}
+                    reg.write_text(json.dumps(data), encoding="utf-8")
+
+                first = search()
+                cid = first["results"][0]["chunk_id"]
+                self.assertEqual(len(first["safety_warnings"]), 1)
+                for field in ("primary_source_ids", "supplementary_source_ids"):
+                    for bad in ("SRC-MISSING", "SRC-EXT-5V"):
+                        with self.subTest(field=field, target=bad):
+                            replace_source(**{"primary_source_ids": [], field: [bad]})
+                            result = search()
+                            self.assertFalse(result["safety_state_verified"])
+                            self.assertEqual(result["results"], [])
+                            with self.assertRaisesRegex(ValueError, "SAFETY_STATE_UNVERIFIED"):
+                                BKI.fetch_chunk(proj, cid, scope="local_only")
+
+                for changes in (
+                    {"primary_source_ids": ["SRC-LOCAL-SCHEM", "SRC-MISSING"]},
+                    {"primary_source_ids": [], "conflict_with": ["SRC-LOCAL-SCHEM"]},
+                    {"conflict_status": "NONE", "authority_scope": "SUPPLEMENTARY_CONTEXT", "safety_critical": True},
+                    {"conflict_status": "NONE", "safety_critical": False, "conflict_details": {"safety_critical": True}},
+                    {},
+                ):
+                    with self.subTest(recovery=changes):
+                        replace_source(**changes)
+                        for result in (search(), BKI.fetch_chunk(proj, cid, scope="local_only")):
+                            self.assertTrue(result["safety_state_verified"])
+                            self.assertEqual(len(result["safety_warnings"]), 1)
+                            self.assertIn("SRC-EXT-5V", result["safety_warnings"][0]["warning"])
+
     def test_group_a_raw_invalid_fields_fail_closed_and_recover_both_backends(self) -> None:
         raw_mutations = (
             ("cwith_null", {"conflict_with": None}),
