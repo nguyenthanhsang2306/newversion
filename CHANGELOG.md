@@ -1,8 +1,20 @@
 # Changelog
 
+## `V5.1.1-Hardened` — Final Micro-Patch P1/P2 & Independent Re-Audit Approval (`2026-12-28`, mốc chức năng `cbd21bc3`)
+
+- **Hai bản vá cuối `P1` và `P2` (hậu `4740ba7f`, commit `cbd21bc31e84d3876689a167f63054ce9f51dce6`):**
+  - **`P1` (`_evidence_registry.py`, `_evidence_topics_and_locators.py`, `tests/test_v511_safety_registry.py`):** Bắt buộc danh sách liên kết không rỗng (`primary_source_ids`, `supplementary_source_ids`) trên nguồn cảnh báo an toàn hiệu lực phải trỏ tới ít nhất một nguồn đích khác hợp lệ đúng tiền tố vai trò (`PRIMARY_USER_MATERIAL` / `SUPPLEMENTARY_*`) hoặc chặn fail-closed (`SAFETY_STATE_UNVERIFIED`), vẫn giữ sibling hợp lệ khi trộn mã; thống nhất `is_safety_override_source()` tôn trọng cả `safety_critical=true` cấp nguồn, `conflict_details.safety_critical=true` và `conflict_status="SAFETY_OVERRIDE_REQUIRED"`.
+  - **`P2` (`tests/test_v511_ci_and_zip_portability.py`):** Cô lập `RELEASE_INTEGRITY_SCOPE` bằng `patch.dict(os.environ)` + `pop("RELEASE_INTEGRITY_SCOPE", None)` trong test tự nhận diện phạm vi CI.
+- **Kiểm chứng Windows & Tái kiểm toán độc lập ChatGPT (`V511-ChatGPT-Final-Approval.zip`, SHA-256 `65433c55...`; standalone ZIP `cf829f8c...`):**
+  - **Windows (`cbd21bc3`):** `303/303` unit tests PASS (`302` sandbox + `1` test NTFS hardlink chạy lại riêng ngoài sandbox = `303`, `0` failures, `0` errors, `0` skips); `40/40` dev & `40/40` standalone regression checks; `4/4` synthetic demos; `7/7` skill Apache-2.0 byte-identical với `V5.1` (`d0753a8`); toàn bộ release gates (`update_release_metadata --check`, `sync_office_common --check` `50/50 x 3`, `audit_skill_budget --check`, `verify_eval_locks`, `verify_eval_locks --check-schemas`, `verify_release --zip-only`/`--package-smoke`) `PASS`.
+  - **Kiểm toán độc lập ChatGPT (`GO` có điều kiện GitHub Actions `windows-latest` & `ubuntu-latest` PASS trước khi merge `main`):** `25/25` artifact checksums, `541/541` release checksums, `542/542` reconstructed release files, `40/40` dev, `40/40` standalone, `10/10` additional safety boundary checks, `4/4` synthetic demos, `7/7` Apache-2.0 byte-identical với `V5.1`, và **Linux độc lập (Python 3.12): `303` tests, `0` failures, `0` errors, `21` skips** (thiếu PowerShell/`pwsh`). *(Bản cập nhật tài liệu phát hành này được ghi trước khi chạy GitHub Actions chính thức và không tuyên bố trước CI đã `PASS`.)*
+- **Phạm vi kiểm soát `< 30 KB` & Giới hạn giữ nguyên `NOT TESTED`:**
+  - Làm rõ giới hạn `< 30 KB` (`30,000 B`) của `tools/audit_skill_budget.py --check` chỉ áp dụng cho các module Python mục tiêu đã được kiểm soát và các tệp test/demo tách nhỏ (`LEGACY_UNSPLIT_SCRIPTS` vẫn được miễn trừ có ghi nhận).
+  - Giữ rõ trạng thái `NOT TESTED` cho đánh giá/billing **live LLM** (`LOCKED_OFFLINE_ONLY`), **phần cứng thật**, và **rendering tài liệu ngoài** (`soffice`/`pdflatex`/`pdftoppm`).
+
 ## `V5.1.1-Hardened` — Independent Audit Findings A–F Remediation (`2026-12-28`, hậu `3ad7d6e`)
 
-- **Đóng toàn bộ `6` nhóm finding `A–F` (đạt `40/40 PASS` khi chạy lại `recheck.py` gốc) & bổ sung `5` tệp regression mới `< 30 KB/tệp`:**
+- **Đóng toàn bộ `6` nhóm finding `A–F` (đạt `40/40 PASS` khi chạy lại `recheck.py` gốc) & bổ sung `5` tệp regression mới `< 30 KB/tệp` (cho các module hồi quy mục tiêu):**
   - **Group A (`_evidence_identity.py`, `_evidence_registry.py`, `_bki_fetch.py`):** Chặn fail-closed `null`, chuỗi rỗng/khoảng trắng, phần tử ID không hợp lệ và sai kiểu thô trước chuẩn hóa (`SAFETY_STATE_UNVERIFIED`), giữ tương thích schema cũ thiếu trường tùy chọn, mảng `[]` & `NONE` hợp lệ, giữ nguyên thứ tự `SCOPE_VIOLATION` -> `CHUNK_SHA256_TAMPERED` -> `SAFETY_STATE_UNVERIFIED` -> `STALE_SOURCE_DRIFT` trên cả `sqlite-fts5` và `json-fallback`.
   - **Group B (`_bki_fetch.py`, `_bki_live_state.py`):** Tách `indexed_body_sha256` khỏi `returned_body_sha256` (`body_sha256_computed`), an toàn regex `\1`/Unicode tiếng Việt khi cập nhật metadata trực tiếp, không đánh dấu `body_sha256_verified=True` khi body đã biến đổi lúc fetch.
   - **Group C (`tools/verify_release.py`):** Chuẩn hóa dấu `/` trong chuỗi báo lỗi `UNSAFE_ZIP_MEMBER`/`SYMLINK_ZIP_MEMBER` đồng nhất Windows/Linux (Linux runtime vẫn `NOT TESTED`).
