@@ -286,10 +286,28 @@ def _reconcile_chunk_live_safety(
                     recomputed_linked.append(psid)
         live_linked = recomputed_linked
 
+    live_lim: str | None = None
+    if is_meta and len(direct_sids) == 1 and direct_sids[0] in src_map:
+        live_lim = C.redact_sensitive_text(str(src_map[direct_sids[0]].get("limitations") or "")).strip()
+
+    def _apply_meta_text(text: str) -> str:
+        res_t = re.sub(r"(Conflict:\s*)[A-Z0-9_]+", lambda m: m.group(1) + live_conflict, text)
+        if live_lim is not None and "\nLimitations:" in res_t:
+            res_t = re.sub(
+                r"\nLimitations:.*\Z",
+                lambda _m: f"\nLimitations: {live_lim}" if live_lim else "\nLimitations:",
+                res_t,
+                flags=re.S,
+            )
+        return res_t
+
+    cur_body = str(chunk.get("body") or chunk.get("_body") or "")
+    meta_body_changed = bool(live_lim is not None and cur_body and _apply_meta_text(cur_body) != cur_body)
     changed = (
         live_conflict != str(chunk.get("conflict_status") or "NONE")
         or live_safety != bool(chunk.get("has_safety_warning", False))
         or live_linked != list(chunk.get("linked_primary_source_ids") or [])
+        or meta_body_changed
     )
     if not changed:
         return chunk
@@ -298,10 +316,10 @@ def _reconcile_chunk_live_safety(
     out["has_safety_warning"] = live_safety
     out["linked_primary_source_ids"] = live_linked
     out["live_safety_reconciled"] = True
-    if is_meta and live_conflict != str(chunk.get("conflict_status") or "NONE"):
+    if is_meta:
         for bf in ("body", "_body", "snippet"):
-            if isinstance(out.get(bf), str) and "Conflict:" in out[bf]:
-                out[bf] = re.sub(r"(Conflict:\s*)[A-Z0-9_]+", rf"\g<1>{live_conflict}", out[bf])
+            if isinstance(out.get(bf), str):
+                out[bf] = _apply_meta_text(out[bf])
     return out
 
 

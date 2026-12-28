@@ -187,10 +187,7 @@ def fetch_chunk(
                 )
             ):
                 raise ValueError(f"SCOPE_VIOLATION: chunk {chunk_id} exceeds body citation authority without valid registry")
-        if not safety_status["verified"]:
-            raise ValueError(f"SAFETY_STATE_UNVERIFIED / STALE_SOURCE_DRIFT: {safety_status['detail']}")
-
-    if scope is not None:
+    elif scope is not None:
         if not _bls._is_chunk_in_scope(target_chunk, scope):
             raise ValueError(
                 f"SCOPE_VIOLATION: chunk {chunk_id} (source_role={target_chunk.get('source_role', 'UNVERIFIED')}, "
@@ -198,16 +195,17 @@ def fetch_chunk(
             )
         _verify_chunk_metadata_against_body(target_chunk, kb_dir, project_root, scope, reg_res=reg_res, reg_loaded=True)
 
-    if not safety_status["can_read_sources"] and not safety_status["verified"]:
-        raise ValueError(f"SAFETY_STATE_UNVERIFIED / STALE_SOURCE_DRIFT: {safety_status['detail']}")
-
-    body_text = str(target_chunk.get("body") or "")
-    recomputed_sha = C.sha256_bytes(body_text.encode("utf-8"))
+    indexed_body = str(target_chunk.get("body") or "")
+    indexed_body_sha = C.sha256_bytes(indexed_body.encode("utf-8"))
     stored_sha = str(target_chunk.get("content_sha256") or "")
-    if stored_sha and recomputed_sha != stored_sha:
+    if stored_sha and indexed_body_sha != stored_sha:
         raise ValueError(f"CHUNK_SHA256_TAMPERED: {chunk_id} recomputed hash != stored hash")
-    if expected_sha256 and recomputed_sha != expected_sha256:
+    if expected_sha256 and indexed_body_sha != expected_sha256:
         raise ValueError(f"CHUNK_SHA256_MISMATCH: {chunk_id} content changed")
+    indexed_sha_verified = bool(stored_sha or expected_sha256)
+
+    if not safety_status["verified"]:
+        raise ValueError(f"SAFETY_STATE_UNVERIFIED / STALE_SOURCE_DRIFT: {safety_status['detail']}")
 
     fetch_source_cache: dict[str, dict[str, Any]] = {}
     fetch_file_cache: dict[str, dict[str, Any]] = {}
@@ -275,11 +273,20 @@ def fetch_chunk(
         safety_status=safety_status,
     )
 
+    returned_body = str(target_chunk.get("body") or "")
+    returned_body_sha = C.sha256_bytes(returned_body.encode("utf-8"))
+    body_reconciled_at_fetch = returned_body != indexed_body
+
     return {
         "status": "FOUND",
         "index_generation_id": actual_gen,
-        "body_sha256_verified": bool(stored_sha or expected_sha256),
-        "body_sha256_computed": recomputed_sha,
+        "body_sha256_verified": indexed_sha_verified and (not body_reconciled_at_fetch),
+        "body_sha256_computed": returned_body_sha,
+        "indexed_body_sha256": indexed_body_sha,
+        "indexed_body_sha256_verified": indexed_sha_verified,
+        "returned_body_sha256": returned_body_sha,
+        "body_reconciled_at_fetch": body_reconciled_at_fetch,
+        "body_sha256_scope": "live_reconciled_metadata_overlay" if body_reconciled_at_fetch else "indexed_stored_body",
         "live_eligibility_reconciled": live_reconciled,
         "live_safety_reconciled": live_safety_reconciled,
         "safety_state_verified": safety_status["verified"],

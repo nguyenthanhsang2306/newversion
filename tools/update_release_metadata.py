@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import sys
 import tempfile
 from pathlib import Path, PurePosixPath
@@ -211,8 +212,140 @@ def validate_dev_ci_workflows(root: Path) -> list[str]:
                 return s in ("false", "0") or bool(re.fullmatch(r"\$\{\{\s*(?:false|0)\s*\}\}", s))
             return False
 
-        all_uses: list[str] = []
-        exec_cmds: list[str] = []
+        def _is_continue_on_error(val: Any) -> bool:
+            if val is None or val is False or val == 0:
+                return False
+            if val is True or val == 1:
+                return True
+            if isinstance(val, str):
+                s = val.strip().lower()
+                if s in ("", "false", "0"):
+                    return False
+                return True
+            return True
+
+        def _extract_job_runners(jcfg_obj: dict[str, Any]) -> list[str]:
+            raw_ro = jcfg_obj.get("runs-on")
+            ro_items = [raw_ro] if isinstance(raw_ro, str) else ([r for r in raw_ro if isinstance(r, str)] if isinstance(raw_ro, list) else [])
+            matrix = (jcfg_obj.get("strategy") or {}).get("matrix") if isinstance(jcfg_obj.get("strategy"), dict) else None
+            out_r: list[str] = []
+            for r_item in ro_items:
+                m_mat = re.fullmatch(r"\$\{\{\s*matrix\.([A-Za-z0-9_-]+)\s*\}\}", r_item.strip())
+                if m_mat and isinstance(matrix, dict):
+                    mkey = m_mat.group(1)
+                    vals = matrix.get(mkey)
+                    if isinstance(vals, list):
+                        out_r.extend(str(v).strip().lower() for v in vals if isinstance(v, str) and v.strip())
+                    inc = matrix.get("include")
+                    if isinstance(inc, list):
+                        for row in inc:
+                            if isinstance(row, dict) and isinstance(row.get(mkey), str) and row[mkey].strip():
+                                out_r.append(row[mkey].strip().lower())
+                else:
+                    out_r.append(r_item.strip().lower())
+            return out_r
+
+        def _strip_shell_comment(line: str) -> str:
+            in_s = False
+            in_d = False
+            esc = False
+            for idx_c, ch in enumerate(line):
+                if esc:
+                    esc = False
+                    continue
+                if ch == "\\" and not in_s:
+                    esc = True
+                    continue
+                if ch == "'" and not in_d:
+                    in_s = not in_s
+                elif ch == '"' and not in_s:
+                    in_d = not in_d
+                elif ch == "#" and not in_s and not in_d and (idx_c == 0 or line[idx_c - 1].isspace()):
+                    return line[:idx_c].strip()
+            return line.strip()
+
+        def _split_shell_commands(run_text: str) -> list[list[str]]:
+            cmds_out: list[list[str]] = []
+            for raw_ln in run_text.splitlines():
+                cleaned = _strip_shell_comment(raw_ln)
+                if not cleaned:
+                    continue
+                segs = re.split(r"(\s*(?:&&|\|\||;)\s*)", cleaned)
+                skip_next = False
+                for seg_i in range(0, len(segs), 2):
+                    part = segs[seg_i].strip()
+                    op_after = segs[seg_i + 1].strip() if (seg_i + 1) < len(segs) else ""
+                    op_before = segs[seg_i - 1].strip() if seg_i >= 2 else ""
+                    if skip_next:
+                        skip_next = False
+                        continue
+                    part = re.sub(r"^(?:then|else|do)\s+", "", part)
+                    part = re.sub(r"^(?:[A-Za-z_][A-Za-z0-9_]*=[^\s]+\s+)+", "", part).strip()
+                    if not part:
+                        continue
+                    if op_before == "&&" and segs[seg_i - 2].strip().lower() in ("false", "exit 1", "return 1"):
+                        continue
+                    if re.match(r"^if\s+false\b", part, re.I):
+                        skip_next = True
+                        continue
+                    if op_after == "||" and (seg_i + 2) < len(segs):
+                        rhs = segs[seg_i + 2].strip().lower()
+                        if re.match(r"^(?:true|:|echo|printf|write-output|write-host|exit\s+0|return\s+0)\b", rhs):
+                            continue
+                    if re.match(r"^(?:echo|printf|write-output|write-host|true|false|fi|done|esac|:)\b", part, re.I):
+                        continue
+                    try:
+                        toks = shlex.split(part, posix=True)
+                    except ValueError:
+                        continue
+                    if toks:
+                        cmds_out.append(toks)
+            return cmds_out
+
+        def _parse_python_cmd(tokens: list[str]) -> tuple[str, list[str]] | None:
+            if not tokens:
+                return None
+            exe_name = Path(tokens[0].replace("\\", "/")).name.lower()
+            if exe_name in ("pip", "pip3", "pip.exe", "pip3.exe"):
+                return ("pip", tokens[1:])
+            if not re.fullmatch(r"python(?:\d+(?:\.\d+)*)?(?:\.exe)?", exe_name):
+                return None
+            i = 1
+            safe_flags = {"-b", "-u", "-e", "-s", "-i"}
+            while i < len(tokens) and tokens[i].startswith("-") and tokens[i] != "-":
+                flag = tokens[i]
+                if flag in ("-m",):
+                    break
+                if flag.lower() in safe_flags:
+                    i += 1
+                    continue
+                return None
+            if i + 1 < len(tokens) and tokens[i] == "-m":
+                mod_name = tokens[i + 1]
+                if mod_name == "unittest":
+                    return ("unittest", tokens[i + 2 :])
+                if mod_name == "pip":
+                    return ("pip", tokens[i + 2 :])
+                return None
+            if i < len(tokens):
+                script_norm = tokens[i].replace("\\", "/").lstrip("./")
+                if script_norm.startswith("tools/") and script_norm.endswith(".py"):
+                    return (f"script:{script_norm}", tokens[i + 1 :])
+            return None
+
+        def _get_opt_value(args_list: list[str], short_f: str, long_f: str) -> str | None:
+            for idx_a, tok in enumerate(args_list):
+                if tok in (short_f, long_f) and (idx_a + 1) < len(args_list):
+                    return args_list[idx_a + 1]
+                if tok.startswith(long_f + "="):
+                    return tok.split("=", 1)[1]
+                if len(tok) > len(short_f) and tok.startswith(short_f):
+                    return tok[len(short_f) :]
+            return None
+
+        all_uses: list[tuple[str, Any, dict[str, Any]]] = []
+        parsed_cmds: list[tuple[str, list[str], bool, str]] = []
+        enabled_runners: list[str] = []
         enabled_jobs = 0
         for jname, jcfg in jobs.items():
             if not isinstance(jcfg, dict):
@@ -229,8 +362,10 @@ def validate_dev_ci_workflows(root: Path) -> list[str]:
             if not valid_runner:
                 issues.append(f"Job {jname!r} in {rel_w} must define valid 'runs-on'")
             job_disabled = _is_disabled_if(jcfg.get("if"))
+            job_coe = _is_continue_on_error(jcfg.get("continue-on-error"))
             if not job_disabled:
                 enabled_jobs += 1
+                enabled_runners.extend(_extract_job_runners(jcfg))
             steps = jcfg.get("steps")
             if not isinstance(steps, list) or not steps:
                 issues.append(f"Job {jname!r} in {rel_w} must define non-empty 'steps' list")
@@ -246,59 +381,128 @@ def validate_dev_ci_workflows(root: Path) -> list[str]:
                 if not has_uses and not has_run:
                     issues.append(f"Job {jname!r} step {s_idx} in {rel_w} must define 'uses' or 'run'")
                 step_active = (not job_disabled) and (not _is_disabled_if(step.get("if")))
+                step_coe = job_coe or _is_continue_on_error(step.get("continue-on-error"))
+                step_if = str(step.get("if") or "").strip()
                 if has_uses:
                     u = str(uses_val).strip()
                     if not _uses_ref_re.fullmatch(u):
                         issues.append(f"Job {jname!r} in {rel_w} uses unpinned action reference: {u!r}")
-                    if step_active:
-                        all_uses.append(u)
+                    if step_active and not step_coe:
+                        all_uses.append((u, step.get("with") if isinstance(step.get("with"), dict) else {}, step))
                 if has_run and step_active:
-                    for raw_ln in str(run_val).splitlines():
-                        no_comment = raw_ln.split("#", 1)[0].strip()
-                        if not no_comment:
-                            continue
-                        for sub in re.split(r"(?:&&|\|\||;)", no_comment):
-                            part = re.sub(r"^(?:then|else|do)\s+", "", sub.strip())
-                            part = re.sub(r"^(?:[A-Za-z_][A-Za-z0-9_]*=[^\s]+\s+)+", "", part).strip()
-                            if not part or re.match(r"^(?:echo|printf|write-output|write-host|true|false|:)\b", part, re.I):
-                                continue
-                            exec_cmds.append(part)
+                    for toks in _split_shell_commands(str(run_val)):
+                        pc = _parse_python_cmd(toks)
+                        if pc is not None:
+                            parsed_cmds.append((pc[0], pc[1], step_coe, step_if))
 
         if enabled_jobs == 0:
             issues.append(f"Workflow {rel_w} has no enabled jobs")
 
         if rel_w == ".github/workflows/verify-library.yml":
-            if not any(u.startswith("actions/checkout@") for u in all_uses):
+            if not any(r.startswith("windows-") for r in enabled_runners):
+                issues.append(f"Workflow {rel_w} missing active windows runner in matrix/runs-on")
+            if not any(r.startswith(("ubuntu-", "linux")) for r in enabled_runners):
+                issues.append(f"Workflow {rel_w} missing active linux runner in matrix/runs-on")
+            if not any(u.startswith("actions/checkout@") for u, _, _ in all_uses):
                 issues.append(f"Workflow {rel_w} missing active pinned actions/checkout step")
-            if not any(u.startswith("actions/setup-python@") for u in all_uses):
-                issues.append(f"Workflow {rel_w} missing active pinned actions/setup-python step")
-            pip_cmds = [
-                c for c in exec_cmds
-                if re.match(r"^(?:python(?:\d+(?:\.\d+)*)?(?:\.exe)?\s+(?:-[A-Za-z]+\s+)*-m\s+)?pip\b.*\binstall\b", c)
-                and not re.search(r"(?:^|\s)(?:-h|--help)(?:\s|$)", c)
+            setup_py = [(u, w) for u, w, _ in all_uses if u.startswith("actions/setup-python@")]
+            if not setup_py or not any(str(w.get("python-version") or "").strip() for _, w in setup_py):
+                issues.append(f"Workflow {rel_w} missing active pinned actions/setup-python with python-version")
+
+            active_cmds = [(kind, args_l, s_if) for kind, args_l, coe, s_if in parsed_cmds if not coe]
+            coe_req_cmds = [
+                kind for kind, _args_l, coe, _s_if in parsed_cmds
+                if coe and (kind == "unittest" or kind.startswith("script:tools/"))
             ]
-            py_cmds = [
-                c for c in exec_cmds
-                if re.match(
-                    r"^[A-Za-z0-9_./\\-]*python(?:\d+(?:\.\d+)*)?(?:\.exe)?(?:\s+-[A-Za-z]+)*\s+(?:-m\s+unittest\b|tools/[A-Za-z0-9_.-]+\.py\b)",
-                    c,
+            if coe_req_cmds:
+                issues.append(f"Workflow {rel_w} forbids continue-on-error on verification step(s): {coe_req_cmds}")
+            mutating_cmds = [
+                f"{kind} {' '.join(args_l)}"
+                for kind, args_l, _s_if in active_cmds
+                if (
+                    (kind == "script:tools/update_release_metadata.py" and any(f in args_l for f in ("--apply", "--relock-evals", "--relock", "--write")))
+                    or (kind == "script:tools/sync_office_common.py" and any(f in args_l for f in ("--apply", "--sync")))
+                    or (kind == "script:tools/verify_eval_locks.py" and any(f in args_l for f in ("--apply", "--relock", "--relock-evals", "--update")))
                 )
             ]
-            if not any("pymupdf" in c for c in pip_cmds):
+            if mutating_cmds:
+                issues.append(f"Workflow {rel_w} forbids write/mutating verification commands: {mutating_cmds}")
+
+            pip_installs = [
+                args_l for kind, args_l, _ in active_cmds
+                if kind == "pip" and "install" in args_l and not any(f in args_l for f in ("-h", "--help", "--dry-run"))
+            ]
+            pip_pkgs = {
+                re.split(r"[=<>!~\[]", tok.lower(), 1)[0]
+                for args_l in pip_installs
+                for tok in args_l
+                if tok != "install" and not tok.startswith("-")
+            }
+            if "pymupdf" not in pip_pkgs:
                 issues.append(f"Workflow {rel_w} missing executable pip install for pymupdf")
-            if not any("pyyaml" in c for c in pip_cmds):
+            if "pyyaml" not in pip_pkgs:
                 issues.append(f"Workflow {rel_w} missing executable pip install for pyyaml")
-            for req_label, req_fn in (
-                ("unittest discovery", lambda c: "unittest" in c and "discover" in c),
-                ("sync_office_common check", lambda c: "tools/sync_office_common.py" in c),
-                ("audit_skill_budget check", lambda c: "tools/audit_skill_budget.py" in c),
-                ("verify_eval_locks check", lambda c: "tools/verify_eval_locks.py" in c),
-                ("update_release_metadata check", lambda c: "tools/update_release_metadata.py" in c),
-                ("verify_release --zip-only", lambda c: "tools/verify_release.py" in c and "--zip-only" in c),
-                ("verify_release --package-smoke", lambda c: "tools/verify_release.py" in c and "--package-smoke" in c),
+
+            def _is_valid_unittest(args_l: list[str], s_if: str) -> bool:
+                if "discover" not in args_l or any(f in args_l for f in ("-h", "--help", "-k")):
+                    return False
+                if "runner.os" in s_if:
+                    return False
+                sd = _get_opt_value(args_l, "-s", "--start-directory")
+                pat = _get_opt_value(args_l, "-p", "--pattern")
+                if sd is not None and sd.replace("\\", "/").strip("./") != "tests":
+                    return False
+                if pat is not None and pat not in ("test_*.py", "test*.py"):
+                    return False
+                return True
+
+            def _has_check_script(script_rel: str) -> bool:
+                for kind, args_l, _ in active_cmds:
+                    if kind != f"script:{script_rel}":
+                        continue
+                    if any(f in args_l for f in ("-h", "--help", "--apply", "--sync", "--write", "--relock", "--relock-evals")):
+                        continue
+                    if "--check" in args_l or "--verify-only" in args_l:
+                        return True
+                return False
+
+            def _eval_locks_ok() -> bool:
+                saw_locks = False
+                saw_schemas = False
+                for kind, args_l, _ in active_cmds:
+                    if kind != "script:tools/verify_eval_locks.py":
+                        continue
+                    if any(f in args_l for f in ("-h", "--help", "--relock", "--relock-evals", "--apply", "--update")):
+                        continue
+                    has_cl = "--check-locks" in args_l
+                    has_cs = "--check-schemas" in args_l
+                    if not has_cl and not has_cs:
+                        return True
+                    if has_cl:
+                        saw_locks = True
+                    if has_cs:
+                        saw_schemas = True
+                return saw_locks and saw_schemas
+
+            def _verify_rel_flag_ok(flag: str) -> bool:
+                return any(
+                    kind == "script:tools/verify_release.py"
+                    and flag in args_l
+                    and not any(f in args_l for f in ("-h", "--help"))
+                    for kind, args_l, _ in active_cmds
+                )
+
+            for req_label, req_ok in (
+                ("unittest discovery", any(_is_valid_unittest(a, si) for k, a, si in active_cmds if k == "unittest")),
+                ("sync_office_common check", _has_check_script("tools/sync_office_common.py")),
+                ("audit_skill_budget check", _has_check_script("tools/audit_skill_budget.py")),
+                ("verify_eval_locks check", _eval_locks_ok()),
+                ("update_release_metadata check", _has_check_script("tools/update_release_metadata.py")),
+                ("verify_release --zip-only", _verify_rel_flag_ok("--zip-only")),
+                ("verify_release --package-smoke", _verify_rel_flag_ok("--package-smoke")),
             ):
-                if not any(req_fn(c) for c in py_cmds):
-                    issues.append(f"Workflow {rel_w} missing required verification command ({req_label})")
+                if not req_ok:
+                    issues.append(f"Workflow {rel_w} missing required valid verification gate ({req_label})")
     return issues
 
 

@@ -74,8 +74,10 @@ def _validate_zip_members(zf: zipfile.ZipFile, extract_dir: Path) -> str | None:
     extract_resolved = extract_dir.resolve()
     for info in zf.infolist():
         raw_name = info.filename
-        win_p = PureWindowsPath(raw_name)
         norm = raw_name.replace("\\", "/")
+        if "\x00" in raw_name:
+            return f"UNSAFE_ZIP_MEMBER:{norm}"
+        win_p = PureWindowsPath(raw_name)
         posix = PurePosixPath(norm)
         if (
             win_p.drive
@@ -84,12 +86,12 @@ def _validate_zip_members(zf: zipfile.ZipFile, extract_dir: Path) -> str | None:
             or ".." in posix.parts
             or raw_name.startswith(("/", "\\"))
         ):
-            return f"UNSAFE_ZIP_MEMBER:{raw_name}"
+            return f"UNSAFE_ZIP_MEMBER:{norm}"
         if stat.S_ISLNK(info.external_attr >> 16):
-            return f"SYMLINK_ZIP_MEMBER:{raw_name}"
+            return f"SYMLINK_ZIP_MEMBER:{norm}"
         target = (extract_resolved / posix).resolve()
         if target != extract_resolved and not target.is_relative_to(extract_resolved):
-            return f"UNSAFE_ZIP_MEMBER:{raw_name}"
+            return f"UNSAFE_ZIP_MEMBER:{norm}"
     return None
 
 
@@ -146,6 +148,50 @@ def _verify_smoke_installed_project(
         or agents_p.stat().st_size > 1600
     ):
         return {"status": "FAILED_POLICY_MARKERS", "passed": False, "packed_files": packed_files}
+    return None
+
+
+def _parse_and_validate_planner_compact(out_txt: str, planner_json_obj: dict[str, Any] | None = None) -> str | None:
+    text = out_txt.strip()
+    if not text or "\n" in text or "\r" in text:
+        return "empty_or_multiline_compact"
+    tokens = text.split()
+    if len(tokens) < 2 or tokens[0] != "ROUTE":
+        return "missing_ROUTE_header"
+    fields: dict[str, str] = {}
+    for tok in tokens[1:]:
+        if "=" not in tok:
+            return f"malformed_token:{tok}"
+        k, _, v = tok.partition("=")
+        if not k:
+            return f"empty_key:{tok}"
+        if k in fields:
+            return f"duplicate_field:{k}"
+        fields[k] = v
+    if not {"activate", "blocked", "depth", "modes"}.issubset(fields):
+        return "missing_required_fields"
+    if fields["activate"] != "True" or fields["blocked"] != "False":
+        return "invalid_activate_or_blocked"
+    if fields["depth"] not in ("QUICK", "STANDARD", "DEEP"):
+        return f"invalid_depth:{fields['depth']}"
+    raw_modes = fields["modes"]
+    if not raw_modes:
+        return "empty_modes"
+    mode_items = raw_modes.split(",")
+    if any(not re.fullmatch(r"[A-J]", item) for item in mode_items):
+        return f"invalid_mode_item:{raw_modes}"
+    if len(set(mode_items)) != len(mode_items):
+        return f"duplicate_mode_item:{raw_modes}"
+    if "E" not in mode_items:
+        return f"missing_mode_E:{raw_modes}"
+    if planner_json_obj is not None:
+        if (
+            fields["activate"] != str(planner_json_obj["should_activate_builder"])
+            or fields["blocked"] != str(planner_json_obj["restraint_blocked"])
+            or fields["depth"] != str(planner_json_obj["depth"])
+            or mode_items != list(planner_json_obj["modes"])
+        ):
+            return "json_compact_mismatch"
     return None
 
 
@@ -208,6 +254,7 @@ def _verify_standalone_helper_imports_and_cli(proj_domain: Path) -> dict[str, An
         ("validate_help", [sys.executable, "-B", str(dsb_scripts / "validate_generated_skills.py"), "--help"], 0),
         ("context_opt_json", [sys.executable, "-B", str(tbg_scripts / "context_opt.py"), "recommend", "--lines", "100", "--task", "symbols", "--format", "json"], 0),
     ]
+    planner_json_obj: dict[str, Any] | None = None
     for tag, cmd, exp_rc in cli_calls:
         res = subprocess.run(
             cmd,
@@ -241,18 +288,22 @@ def _verify_standalone_helper_imports_and_cli(proj_domain: Path) -> dict[str, An
                 or obj.get("should_activate_builder") is not True
                 or obj.get("restraint_blocked") is not False
                 or not isinstance(modes_val, list)
+                or not modes_val
+                or any(not isinstance(m, str) or not re.fullmatch(r"[A-J]", m) for m in modes_val)
+                or len(set(modes_val)) != len(modes_val)
                 or "E" not in modes_val
                 or obj.get("depth") not in ("QUICK", "STANDARD", "DEEP")
             ):
                 return {"status": "FAILED_STANDALONE_CLI_SEMANTIC:research_planner_json", "passed": False, "stderr": out_txt[:400]}
+            planner_json_obj = obj
         elif tag == "planner_compact":
-            if (
-                not out_txt.startswith("ROUTE ")
-                or not re.search(r"(?:^|\s)activate=True(?:\s|$)", out_txt)
-                or not re.search(r"(?:^|\s)blocked=False(?:\s|$)", out_txt)
-                or not re.search(r"(?:^|\s)modes=[^\s]*E", out_txt)
-            ):
-                return {"status": "FAILED_STANDALONE_CLI_SEMANTIC:research_planner_compact", "passed": False, "stderr": out_txt[:400]}
+            compact_err = _parse_and_validate_planner_compact(out_txt, planner_json_obj)
+            if compact_err is not None:
+                return {
+                    "status": "FAILED_STANDALONE_CLI_SEMANTIC:research_planner_compact",
+                    "passed": False,
+                    "stderr": f"{compact_err}: {out_txt[:350]}",
+                }
         elif tag == "context_opt_json":
             try:
                 obj = json.loads(out_txt)

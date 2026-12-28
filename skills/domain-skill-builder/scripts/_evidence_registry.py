@@ -67,17 +67,21 @@ def validate_source_registry_data(
             errors.append(f"{sid}: duplicate source_id")
         seen_ids.add(str(sid))
 
-        for bfield in ("user_designated_primary", "generated_by_ai", "historical_use_only"):
+        for bfield in ("user_designated_primary", "generated_by_ai", "historical_use_only", "safety_critical"):
             if bfield in raw_src and type(raw_src[bfield]) is not bool:
                 errors.append(f"{sid}: {bfield} must be a JSON boolean (got {type(raw_src[bfield]).__name__})")
-        cd_raw = raw_src.get("conflict_details")
-        if cd_raw is not None:
+        if "conflict_details" in raw_src:
+            cd_raw = raw_src["conflict_details"]
             if not isinstance(cd_raw, dict):
                 errors.append(f"{sid}: conflict_details must be a JSON object")
-            elif "safety_critical" in cd_raw and type(cd_raw["safety_critical"]) is not bool:
-                errors.append(
-                    f"{sid}: conflict_details.safety_critical must be a JSON boolean (got {type(cd_raw['safety_critical']).__name__})"
-                )
+            else:
+                if "safety_critical" in cd_raw and type(cd_raw["safety_critical"]) is not bool:
+                    errors.append(
+                        f"{sid}: conflict_details.safety_critical must be a JSON boolean (got {type(cd_raw['safety_critical']).__name__})"
+                    )
+                for cd_sf in ("reason", "summary"):
+                    if cd_sf in cd_raw and (not isinstance(cd_raw[cd_sf], str) or not cd_raw[cd_sf].strip()):
+                        errors.append(f"{sid}: conflict_details.{cd_sf} must be a non-empty string")
         _evid._validate_raw_source_types(raw_src, str(sid), errors)
 
         src = _evid.normalize_source_record(raw_src, schema_version)

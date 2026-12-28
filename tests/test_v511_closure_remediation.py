@@ -13,6 +13,7 @@ import tempfile
 import threading
 import time
 import unittest
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -761,8 +762,11 @@ class TestP202WorkflowScopeValidation(unittest.TestCase):
             wf_real = ROOT / ".github" / "workflows" / "verify-library.yml"
             wf_fallback = (
                 "name: Verify Library\non: [push]\npermissions:\n  contents: read\njobs:\n  verify:\n"
-                "    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n"
-                "      - uses: actions/setup-python@v5\n      - run: python -m pip install pymupdf pyyaml\n"
+                "    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [windows-latest, ubuntu-latest]\n"
+                "    steps:\n      - uses: actions/checkout@v4\n"
+                "      - uses: actions/setup-python@v5\n"
+                "        with:\n          python-version: \"3.12\"\n"
+                "      - run: python -m pip install pymupdf pyyaml\n"
                 "      - run: |\n          python -B -m unittest discover -s tests -p \"test_*.py\" -v\n"
                 "          python -B tools/sync_office_common.py --check\n          python -B tools/audit_skill_budget.py --check\n"
                 "          python -B tools/update_release_metadata.py --check\n          python -B tools/verify_eval_locks.py\n"
@@ -844,6 +848,86 @@ class TestP202WorkflowScopeValidation(unittest.TestCase):
                 shutil.copy2(tr / "manifests" / "third_party_audit.json", zip_copy / "manifests" / "third_party_audit.json")
                 self.assertEqual(URM.resolve_default_scope(zip_copy), "standalone_release")
                 self.assertEqual(TRI.audit_tree_hygiene(zip_copy), [])
+
+
+_V51_D0753A8_CANONICAL_SHA256: dict[str, str] = {
+    "CHECKSUMS.sha256": "63b91ce2730c0a4ab56eff3239378c56ca0b036c3756f645d04ce3f2b73d63a7",
+    "use-skills.ps1": "9dd19fc162c4176643ea23b1538c820577f23d1fc84b714a5884a901d0748ab4",
+    "tools/use-skills.ps1": "43f738ca171ac8f88f90a2c6b8e856b14224a22869a7aff98c3c1b64aeba856c",
+    "manifests/skills-manifest.json": "07ce91250972fa0b91507af1a6aba157773e8d6449862f57517e6c24988e1ab0",
+}
+_V51_CHECKSUM_LINE_RE = re.compile(r"^([a-fA-F0-9]{64})  (.+)$")
+
+
+def _resolve_and_verify_v51_fixture(td_root: Path) -> tuple[Path, str] | None:
+    """Resolve and cryptographically verify a portable V5.1 (d0753a8) ZIP or extracted tree before execution."""
+    env_raw = os.environ.get("V51_BACKUP_ZIP", "").strip()
+    if env_raw:
+        candidate = Path(env_raw)
+        if not candidate.exists():
+            raise ValueError(f"UNVERIFIED_V51_FIXTURE: V51_BACKUP_ZIP path does not exist: {candidate}")
+    else:
+        sibling = ROOT.parent / "baseline" / "d0753a8-source.zip"
+        if not sibling.is_file():
+            return None
+        candidate = sibling
+
+    if candidate.is_dir():
+        v51_tree = candidate
+        kind = "extracted_tree"
+    elif candidate.is_file() and candidate.suffix.lower() == ".zip":
+        extract_dir = td_root / "v51_src"
+        extract_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            with zipfile.ZipFile(candidate, "r") as zf:
+                bad = zf.testzip()
+                if bad is not None:
+                    raise ValueError(f"UNVERIFIED_V51_FIXTURE: corrupt ZIP entry {bad}")
+                member_err = VR._validate_zip_members(zf, extract_dir)
+                if member_err is not None:
+                    raise ValueError(f"UNVERIFIED_V51_FIXTURE: unsafe ZIP member {member_err}")
+                entry_count = len(zf.infolist())
+                zf.extractall(extract_dir)
+        except zipfile.BadZipFile as exc:
+            raise ValueError(f"UNVERIFIED_V51_FIXTURE: malformed ZIP: {exc}") from exc
+        v51_tree = extract_dir
+        if not (v51_tree / "use-skills.ps1").is_file():
+            subdirs = [d for d in extract_dir.iterdir() if d.is_dir()]
+            if len(subdirs) == 1 and (subdirs[0] / "use-skills.ps1").is_file():
+                v51_tree = subdirs[0]
+        kind = "git_archive_zip" if ((v51_tree / ".gitignore").is_file() or (v51_tree / ".github").is_dir() or entry_count > 550) else "standalone_zip"
+    else:
+        raise ValueError(f"UNVERIFIED_V51_FIXTURE: unsupported fixture path type: {candidate}")
+
+    tree_resolved = v51_tree.resolve()
+    for rel_core, exp_sha in _V51_D0753A8_CANONICAL_SHA256.items():
+        fp = v51_tree / rel_core
+        if fp.is_symlink() or not fp.is_file():
+            raise ValueError(f"UNVERIFIED_V51_FIXTURE: missing or unsafe core file {rel_core}")
+        act_sha = hashlib.sha256(fp.read_bytes()).hexdigest().lower()
+        if act_sha != exp_sha:
+            raise ValueError(f"UNVERIFIED_V51_FIXTURE: core SHA-256 mismatch for {rel_core}: {act_sha} != {exp_sha}")
+
+    cs_path = v51_tree / "CHECKSUMS.sha256"
+    lines = [ln for ln in cs_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    if len(lines) < 500:
+        raise ValueError(f"UNVERIFIED_V51_FIXTURE: expected >= 500 CHECKSUMS entries, got {len(lines)}")
+    for ln in lines:
+        m = _V51_CHECKSUM_LINE_RE.match(ln)
+        if not m:
+            raise ValueError(f"UNVERIFIED_V51_FIXTURE: malformed CHECKSUMS line {ln!r}")
+        exp_hex, rel_entry = m.group(1).lower(), m.group(2).replace("\\", "/")
+        if rel_entry.startswith("/") or ".." in Path(rel_entry).parts:
+            raise ValueError(f"UNVERIFIED_V51_FIXTURE: unsafe path in CHECKSUMS: {rel_entry!r}")
+        target = v51_tree / rel_entry
+        if target.is_symlink() or not target.is_file():
+            raise ValueError(f"UNVERIFIED_V51_FIXTURE: missing/unsafe checksum target {rel_entry}")
+        if not target.resolve().is_relative_to(tree_resolved):
+            raise ValueError(f"UNVERIFIED_V51_FIXTURE: checksum target escapes root: {rel_entry}")
+        actual = hashlib.sha256(target.read_bytes()).hexdigest().lower()
+        if actual != exp_hex:
+            raise ValueError(f"UNVERIFIED_V51_FIXTURE: checksum mismatch for {rel_entry}: {actual} != {exp_hex}")
+    return v51_tree, kind
 
 
 class TestP203LegacyV51AndroidUpgrade(unittest.TestCase):
@@ -980,16 +1064,14 @@ class TestP203LegacyV51AndroidUpgrade(unittest.TestCase):
                 self.assertNotEqual(bad_new.returncode, 0, f"Retired android accepted for {args}")
 
     def test_p2_03_real_v51_d0753a8_zip_installer_migration(self) -> None:
-        v51_zip = Path(r"D:\backups\newversion-pre-v511\newversion-pre-v511-d0753a8.zip")
-        if not v51_zip.is_file():
-            self.skipTest(f"V5.1 backup archive absent: {v51_zip}")
-        import zipfile
-
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            v51_tree = root / "v51_src"
-            with zipfile.ZipFile(v51_zip) as zf:
-                zf.extractall(v51_tree)
+            resolved = _resolve_and_verify_v51_fixture(root)
+            if resolved is None:
+                self.skipTest(
+                    "SKIPPED_NO_V51_FIXTURE: Set V51_BACKUP_ZIP to a verified V5.1 (d0753a8) standalone ZIP, git-archive ZIP, or extracted tree."
+                )
+            v51_tree, _fixture_kind = resolved
             v51_launcher = v51_tree / "use-skills.ps1"
 
             # Real V5.1 installer: preset android-ops (android-adb-device-ops + token-budget-guard)

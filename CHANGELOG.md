@@ -1,5 +1,16 @@
 # Changelog
 
+## `V5.1.1-Hardened` — Independent Audit Findings A–F Remediation (`2026-12-28`, hậu `3ad7d6e`)
+
+- **Đóng toàn bộ `6` nhóm finding `A–F` (đạt `40/40 PASS` khi chạy lại `recheck.py` gốc) & bổ sung `5` tệp regression mới `< 30 KB/tệp`:**
+  - **Group A (`_evidence_identity.py`, `_evidence_registry.py`, `_bki_fetch.py`):** Chặn fail-closed `null`, chuỗi rỗng/khoảng trắng, phần tử ID không hợp lệ và sai kiểu thô trước chuẩn hóa (`SAFETY_STATE_UNVERIFIED`), giữ tương thích schema cũ thiếu trường tùy chọn, mảng `[]` & `NONE` hợp lệ, giữ nguyên thứ tự `SCOPE_VIOLATION` -> `CHUNK_SHA256_TAMPERED` -> `SAFETY_STATE_UNVERIFIED` -> `STALE_SOURCE_DRIFT` trên cả `sqlite-fts5` và `json-fallback`.
+  - **Group B (`_bki_fetch.py`, `_bki_live_state.py`):** Tách `indexed_body_sha256` khỏi `returned_body_sha256` (`body_sha256_computed`), an toàn regex `\1`/Unicode tiếng Việt khi cập nhật metadata trực tiếp, không đánh dấu `body_sha256_verified=True` khi body đã biến đổi lúc fetch.
+  - **Group C (`tools/verify_release.py`):** Chuẩn hóa dấu `/` trong chuỗi báo lỗi `UNSAFE_ZIP_MEMBER`/`SYMLINK_ZIP_MEMBER` đồng nhất Windows/Linux (Linux runtime vẫn `NOT TESTED`).
+  - **Group D (`tools/update_release_metadata.py`, `tests/test_ci_and_scopes.py`):** Xác thực ngữ nghĩa cấu trúc YAML + lệnh/cờ thực thi `verify-library.yml` (từ chối `--help`, `--apply`, `never_*.py`, `-k`, `continue-on-error`, `|| true`, `false &&`, thiếu ma trận runner/dependency).
+  - **Group E (`tools/verify_release.py`, `skills/domain-skill-builder/scripts/_rp_routing.py`):** Parse danh sách `modes` theo phần tử dấu phẩy + đối chiếu chéo JSON <-> compact; xử lý phủ định theo mệnh đề Anh–Việt để cho phép build skill cục bộ có điều khoản cấm push lên central manifest trong khi chặn dứt điểm hành động sửa/đăng ký/đẩy central manifest.
+  - **Group F (`tools/verify_eval_locks.py`, `tests/test_v511_closure_remediation.py`):** Khóa đủ ID inventory của `eval_91_prompts_unified.json` (`92` ID) và `rc3_holdout_prompts.json` (`30` ID) cùng `7` tập còn lại (`9/9`); hỗ trợ biến môi trường `V51_BACKUP_ZIP` kèm xác thực toàn vẹn SHA-256 trước khi chạy thử di trú `d0753a8`.
+  - **Tests & Docs:** Bổ sung `tests/test_v511_{safety_registry,live_metadata_integrity,ci_and_zip_portability,routing_semantics,eval_and_migration}.py`; cập nhật `tests/README.md`, `docs/DOMAIN_BUILDER_RETRIEVAL_BENCHMARK.md`, `RELEASE_NOTES.md`, `CHANGELOG.md`, `docs/INDEPENDENT_REVIEWS.md`.
+
 ## `V5.1.1-Hardened` — Targeted Closure Remediation (`2026-12-27`, hậu `b3da490`)
 
 - **Xử lý 11/11 Codex Closure Audit findings (`P1-01..P3-03`) + 2 regression kỹ thuật (`537` clean files = `536` baseline + `tests/test_v511_closure_remediation.py`):**

@@ -1,7 +1,18 @@
 # Release Notes — Personal AI Skills Library `V5.1.1-Hardened` (Final Clean Consolidation)
 
-**Ngày cập nhật:** `2026-12-27`
-**Trạng thái:** **`V5.1.1-Hardened` Final 34-Skill Clean Consolidation (34 skills = 27 custom + 7 Apache-2.0, 25 canonical presets, 14 aliases, 11 legacy; 537 clean release files)**
+**Ngày cập nhật:** `2026-12-28`
+**Trạng thái:** **`V5.1.1-Hardened` Final Release Candidate (`34` skills = `27` custom + `7` Apache-2.0, `25` canonical presets, `14` aliases, `11` legacy — Đã vá A–F, đang chờ ChatGPT tái kiểm toán độc lập)**
+
+## Điểm mới trong đợt vá hậu kiểm toán độc lập ChatGPT (`2026-12-28`, hậu `3ad7d6e`)
+1. **Đóng đủ `6` nhóm finding `A–F` trên nền `3ad7d6e` (đạt `40/40 PASS` trên `recheck.py` gốc):**
+   - **Group A (`P1` — `_evidence_identity.py`, `_evidence_registry.py`, `_bki_fetch.py`):** Chặn fail-closed trường hợp có mặt nhưng `null`/rỗng/trắng/sai kiểu/ID lỗi trong `source-registry.json` trước bước chuẩn hóa; bảo toàn tương thích schema cũ thiếu trường tùy chọn, mảng `[]` hợp lệ và trạng thái `NONE` hợp lệ; giữ thứ tự kiểm tra `SCOPE_VIOLATION` -> `CHUNK_SHA256_TAMPERED` -> `SAFETY_STATE_UNVERIFIED` -> `STALE_SOURCE_DRIFT` trên cả SQLite FTS5 và JSON fallback (không rebuild index).
+   - **Group B (`P2` — `_bki_fetch.py`, `_bki_live_state.py`):** Tách rõ hash dữ liệu đã lập chỉ mục (`indexed_body_sha256`, `indexed_body_sha256_verified`, phạm vi kiểm tra `expected_sha256`) khỏi hash nội dung trả về (`body_sha256_computed == returned_body_sha256 == SHA256(returned_chunk.body UTF-8)`), an toàn cho ký tự Unicode/tiếng Việt/regex `\1`; khi metadata body được cập nhật trực tiếp lúc fetch, đặt `body_reconciled_at_fetch=true` và `body_sha256_verified=false` (không ngụy tạo `verified=true`).
+   - **Group C (`P2` — `tools/verify_release.py`):** Chuẩn hóa dấu phân cách `\` -> `/` trong chuỗi báo lỗi `UNSAFE_ZIP_MEMBER`/`SYMLINK_ZIP_MEMBER` đồng nhất giữa Windows và Linux trong khi vẫn giữ nguyên cơ chế chặn traversal/ổ đĩa/UNC/NUL/symlink (Linux runtime vẫn `NOT TESTED` trên host Windows hiện tại).
+   - **Group D (`P2` — `tools/update_release_metadata.py`, `tests/test_ci_and_scopes.py`):** Phân tích cấu trúc YAML + lệnh thực thi bằng `shlex` cho `.github/workflows/verify-library.yml`; từ chối `--help`/`-h`, `--apply`, pattern test rỗng (`never_*.py`), `-k`, `continue-on-error: true`, `|| true`, `false &&`, thiếu runner `windows-latest`/`ubuntu-latest` hoặc thiếu `pymupdf`/`pyyaml`/`python-version`.
+   - **Group E (`P2` — `tools/verify_release.py`, `skills/domain-skill-builder/scripts/_rp_routing.py`):** Phân tích có cấu trúc danh sách mode phân tách bằng dấu phẩy và đối chiếu chéo JSON <-> compact (`NONE`, trùng khóa, sai kiểu, `previous_activate`); mở rộng nhận diện phủ định theo mệnh đề Anh–Việt cho yêu cầu tạo skill cục bộ không đẩy lên central manifest trong khi vẫn chặn dứt điểm các yêu cầu thêm/đăng ký/đẩy lên central manifest và chống lách qua phủ định không liên quan.
+   - **Group F (`P3` — `tools/verify_eval_locks.py`, `tests/test_v511_closure_remediation.py`):** Bổ sung tập ID chính xác cho `eval_91_prompts_unified.json` (`92` ID) và `rc3_holdout_prompts.json` (`30` ID), hoàn tất kiểm kê ID cho cả `9/9` bộ eval; chuyển test di trú `V5.1` (`d0753a8`) sang cơ chế di động qua biến môi trường `V51_BACKUP_ZIP` kèm xác thực toàn vẹn SHA-256 trước khi chạy.
+2. **Mở rộng bộ kiểm thử hồi quy (`5` tệp mới `< 30 KB`):** Bổ sung `tests/test_v511_{safety_registry,live_metadata_integrity,ci_and_zip_portability,routing_semantics,eval_and_migration}.py` và đồng bộ `tests/README.md`, `CHANGELOG.md`, `docs/DOMAIN_BUILDER_RETRIEVAL_BENCHMARK.md`, `docs/INDEPENDENT_REVIEWS.md`.
+3. **Giới hạn trung thực:** Gói chưa tự gắn nhãn `GO` trước khi ChatGPT kiểm toán lại ZIP bàn giao; kiểm thử runtime Linux, `pwsh` Linux/macOS, `soffice`/`pdflatex`, phần cứng thật và live LLM `34` skills giữ trạng thái **`NOT TESTED`**.
 
 ## Điểm mới trong đợt vá đóng chốt `V5.1.1-Hardened` (`2026-12-27`, hậu `b3da490`)
 1. **Đóng dứt điểm 11/11 phát hiện từ Codex Closure Audit (`P1-01..P1-02`, `P2-01..P2-06`, `P3-01..P3-03`) + 2 regression kỹ thuật:**

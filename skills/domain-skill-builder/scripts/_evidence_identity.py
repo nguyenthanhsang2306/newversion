@@ -341,18 +341,33 @@ _RAW_STR_LIST_FIELDS = (
     "conflict_with", "primary_source_ids", "supplementary_source_ids",
     "supported_local_topics", "knowledge_gap_ids", "sections_read", "relevant_topics",
 )
+_RAW_ID_LIST_FIELDS = frozenset({"conflict_with", "primary_source_ids", "supplementary_source_ids"})
 
 
 def _validate_raw_source_types(raw_src: dict[str, Any], sid: str, errors: list[str]) -> None:
-    """Reject mistyped raw safety/registry fields fail-closed before normalization coerces them."""
+    """Reject null, blank, mistyped, or invalid raw safety/registry fields fail-closed before normalization."""
     for sf in _RAW_STR_FIELDS:
-        if sf in raw_src and raw_src[sf] is not None and not isinstance(raw_src[sf], str):
-            errors.append(f"{sid}: {sf} must be a JSON string (got {type(raw_src[sf]).__name__})")
+        if sf in raw_src:
+            val = raw_src[sf]
+            if not isinstance(val, str):
+                kind = "null" if val is None else type(val).__name__
+                errors.append(f"{sid}: {sf} must be a non-empty JSON string (got {kind})")
+            elif not val.strip():
+                errors.append(f"{sid}: {sf} must be a non-empty string (got blank)")
     for lf in _RAW_STR_LIST_FIELDS:
-        if lf in raw_src and raw_src[lf] is not None:
+        if lf in raw_src:
             val = raw_src[lf]
-            if not isinstance(val, list) or any(not isinstance(item, str) for item in val):
-                errors.append(f"{sid}: {lf} must be a JSON list of strings")
+            if not isinstance(val, list):
+                kind = "null" if val is None else type(val).__name__
+                errors.append(f"{sid}: {lf} must be a JSON list of strings (got {kind})")
+            else:
+                for item in val:
+                    if not isinstance(item, str) or not item.strip():
+                        errors.append(f"{sid}: {lf} contains invalid or blank element {item!r}")
+                        break
+                    if lf in _RAW_ID_LIST_FIELDS and not SOURCE_ID_RE.match(item):
+                        errors.append(f"{sid}: {lf} contains invalid source_id syntax {item!r}")
+                        break
 
 
 def normalize_source_record(src: dict[str, Any], schema_version: str = "2.0.0") -> dict[str, Any]:

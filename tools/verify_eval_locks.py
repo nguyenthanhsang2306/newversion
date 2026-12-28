@@ -68,6 +68,17 @@ EXPECTED_EVAL_DATASET_INVENTORY: dict[str, dict[str, Any]] = {
     },
     "eval_91_prompts_unified.json": {
         "count": 92,
+        "id_set": frozenset(
+            [f"H{i:02d}" for i in range(1, 7)]
+            + [f"N{i:02d}" for i in range(1, 6)]
+            + [f"R{i:02d}" for i in range(1, 5)]
+            + [f"E{i:02d}" for i in range(1, 5)]
+            + [f"A{i:02d}" for i in range(1, 4)]
+            + [f"D{i:02d}" for i in range(1, 3)]
+            + [f"G{i:02d}" for i in range(1, 4)]
+            + [f"C{i:02d}" for i in range(1, 13)]
+            + [f"V5-{i:02d}" for i in range(1, 54)]
+        ),
         "skill_fields": (
             "expected_primary_v4_1",
             "expected_primary_v5_0",
@@ -77,6 +88,12 @@ EXPECTED_EVAL_DATASET_INVENTORY: dict[str, dict[str, Any]] = {
     },
     "rc3_holdout_prompts.json": {
         "count": 30,
+        "id_set": frozenset(
+            [f"VH-{i:02d}" for i in range(1, 9)]
+            + [f"EN-{i:02d}" for i in range(1, 9)]
+            + [f"MD-{i:02d}" for i in range(1, 9)]
+            + [f"NG-{i:02d}" for i in range(1, 7)]
+        ),
         "skill_fields": ("expected_primary", "expected_supporting"),
     },
     "RC3_LANGUAGE_POLICY_EVALS.json": {
@@ -411,13 +428,18 @@ def check_eval_schemas(root: Path) -> dict[str, Any]:
                 errors.append(f"{fp.name}[{idx}]: row is not an object")
                 continue
             rid_raw = row.get("id")
-            rid = rid_raw.strip() if isinstance(rid_raw, str) else ""
-            if not rid:
-                errors.append(f"{fp.name}[{idx}]: missing or non-string id")
-            elif rid in seen_ids:
-                errors.append(f"{fp.name}: duplicate id {rid!r}")
+            if not isinstance(rid_raw, str) or not rid_raw.strip():
+                errors.append(f"{fp.name}[{idx}]: missing or non-string id {rid_raw!r}")
+                rid = ""
+            elif rid_raw != rid_raw.strip():
+                errors.append(f"{fp.name}[{idx}]: whitespace-padded id {rid_raw!r}")
+                rid = rid_raw.strip()
             else:
-                seen_ids.add(rid)
+                rid = rid_raw
+                if rid in seen_ids:
+                    errors.append(f"{fp.name}: duplicate id {rid!r}")
+                else:
+                    seen_ids.add(rid)
             prompt_txt = next((row.get(k) for k in ("prompt", "query", "input_prompt") if isinstance(row.get(k), str)), "")
             np = _norm_prompt(prompt_txt)
             if not np:
