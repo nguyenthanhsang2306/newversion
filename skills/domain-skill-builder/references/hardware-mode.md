@@ -7,13 +7,15 @@ Use when building a project-local knowledge base and specialized engineering ski
 - **Respect actual board revision, never follow unsafe local notes blindly:** Keep the user's real hardware configuration (`authority_scope="HARDWARE_CONFIGURATION"`) central, **except** when a local note violates electrical limits, absolute maximum ratings, or reserved package pins (e.g., applying 5V TTL to 3.3V-only GPIOs, or using Octal PSRAM GPIO33–37 on ESP32-S3-N16R8). Flag the local instruction with `conflict_status="SAFETY_OVERRIDE_REQUIRED"` (`[CONFLICT]` / `[SAFETY WARNING]`), prioritize `SUPPLEMENTARY_OFFICIAL` datasheets/errata (`authority_scope="SAFETY_CONSTRAINT"`), and block unsafe claims from `VERIFIED_FACT` or `DOCUMENTED_REQUIREMENT`.
 - **Never flash, erase, fuse, or program hardware** (`espefuse`, `erase_flash`, `write_flash`, STM32 Option Bytes, `program_hw_devices`, OTA) without explicit user approval for the exact board and command. Default to offline analysis/build plans only.
 - **Never guess pinouts, voltages, or clocks** across board/silicon revisions, and keep **datasheet requirements** (`[DOCUMENTED REQUIREMENT]` / `DATASHEET VERIFIED`) strictly separate from **design suggestions** (`[INFERENCE]` / `[PROJECT-SPECIFIC]`). Keep unverified nets symbolic and request the exact schematic, module marking, `.ioc`, or datasheet.
-- **6-Tier Hardware Evidence Ladder** (label EVERY technical claim explicitly):
-  1. `ASSUMPTION` — unverified premise awaiting datasheet/board check.
-  2. `DATASHEET VERIFIED` — matched directly to exact chip/revision datasheet or TRM.
-  3. `STATIC ANALYSIS` — verified by reading code/config/HDL/constraints without compiling.
-  4. `COMPILED` — built/synthesized cleanly with pinned toolchain version (exact exit code logged).
-  5. `SIMULATED` — passed deterministic simulation (e.g., QEMU, Verilator, Icarus, ModelSim, cocotb).
-  6. `HARDWARE VERIFIED` — observed on physical board with recorded wiring, firmware hash, and capture.
+- **7-Tier Engineering Evidence Ladder** (canonical V5.2 contract + datasheet/STA gates):
+  1. `DESIGN_ONLY` — architecture/design premise awaiting build or simulation.
+  2. `STATIC_ANALYSIS` — code/config/HDL/constraints linted/read cleanly (plus `[DATASHEET_VERIFIED]` provenance prerequisite).
+  3. `BUILD_VERIFIED` — compiled/elaborated cleanly with pinned toolchain version (exact exit code logged).
+  4. `UNIT_TEST_VERIFIED` — host unit tests passed (`C99`/`pytest`/golden parity).
+  5. `SIMULATION_VERIFIED` — self-checking behavioral simulation passed (`ModelSim`/`Icarus`/`Verilator`/`QEMU`).
+  6. `SYNTHESIS_VERIFIED` — post-synthesis/P&R STA timing closed (`WNS >= 0`, `WHS >= 0`, all clocks constrained).
+  7. `HARDWARE_VERIFIED` — observed on physical board (`HARDWARE_NOT_TESTED` otherwise).
+  (Legacy 6-tier aliases map as: `ASSUMPTION`->`DESIGN_ONLY`, `DATASHEET VERIFIED`->`STATIC_ANALYSIS`+provenance, `COMPILED`->`BUILD_VERIFIED`, `SIMULATED`->`SIMULATION_VERIFIED`, `HARDWARE VERIFIED`->`HARDWARE_VERIFIED`.)
 
 ## 2. Mode E — Hardware Project Knowledge Checklist
 

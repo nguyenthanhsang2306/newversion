@@ -13,6 +13,7 @@ if _SCRIPTS_DIR not in sys.path:
 
 import _bki_authority as _ba  # noqa: E402
 import _bki_live_state as _bls  # noqa: E402
+import _bki_query_expand as _bqe  # noqa: E402
 import _bki_ranking as _brk  # noqa: E402
 import _bki_search as _bs  # noqa: E402
 import _common as C  # noqa: E402
@@ -90,6 +91,7 @@ def fetch_chunk(
     json_gen: str | None = None
     idx_hash_matched_sqlite = False
     indexed_source_hashes: dict[str, Any] = {}
+    indexed_kb_artifacts: dict[str, Any] | None = None
 
     if has_db:
         conn = sqlite3.connect(str(db_path))
@@ -106,6 +108,14 @@ def fetch_chunk(
                         indexed_source_hashes = loaded_sh
                 except json.JSONDecodeError:
                     indexed_source_hashes = {}
+            r_art = conn.execute("SELECT value FROM kb_meta WHERE key='indexed_kb_artifacts'").fetchone()
+            if r_art and r_art[0]:
+                try:
+                    loaded_art = json.loads(str(r_art[0]))
+                    if isinstance(loaded_art, dict):
+                        indexed_kb_artifacts = loaded_art
+                except json.JSONDecodeError:
+                    indexed_kb_artifacts = None
             db_ver = str(r_ver[0]) if r_ver else ""
             db_gen = str(r_gen[0]) if r_gen else ""
             if strict_scope and _ba._parse_semver(db_ver) < (2, 2, 0):
@@ -145,6 +155,8 @@ def fetch_chunk(
         data = json.loads(idx_path.read_text(encoding="utf-8"))
         if isinstance(data.get("indexed_source_hashes"), dict):
             indexed_source_hashes = data["indexed_source_hashes"]
+        if indexed_kb_artifacts is None and isinstance(data.get("indexed_kb_artifacts"), dict):
+            indexed_kb_artifacts = data["indexed_kb_artifacts"]
         actual_gen = str(data.get("index_generation_id") or "")
         if strict_scope and _ba._parse_semver(str(data.get("schema_version") or "")) < (2, 2, 0):
             raise ValueError("INDEX_REBUILD_REQUIRED: strict scope requires index schema >= 2.2.0")
@@ -206,6 +218,10 @@ def fetch_chunk(
 
     if not safety_status["verified"]:
         raise ValueError(f"SAFETY_STATE_UNVERIFIED / STALE_SOURCE_DRIFT: {safety_status['detail']}")
+
+    kb_drifts = _bqe.detect_kb_artifact_drift(kb_dir, indexed_kb_artifacts)
+    if kb_drifts:
+        raise ValueError(f"INDEX_REBUILD_REQUIRED: KB markdown/claims changed since index build ({', '.join(kb_drifts[:4])}); run 'build'")
 
     fetch_source_cache: dict[str, dict[str, Any]] = {}
     fetch_file_cache: dict[str, dict[str, Any]] = {}

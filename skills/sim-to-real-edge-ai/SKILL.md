@@ -57,4 +57,8 @@ Route physical bring-up to `embedded-bringup` and SDK work to the relevant
 firmware skill. Keep assets and sensor recordings local. Return a stage
 ledger with commands, evidence, limits, unresolved gaps and rollback mode.
 If the checkpoint, device or runtime is missing, stop claims at the last
-verified stage and name the needed artifact. Classify every claim across six tiers: `Assumption`, `Datasheet verified`, `Static analysis`, `Compiled`, `Simulated`, and `Hardware verified`; never claim hardware execution without a physical board.
+verified stage and name the needed artifact. Classify claims using the
+canonical 7-tier ladder (`DESIGN_ONLY` -> `STATIC_ANALYSIS` -> `BUILD_VERIFIED`
+-> `UNIT_TEST_VERIFIED` -> `SIMULATION_VERIFIED` -> `SYNTHESIS_VERIFIED` ->
+`HARDWARE_VERIFIED`) while noting `ASSUMPTION`/`DATASHEET_VERIFIED` provenance
+and STA timing closure (`HARDWARE_NOT_TESTED` unless measured on a physical board).

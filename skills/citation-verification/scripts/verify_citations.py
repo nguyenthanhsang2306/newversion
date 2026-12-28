@@ -99,22 +99,32 @@ def _parse_fields_strict(raw: str, start_line: int) -> tuple[dict[str, str], dic
     errors: list[dict[str, Any]] = []
     i = 0
     n = len(raw)
+    expect_comma = False
     while i < n:
-        while i < n and raw[i] in " \t\r\n,":
+        while i < n and raw[i] in " \t\r\n":
             i += 1
         if i >= n:
             break
-        eq = raw.find("=", i)
-        if eq == -1:
+        if expect_comma:
+            if raw[i] != ",":
+                errors.append({"line": start_line, "error": "missing_comma_between_fields", "near": raw[i : i + 24]})
+                break
+            i += 1
+            while i < n and raw[i] in " \t\r\n":
+                i += 1
+            if i >= n:
+                break
+        m_fn = re.match(r"([A-Za-z][A-Za-z0-9_-]*)\s*=", raw[i:])
+        if not m_fn:
             tail = raw[i:].strip()
             if tail:
-                errors.append({"line": start_line, "error": "trailing_unassigned_field_token", "token": tail[:40]})
+                errors.append({"line": start_line, "error": "malformed_or_unassigned_field_token", "token": tail[:40]})
             break
-        fname = raw[i:eq].strip().lower()
-        j = eq + 1
+        fname = m_fn.group(1).lower()
+        j = i + m_fn.end()
         while j < n and raw[j] in " \t\r\n":
             j += 1
-        if j >= n:
+        if j >= n or raw[j] == ",":
             errors.append({"line": start_line, "error": "empty_field_value", "field": fname})
             break
         if raw[j] == "{":
@@ -122,9 +132,13 @@ def _parse_fields_strict(raw: str, start_line: int) -> tuple[dict[str, str], dic
             k = j
             closed = False
             while k < n:
-                if raw[k] == "{":
+                ch = raw[k]
+                if ch == "\\" and k + 1 < n:
+                    k += 2
+                    continue
+                if ch == "{":
                     d += 1
-                elif raw[k] == "}":
+                elif ch == "}":
                     d -= 1
                     if d == 0:
                         closed = True
@@ -139,7 +153,10 @@ def _parse_fields_strict(raw: str, start_line: int) -> tuple[dict[str, str], dic
             k = j + 1
             closed = False
             while k < n:
-                if raw[k] == '"' and raw[k - 1] != "\\":
+                if raw[k] == "\\" and k + 1 < n:
+                    k += 2
+                    continue
+                if raw[k] == '"':
                     closed = True
                     break
                 k += 1
@@ -153,10 +170,13 @@ def _parse_fields_strict(raw: str, start_line: int) -> tuple[dict[str, str], dic
             while k < n and raw[k] not in ",\r\n":
                 k += 1
             val = raw[j:k].strip()
+            if not val or re.search(r"\s", val):
+                errors.append({"line": start_line, "error": "malformed_bare_field_value", "field": fname, "value": val[:30]})
+                break
             i = k
-        if fname:
-            all_values.setdefault(fname, []).append(val)
-            fields[fname] = val
+        expect_comma = True
+        all_values.setdefault(fname, []).append(val)
+        fields[fname] = val
     dup_fields = {k: vals for k, vals in all_values.items() if len(vals) > 1}
     return fields, dup_fields, errors
 

@@ -71,6 +71,11 @@ _WARN_UNSAFE_RE = re.compile(
 _PERIODIC_CTX_RE = re.compile(r"\b(?:clock|period|freq(?:uency)?|cycle|oscillator|pwm|baud|fclk)\b", re.I)
 _ASSUMPTION_PHRASE_RE = re.compile(r"^\s*(?:assuming|assume|suppose|hypothetically|giả\s+sử|nếu\s+giả\s+định)\b", re.I)
 _ATTR_WORDS = ("voltage", "current", "resistance", "frequency", "period", "power", "capacitance", "speed")
+_ENTITY_WORDS = frozenset({
+    "gpio", "usb", "vdd", "vcc", "vin", "vout", "vref", "adc", "dac", "uart", "spi", "i2c",
+    "clock", "clk", "pwm", "pin", "core", "cpu", "ram", "psram", "flash", "input", "output", "bus", "tx", "rx",
+})
+_UNSPECIFIED_RE = re.compile(r"\b(?:unspecified|unknown|not\s+specified|undocumented|tbd|n/a|missing)\b", re.I)
 _CONTENT_STOPWORDS = frozenset({
     "the", "is", "are", "was", "were", "has", "have", "had", "with", "without", "not", "no", "for", "and",
     "or", "that", "this", "from", "into", "across", "only", "can", "may", "all", "on", "in", "at", "to", "of",
@@ -81,21 +86,32 @@ def _normalize_units(text: str) -> str:
     return (text or "").replace("\u00b5", "u").replace("\u03bc", "u").replace("\u2126", "Ohm").replace("\u03a9", "Ohm")
 
 
+def _split_clauses(text: str) -> list[str]:
+    norm = (text or "").replace("\r\n", "\n")
+    raw_clauses = re.split(r"(?<!\d)\.(?!\d)|[;!\n]+|,\s+(?=[A-Za-z])|,?\s+\b(?:and|but|while|whereas|và|nhưng)\b\s+", norm, flags=re.I)
+    return [c.strip() for c in raw_clauses if c and c.strip()]
+
+
 def extract_quantities(text: str) -> list[dict[str, Any]]:
     norm = _normalize_units(text)
     out: list[dict[str, Any]] = []
-    for m in _NUM_UNIT_RE.finditer(norm):
-        val = float(m.group(1))
-        raw_u = m.group(2)
-        dim, mult = _UNIT_SCALE[raw_u]
-        ctx_win = norm[max(0, m.start() - 40) : m.end() + 20].lower()
-        attrs = {aw for aw in _ATTR_WORDS if aw in ctx_win}
-        out.append({"raw": m.group(0), "value": val, "unit": raw_u, "dim": dim, "si_value": val * mult, "attrs": attrs})
-    for m in re.finditer(r"(-?\d+(?:\.\d+)?)\s*%", norm):
-        tok = m.group(0)
-        if not any(x["raw"] == tok for x in out):
+    for cl_idx, clause in enumerate(_split_clauses(norm)):
+        for m in _NUM_UNIT_RE.finditer(clause):
             val = float(m.group(1))
-            out.append({"raw": tok, "value": val, "unit": "%", "dim": "%", "si_value": val, "attrs": set()})
+            raw_u = m.group(2)
+            dim, mult = _UNIT_SCALE[raw_u]
+            local = clause[max(0, m.start() - 36) : m.end() + 16].lower()
+            attrs = {aw for aw in _ATTR_WORDS if aw in local}
+            ents = {w for w in re.findall(r"[a-z0-9_]+", local) if w in _ENTITY_WORDS}
+            out.append({
+                "raw": m.group(0), "value": val, "unit": raw_u, "dim": dim,
+                "si_value": val * mult, "attrs": attrs, "entities": ents, "clause_idx": cl_idx,
+            })
+        for m in re.finditer(r"(-?\d+(?:\.\d+)?)\s*%", clause):
+            tok = m.group(0)
+            if not any(x["raw"] == tok and x["clause_idx"] == cl_idx for x in out):
+                val = float(m.group(1))
+                out.append({"raw": tok, "value": val, "unit": "%", "dim": "%", "si_value": val, "attrs": set(), "entities": set(), "clause_idx": cl_idx})
     return out
 
 
@@ -103,17 +119,43 @@ def _norm_ws(text: str) -> str:
     return " ".join((text or "").lower().split())
 
 
+def _clause_tokens(text: str) -> set[str]:
+    return {
+        w for w in re.findall(r"[a-z0-9_.-]+", _norm_ws(text))
+        if len(w) >= 2 and w not in _CONTENT_STOPWORDS and w not in {"includes", "include", "has", "supported", "tolerant", "connect", "directly"}
+    }
+
+
 def _polarity_conflict(claim_text: str, source_text: str) -> bool:
-    c_negs = len(_NEG_TOKEN_RE.findall(claim_text))
-    s_negs = len(_NEG_TOKEN_RE.findall(source_text))
-    if (c_negs % 2) == (s_negs % 2):
-        return False
-    c_words = {w for w in re.findall(r"[a-z0-9_.-]+", _norm_ws(claim_text)) if len(w) >= 2 and w not in _CONTENT_STOPWORDS} - {"includes", "include", "has", "supported"}
-    s_words = {w for w in re.findall(r"[a-z0-9_.-]+", _norm_ws(source_text)) if len(w) >= 2 and w not in _CONTENT_STOPWORDS} - {"includes", "include", "has", "supported"}
-    if not c_words or not s_words:
-        return False
-    overlap = len(c_words & s_words) / float(min(len(c_words), len(s_words)))
-    return overlap >= 0.45
+    """Detect clause-level negation inversion without modulo-2 cancellation across multiple sentences."""
+    c_clauses = _split_clauses(claim_text) or [claim_text]
+    s_clauses = _split_clauses(source_text) or [source_text]
+    for cc in c_clauses:
+        c_negs = len(_NEG_TOKEN_RE.findall(cc)) % 2
+        c_words = _clause_tokens(cc) - _ENTITY_WORDS | ({w for w in _ENTITY_WORDS if w in _norm_ws(cc)})
+        best_sc = None
+        best_ov = 0.0
+        for sc in s_clauses:
+            s_words = _clause_tokens(sc) - _ENTITY_WORDS | ({w for w in _ENTITY_WORDS if w in _norm_ws(sc)})
+            if not c_words or not s_words:
+                continue
+            ov = len(c_words & s_words) / float(min(len(c_words), len(s_words)))
+            if ov > best_ov:
+                best_ov = ov
+                best_sc = sc
+        if best_sc is not None and best_ov >= 0.40:
+            s_negs = len(_NEG_TOKEN_RE.findall(best_sc)) % 2
+            if c_negs != s_negs:
+                return True
+            if (_AFFIRM_SAFE_RE.search(cc) and _WARN_UNSAFE_RE.search(best_sc)) or (_WARN_UNSAFE_RE.search(cc) and _AFFIRM_SAFE_RE.search(best_sc)):
+                return True
+    c_all = len(_NEG_TOKEN_RE.findall(claim_text)) % 2
+    s_all = len(_NEG_TOKEN_RE.findall(source_text)) % 2
+    if c_all != s_all and len(c_clauses) == 1 and len(s_clauses) == 1:
+        cw, sw = _clause_tokens(claim_text), _clause_tokens(source_text)
+        if cw and sw and (len(cw & sw) / float(min(len(cw), len(sw)))) >= 0.45:
+            return True
+    return False
 
 
 def _texts_conflict(primary_text: str, external_text: str) -> bool:
@@ -229,39 +271,69 @@ def audit_claim_against_evidence(
             if _norm_ws(q_cand) not in src_norm:
                 return _rec("CONTRADICTED", "exact_quote_check", f"Quoted text '{q_cand[:60]}' does not match source text", source_text)
 
-    # Full multi-quantity + SI case-sensitive + attribute-dimension verification (never early-return on 1st match!)
-    derived_hit: tuple[str, str] | None = None
+    # Entity-bound, SI case-sensitive, complete derivation + missing-quantity audit (R2-P1-04)
+    derived_count = 0
+    matched_count = 0
+    unmatched_qs: list[str] = []
     if source_text and claim_text:
         src_qs = extract_quantities(source_text)
         clm_qs = extract_quantities(claim_text)
         periodic_ok = bool(_PERIODIC_CTX_RE.search(claim_text) and _PERIODIC_CTX_RE.search(source_text))
-        if src_qs and clm_qs:
+        if clm_qs:
             for cq in clm_qs:
+                cq_ents = cq.get("entities") or set()
+                cq_attrs = cq.get("attrs") or set()
+                # Prefer source quantities bound to the same physical entity (e.g. gpio vs usb).
+                if cq_ents:
+                    bound_src = [sq for sq in src_qs if (sq.get("entities") or set()) & cq_ents]
+                    if bound_src:
+                        same_dim_b = [sq for sq in bound_src if sq["dim"] == cq["dim"]]
+                        if same_dim_b:
+                            if not any(math.isclose(sq["si_value"], cq["si_value"], rel_tol=1e-6, abs_tol=1e-15) for sq in same_dim_b):
+                                return _rec("CONTRADICTED", "entity_bound_numerical_check", f"Numeric mismatch for {sorted(cq_ents)}: claim '{cq['raw']}' vs {[s['raw'] for s in same_dim_b]}", source_text)
+                            matched_count += 1
+                            continue
+                        if periodic_ok and cq["dim"] == "Hz" and any(sq["dim"] == "s" and sq["si_value"] > 0 and math.isclose(1.0 / sq["si_value"], cq["si_value"], rel_tol=1e-6, abs_tol=1e-15) for sq in bound_src):
+                            derived_count += 1
+                            continue
+                        if periodic_ok and cq["dim"] == "s" and any(sq["dim"] == "Hz" and sq["si_value"] > 0 and math.isclose(1.0 / sq["si_value"], cq["si_value"], rel_tol=1e-6, abs_tol=1e-15) for sq in bound_src):
+                            derived_count += 1
+                            continue
+                        same_attr_b = [sq for sq in bound_src if cq_attrs & (sq.get("attrs") or set())]
+                        if same_attr_b:
+                            return _rec("CONTRADICTED", "dimension_mismatch_check", f"Dimension clash for {sorted(cq_ents)}: {cq['unit']} vs {[s['unit'] for s in same_attr_b]}", source_text)
+                        unmatched_qs.append(cq["raw"])
+                        continue
                 same_dim = [sq for sq in src_qs if sq["dim"] == cq["dim"]]
                 if same_dim:
                     if not any(math.isclose(sq["si_value"], cq["si_value"], rel_tol=1e-6, abs_tol=1e-15) for sq in same_dim):
                         return _rec("CONTRADICTED", "numerical_unit_check", f"Numeric/unit mismatch: claim '{cq['raw']}' vs source {[s['raw'] for s in same_dim]}", source_text)
+                    matched_count += 1
                     continue
-                # Check attribute-matched dimension clash (e.g. Output voltage 5 V vs Output voltage 5 A)
-                same_attr = [sq for sq in src_qs if cq["attrs"] and sq["attrs"] and (cq["attrs"] & sq["attrs"])]
+                same_attr = [sq for sq in src_qs if cq_attrs and (cq_attrs & (sq.get("attrs") or set()))]
                 if same_attr:
                     if periodic_ok and cq["dim"] == "Hz" and any(sq["dim"] == "s" and sq["si_value"] > 0 and math.isclose(1.0 / sq["si_value"], cq["si_value"], rel_tol=1e-6, abs_tol=1e-15) for sq in same_attr):
-                        derived_hit = ("physical_unit_derivation", f"Valid T->f derivation for {cq['raw']}")
+                        derived_count += 1
                         continue
                     if periodic_ok and cq["dim"] == "s" and any(sq["dim"] == "Hz" and sq["si_value"] > 0 and math.isclose(1.0 / sq["si_value"], cq["si_value"], rel_tol=1e-6, abs_tol=1e-15) for sq in same_attr):
-                        derived_hit = ("physical_unit_derivation", f"Valid f->T derivation for {cq['raw']}")
+                        derived_count += 1
                         continue
-                    return _rec("CONTRADICTED", "dimension_mismatch_check", f"Dimension clash for {sorted(cq['attrs'])}: {cq['unit']} vs {[s['unit'] for s in same_attr]}", source_text)
-                if periodic_ok and cq["dim"] == "Hz":
-                    if any(sq["dim"] == "s" and sq["si_value"] > 0 and math.isclose(1.0 / sq["si_value"], cq["si_value"], rel_tol=1e-6, abs_tol=1e-15) for sq in src_qs):
-                        derived_hit = ("physical_unit_derivation", f"Valid T->f derivation for {cq['raw']}")
-                        continue
-                elif periodic_ok and cq["dim"] == "s":
-                    if any(sq["dim"] == "Hz" and sq["si_value"] > 0 and math.isclose(1.0 / sq["si_value"], cq["si_value"], rel_tol=1e-6, abs_tol=1e-15) for sq in src_qs):
-                        derived_hit = ("physical_unit_derivation", f"Valid f->T derivation for {cq['raw']}")
-                        continue
-            if derived_hit is not None:
-                return _rec("DERIVED", derived_hit[0], derived_hit[1], source_text)
+                    return _rec("CONTRADICTED", "dimension_mismatch_check", f"Dimension clash for {sorted(cq_attrs)}: {cq['unit']} vs {[s['unit'] for s in same_attr]}", source_text)
+                if periodic_ok and cq["dim"] == "Hz" and any(sq["dim"] == "s" and sq["si_value"] > 0 and math.isclose(1.0 / sq["si_value"], cq["si_value"], rel_tol=1e-6, abs_tol=1e-15) for sq in src_qs):
+                    derived_count += 1
+                    continue
+                if periodic_ok and cq["dim"] == "s" and any(sq["dim"] == "Hz" and sq["si_value"] > 0 and math.isclose(1.0 / sq["si_value"], cq["si_value"], rel_tol=1e-6, abs_tol=1e-15) for sq in src_qs):
+                    derived_count += 1
+                    continue
+                unmatched_qs.append(cq["raw"])
+            if unmatched_qs:
+                if _UNSPECIFIED_RE.search(source_text):
+                    return _rec("INSUFFICIENT_EVIDENCE", "missing_numerical_evidence", f"Source does not specify numeric claim value(s): {unmatched_qs}", source_text)
+                if matched_count > 0 or derived_count > 0:
+                    return _rec("PARTIALLY_SUPPORTED", "incomplete_compound_evidence", f"Verified/derived {matched_count + derived_count} term(s), but missing evidence for {unmatched_qs}", source_text)
+                return _rec("INSUFFICIENT_EVIDENCE", "missing_numerical_evidence", f"No source quantities match {unmatched_qs}", source_text)
+            if derived_count > 0:
+                return _rec("DERIVED", "physical_unit_derivation", f"All {derived_count} derived quantity(ies) and {matched_count} matched quantity(ies) verified", source_text)
 
     if source_text and _BROAD_SCOPE_RE.search(claim_text or ""):
         if _NARROW_SOURCE_RE.search(source_text) or not _BROAD_SCOPE_RE.search(source_text):

@@ -287,6 +287,7 @@ def _collect_conflicts_and_safety(
     *,
     reg_res: dict[str, Any] | None = None,
     safety_status: dict[str, Any] | None = None,
+    tail_query_candidates: list[dict[str, Any]] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     if safety_status and not safety_status.get("can_read_sources", True) and not safety_status.get("verified", True):
         return (
@@ -314,15 +315,16 @@ def _collect_conflicts_and_safety(
 
     sliced_cids = {str(c.get("chunk_id") or "") for c in sliced}
     extra_safe_cids = {str(c.get("chunk_id") or "") for c in (extra_safety_candidates or [])}
-    sliced_sections = {(str(c.get("rel_path") or ""), str(c.get("section_title") or "")) for c in sliced}
-    base_cited = {sid for c in sliced for sid in _bls._chunk_relation_sids(c)}
-    safety_pool = list(sliced) + list(extra_related_candidates or [])
+    conflict_pool = list(sliced) + list(tail_query_candidates or [])
+    sliced_sections = {(str(c.get("rel_path") or ""), str(c.get("section_title") or "")) for c in conflict_pool}
+    base_cited = {sid for c in conflict_pool for sid in _bls._chunk_relation_sids(c)}
+    safety_pool = list(conflict_pool) + list(extra_related_candidates or [])
     safety_sections = {(str(c.get("rel_path") or ""), str(c.get("section_title") or "")) for c in safety_pool}
     base_safety_cited = {sid for c in safety_pool for sid in _bls._chunk_relation_sids(c)}
     cited_ids = _ba._expand_related_safety_source_ids(base_cited, src_map) if src_map else base_cited
     safety_cited_ids = _ba._expand_related_safety_source_ids(base_safety_cited, src_map) if src_map else base_safety_cited
 
-    raw_pool = list(sliced) + list(extra_safety_candidates or []) + list(all_chunks)
+    raw_pool = list(conflict_pool) + list(extra_safety_candidates or []) + list(all_chunks)
     reconciled_pool: list[dict[str, Any]] = []
     for item in raw_pool:
         rec = _bls._reconcile_chunk_live_safety(item, reg_res) if reg_res is not None else item
@@ -507,8 +509,8 @@ def _finalize_search_response(
     safety_status = _bls._assess_registry_safety_status(reg_res, list(reg_load_errs or ()), indexed_source_hashes)
     extra_safety = []
     for cand in candidates:
-        rec_cand = _bls._reconcile_chunk_live_safety(cand, reg_res) if safety_status["can_read_sources"] else cand
-        if bool(rec_cand.get("has_safety_warning", False)) or str(rec_cand.get("conflict_status") or "") == "SAFETY_OVERRIDE_REQUIRED":
+        rec_cand = _bls._reconcile_chunk_live_safety(cand, reg_res, include_related_safety=True) if safety_status["can_read_sources"] else cand
+        if bool(rec_cand.get("has_safety_warning", False)) or str(rec_cand.get("conflict_status") or "NONE") != "NONE" or rec_cand.get("evidence_posture") == "CONFLICTING":
             extra_safety.append(rec_cand)
     s_cache = source_cache if source_cache is not None else {}
     f_cache = file_cache if file_cache is not None else {}
@@ -527,6 +529,9 @@ def _finalize_search_response(
         _bls._reconcile_chunk_live_safety(c, reg_res, include_related_safety=True) if safety_status["can_read_sources"] else c
         for c in fresh
     ]
+    for rec_cand in fresh_rec:
+        if bool(rec_cand.get("has_safety_warning", False)) or str(rec_cand.get("conflict_status") or "NONE") != "NONE":
+            extra_safety.append(rec_cand)
     ranked = _rank_candidates(
         fresh_rec,
         eff_intent,
@@ -537,7 +542,8 @@ def _finalize_search_response(
     )
     deduped, dedup_cnt, dropped_by_winner = _dedup_supplementary_with_dropped(ranked, eff_intent)
     sliced = deduped[:limit]
-    dropped_for_sliced = [dc for item in sliced for dc in dropped_by_winner.get(str(item.get("chunk_id") or ""), ())]
+    tail_candidates = deduped[limit:]
+    dropped_for_sliced = [dc for item in sliced + tail_candidates for dc in dropped_by_winner.get(str(item.get("chunk_id") or ""), ())]
     ans = _compute_answerability(
         sliced,
         eff_intent,
@@ -555,6 +561,7 @@ def _finalize_search_response(
         extra_related_candidates=list(stale_cands) + dropped_for_sliced,
         reg_res=reg_res,
         safety_status=safety_status,
+        tail_query_candidates=tail_candidates,
     )
     pri_cnt = sum(1 for r in sliced if r.get("source_role") == "PRIMARY_USER_MATERIAL")
     sup_cnt = sum(1 for r in sliced if str(r.get("source_role") or "").startswith("SUPPLEMENTARY_"))
@@ -608,6 +615,12 @@ def _finalize_search_response(
         "deduplicated_external_count": dedup_cnt,
         "active_conflicts": active_conflicts,
         "safety_warnings": safety_warnings,
+        "safety_override_required": any(
+            str(w.get("conflict_status") or "") == "SAFETY_OVERRIDE_REQUIRED"
+            or "SAFETY_OVERRIDE_REQUIRED" in str(w.get("warning") or "")
+            for w in safety_warnings
+        ),
+        "operation_allowed": bool(safety_status["verified"] and not safety_warnings),
         "count": len(sliced),
         "results": sliced,
     }

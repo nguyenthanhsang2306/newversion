@@ -121,6 +121,7 @@ def search_index(
         cache_key = _bqe.make_cache_key(
             kb_dir=kb_dir, query=q, scope=scope, limit=limit,
             intent=eff_intent, backend=eff_backend, fingerprint=cache_fp,
+            enable_query_expansion=enable_query_expansion, special_tokens=special_tokens,
         )
         return _bqe.lookup_retrieval_cache(
             cache_key, cache_fp, project_root=project_root, kb_dir=kb_dir,
@@ -130,7 +131,7 @@ def search_index(
     def _publish_cache_if_fresh(resolved_gen: str, res_out: dict[str, Any]) -> None:
         if not eff_cache or cache_fp is None or cache_key is None or not reg_snapshot_ok:
             return
-        if not res_out.get("safety_state_verified", True) or res_out.get("answerability") == "INDEX_REBUILD_REQUIRED":
+        if not res_out.get("safety_state_verified", True) or res_out.get("kb_drift_detected") or res_out.get("answerability") == "INDEX_REBUILD_REQUIRED":
             return
         r2, e2, s2 = _bls._load_live_registry_snapshot(kb_dir)
         if e2 or s2 != reg_sha or (r2 is not None and not r2.get("valid", False)):
@@ -142,6 +143,7 @@ def search_index(
             cache_key, cache_fp, candidates,
             project_root=project_root, kb_dir=kb_dir, kb_rel=kb_rel,
             cache_path=cache_path, use_disk=eff_cache, allow_unexcluded=allow_unexcluded,
+            kb_drift_free=True,
         )
 
     if use_fts5:
@@ -159,6 +161,25 @@ def search_index(
                         indexed_source_hashes = loaded_sh
                 except json.JSONDecodeError:
                     indexed_source_hashes = {}
+            indexed_kb_artifacts = None
+            row_art = conn.execute("SELECT value FROM kb_meta WHERE key='indexed_kb_artifacts'").fetchone()
+            if row_art and row_art[0]:
+                try:
+                    loaded_art = json.loads(str(row_art[0]))
+                    if isinstance(loaded_art, dict):
+                        indexed_kb_artifacts = loaded_art
+                except json.JSONDecodeError:
+                    indexed_kb_artifacts = None
+            kb_drifts = _bqe.detect_kb_artifact_drift(kb_dir, indexed_kb_artifacts)
+            if kb_drifts:
+                conn.close()
+                return {
+                    "query": q, "intent": eff_intent, "scope": scope, "backend": "sqlite-fts5",
+                    "index_generation_id": row_gen[0] if row_gen else "", "answerability": "INDEX_REBUILD_REQUIRED",
+                    "kb_drift_detected": True, "drifted_artifacts": kb_drifts, "safety_state_verified": False,
+                    "safety_verification_status": "STALE_INDEX_DRIFT", "excluded_stale_count": 0,
+                    "stale_sources": [], "count": 0, "results": [],
+                }
             ver_str = str(row_ver[0]) if row_ver else ""
             if not ver_str.startswith("2.") or (strict_scope and _ba._parse_semver(ver_str) < (2, 2, 0)):
                 conn.close()
@@ -236,9 +257,10 @@ def search_index(
                     ).fetchall()
                     by_id = {r["chunk_id"]: r for r in ref_rows}
                     if len(by_id) == len(set(cids)):
-                        for ref in cached_refs:
-                            candidates.append(_brk._row_to_candidate(by_id[ref["chunk_id"]], q, match_mode=ref["match_mode"], lexical_score=ref["lexical_score"]))
-                        used_cache_hit = True
+                        tmp_cands = [_brk._row_to_candidate(by_id[ref["chunk_id"]], q, match_mode=ref["match_mode"], lexical_score=ref["lexical_score"]) for ref in cached_refs]
+                        if all(_bqe.candidate_matches_query(c, q_fold=q_fold, match_words=match_words, expanded_words=expanded_words, phrase_terms=phrase_terms, special_tokens=special_tokens, enable_query_expansion=enable_query_expansion) for c in tmp_cands):
+                            candidates.extend(tmp_cands)
+                            used_cache_hit = True
                 else:
                     used_cache_hit = True
 
@@ -402,6 +424,15 @@ def search_index(
     json_meta_gen = json_data.get("index_generation_id")
     if isinstance(json_data.get("indexed_source_hashes"), dict):
         indexed_source_hashes = json_data["indexed_source_hashes"]
+    kb_drifts_j = _bqe.detect_kb_artifact_drift(kb_dir, json_data.get("indexed_kb_artifacts"))
+    if kb_drifts_j:
+        return {
+            "query": q, "intent": eff_intent, "scope": scope, "backend": "json-fallback",
+            "index_generation_id": str(json_meta_gen or ""), "answerability": "INDEX_REBUILD_REQUIRED",
+            "kb_drift_detected": True, "drifted_artifacts": kb_drifts_j, "safety_state_verified": False,
+            "safety_verification_status": "STALE_INDEX_DRIFT", "excluded_stale_count": 0,
+            "stale_sources": [], "count": 0, "results": [],
+        }
     all_chunks: list[dict[str, Any]] = list(json_data.get("chunks", []))
     if "local_foundation_present" in json_data:
         local_foundation_present = bool(json_data["local_foundation_present"])
@@ -429,9 +460,10 @@ def search_index(
     chunk_by_id = {str(c.get("chunk_id") or ""): c for c in all_chunks}
     if cached_refs is not None:
         if all(r["chunk_id"] in chunk_by_id for r in cached_refs):
-            for r in cached_refs:
-                candidates.append(_brk._row_to_candidate(chunk_by_id[r["chunk_id"]], q, match_mode=r["match_mode"], lexical_score=r["lexical_score"]))
-            used_cache_hit = True
+            tmp_cands = [_brk._row_to_candidate(chunk_by_id[r["chunk_id"]], q, match_mode=r["match_mode"], lexical_score=r["lexical_score"]) for r in cached_refs]
+            if all(_bqe.candidate_matches_query(c, q_fold=q_fold, match_words=match_words, expanded_words=expanded_words, phrase_terms=phrase_terms, special_tokens=special_tokens, enable_query_expansion=enable_query_expansion) for c in tmp_cands):
+                candidates.extend(tmp_cands)
+                used_cache_hit = True
 
     def _json_tokens(chunk: dict[str, Any]) -> tuple[list[str], str]:
         raw_parts = " ".join([

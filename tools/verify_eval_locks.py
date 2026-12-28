@@ -259,7 +259,7 @@ def _load_manifest_skill_names(root_abs: Path, errors: list[str]) -> set[str] | 
     return names
 
 
-def check_eval_schemas(root: Path) -> dict[str, Any]:
+def check_eval_schemas(root: Path, *, require_v52: bool | None = None) -> dict[str, Any]:
     root_abs = _lexical_abs(root)
     evals_dir = root_abs / "evals"
     errors: list[str] = []
@@ -468,11 +468,11 @@ def check_eval_schemas(root: Path) -> dict[str, Any]:
         if overlap:
             errors.append(f"{target_name}: {len(overlap)} prompt(s) overlap historical sets")
 
-        v52_res = _v52_locks.check_v52_eval_schemas(
-            root_abs, skill_names=skill_names, is_reparse_fn=_is_reparse_point, require_v52=None
-        )
-        errors.extend(v52_res["errors"])
-        checked += int(v52_res["checked_datasets"])
+    v52_res = _v52_locks.check_v52_eval_schemas(
+        root_abs, skill_names=skill_names, is_reparse_fn=_is_reparse_point, require_v52=require_v52
+    )
+    errors.extend(v52_res["errors"])
+    checked += int(v52_res["checked_datasets"])
     return {
         "passed": len(errors) == 0,
         "status": "PASS" if not errors else "FAIL",
@@ -514,9 +514,13 @@ def main(argv: list[str] | None = None) -> int:
         report["v52_eval_lock_integrity"] = res_v52
         passed = passed and bool(res_v52["passed"])
     if run_schemas:
-        res_schemas = check_eval_schemas(root_abs)
+        res_schemas = check_eval_schemas(root_abs, require_v52=args.require_v52)
         report["eval_schema_validation"] = res_schemas
         passed = passed and bool(res_schemas["passed"])
+        if args.require_v52 and not run_locks:
+            res_v52 = check_v52_eval_locks(root_abs, require_v52=True)
+            report["v52_eval_lock_integrity"] = res_v52
+            passed = passed and bool(res_v52["passed"])
     report["passed"] = passed
     report["status"] = "PASS" if passed else "FAIL"
 

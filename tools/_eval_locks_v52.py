@@ -230,7 +230,19 @@ def check_v52_eval_schemas(
             if ov:
                 errors.append(f"Prompt overlap between {names_list[i]} and {names_list[j]}: {len(ov)} prompt(s)")
 
-    # Verify errata manifest links cleanly
+    # Validate rubric, errata manifest linkage, and scoring_contract action taxonomy cleanly
+    rub_p = v52_dir / "V52_SCORING_RUBRIC.json"
+    if not rub_p.is_file() or is_reparse_fn(rub_p):
+        errors.append("Missing V52_SCORING_RUBRIC.json")
+    else:
+        try:
+            rub_doc = json.loads(rub_p.read_text(encoding="utf-8"))
+            checked += 1
+            if not isinstance(rub_doc, dict) or not rub_doc.get("schema_version"):
+                errors.append("V52_SCORING_RUBRIC.json missing schema_version")
+        except (OSError, json.JSONDecodeError) as exc:
+            errors.append(f"V52_SCORING_RUBRIC.json invalid JSON: {exc}")
+
     err_p = v52_dir / "V52_EVAL_ERRATA_AND_MANIFEST.json"
     if not err_p.is_file() or is_reparse_fn(err_p):
         errors.append("Missing V52_EVAL_ERRATA_AND_MANIFEST.json")
@@ -238,8 +250,22 @@ def check_v52_eval_schemas(
         try:
             err_doc = json.loads(err_p.read_text(encoding="utf-8"))
             checked += 1
-            if not isinstance(err_doc.get("case_groups"), dict) or len(err_doc["case_groups"]) < 200:
+            cgroups = err_doc.get("case_groups")
+            if not isinstance(cgroups, dict) or len(cgroups) < 200:
                 errors.append("V52_EVAL_ERRATA_AND_MANIFEST.json must document >=200 Phase 0 case_groups")
+            else:
+                orphans = sorted(set(cgroups) - seen_all_ids)
+                if orphans:
+                    errors.append(f"V52_EVAL_ERRATA_AND_MANIFEST.json orphan case_groups: {orphans[:5]}")
+            valid_actions = set((err_doc.get("scoring_contract_v1_1") or {}).get("action_taxonomy") or ())
+            if valid_actions:
+                v2_p = v52_dir / "V52_CONFIRMATION_HOLDOUT_V2.json"
+                if v2_p.is_file():
+                    v2_doc = json.loads(v2_p.read_text(encoding="utf-8"))
+                    for row in v2_doc.get("cases", []):
+                        ea = row.get("expected_action")
+                        if ea is not None and ea not in valid_actions:
+                            errors.append(f"V52_CONFIRMATION_HOLDOUT_V2.json ({row.get('id')}): invalid expected_action {ea!r}")
         except (OSError, json.JSONDecodeError) as exc:
             errors.append(f"V52_EVAL_ERRATA_AND_MANIFEST.json invalid JSON: {exc}")
 

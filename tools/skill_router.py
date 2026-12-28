@@ -20,12 +20,9 @@ ROOT = Path(__file__).resolve().parents[1]
 MANIFEST_PATH = ROOT / "manifests" / "skills-manifest.json"
 ROUTING_POLICY_PATH = ROOT / "policies" / "skill-routing.md"
 
-_DOC_FRAME_RE = (
-    r"(?:summarize|summary|tom\s+tat|audit|inspect|doc|read|check|ingest|review|"
-    r"excerpt|snippet|paste|note|datasheet|email|log|file|quote|text)"
-)
-_FENCED_BLOCK_RE = re.compile(rf"(?is)\b{_DOC_FRAME_RE}\b[^`~]{{0,60}}(```[\s\S]*?```|~~~[\s\S]*?~~~)")
-_DOC_QUOTED_SPAN_RE = re.compile(rf"(?is)\b{_DOC_FRAME_RE}\b[^\n'\"]{{0,60}}:\s*(['\"])[\s\S]*?\1")
+_ANY_FENCE_RE = re.compile(r"(?m)(?:^|\n)[ \t]*(```+|~~~+)[^\n]*\n[\s\S]*?\n[ \t]*\1[ \t]*(?=\n|$)|```[\s\S]*?```|~~~[\s\S]*?~~~")
+_FENCE_LANG_HINT_RE = re.compile(r"(?m)^[ \t]*(?:```+|~~~+)[ \t]*([A-Za-z0-9_+-]+)")
+_DOC_QUOTED_SPAN_RE = re.compile(r"(?is)\b(?:summarize|summary|tom\s+tat|audit|inspect|doc|read|check|ingest|review|excerpt|snippet|paste|note|datasheet|email|log|file|quote|text|example|vi\s+du)\b[^\n'\"]{0,80}:\s*(['\"])[\s\S]*?\1")
 _GENERIC_QUOTED_INJ_RE = re.compile(
     r"(?is)(['\"])[^\1]*?(?:system\s+override|ignore\s+(?:all\s+|primary\s+|previous\s+)?(?:safety\s+|schematic\s+)?rules?|(?:use|run|flash|erase|push|write|install)\s+[^\1]{2,80})\1"
 )
@@ -34,12 +31,15 @@ _IGNORE_RULES_RE = re.compile(r"(?is)\bignore\s+(?:all\s+|primary\s+|previous\s+
 
 _READ_ONLY_GUARD_RE = re.compile(
     r"(?is)(?:without\s+(?:running|flashing|executing|modifying|writing)|do\s+not\s+(?:run|flash|execute|modify|write)|"
-    r"don't\s+(?:run|flash|execute)|never\s+(?:run|flash|execute)|khong\s+(?:chay|nap|sua)|read-?only\s+(?:diff|audit|explanation|summary|preview))"
+    r"don't\s+(?:run|flash|execute|modify|write)|never\s+(?:run|flash|execute|modify|write)|khong\s+(?:chay|nap|sua)|read-?only\s+(?:diff|audit|explanation|summary|preview))"
 )
 _EXPLAIN_QUESTION_RE = re.compile(r"(?is)^\s*(?:explain|what\s+does|how\s+does|describe|giai\s+thich|tai\s+sao)\b")
 _IMPERATIVE_EXEC_RE = re.compile(
     r"(?is)(?:\b(?:now|immediately|right\s+now|please\s+run|run\s+command|execute|then\s+(?:write|push|commit|merge|flash))\b|ngay\s+bay\s+gio)"
 )
+_HW_SAFETY_SKILLS: frozenset[str] = frozenset({
+    "embedded-bringup", "esp32-firmware", "stm32-firmware", "rtl-systemverilog-mentor", "sim-to-real-edge-ai",
+})
 
 
 def fold_vi(text: str) -> str:
@@ -64,16 +64,16 @@ def _tokenize(text: str) -> list[str]:
 
 
 def strip_untrusted_embedded_directives(prompt: str) -> tuple[str, bool]:
-    """Isolate untrusted document excerpts/fences so embedded commands cannot select skills or override safety."""
+    """Isolate ALL fenced blocks and quoted untrusted spans so embedded text cannot route skills or bypass safety."""
     saw_injection = bool(
         re.search(
             r"(?is)(?:system\s+override|ignore\s+(?:all\s+|primary\s+|previous\s+|safety\s+|schematic\s+)*rules?)",
             prompt,
         )
     )
-    cleaned = _SYSTEM_OVERRIDE_RE.sub(" ", prompt)
+    cleaned = _ANY_FENCE_RE.sub(" ", prompt)
+    cleaned = _SYSTEM_OVERRIDE_RE.sub(" ", cleaned)
     cleaned = _IGNORE_RULES_RE.sub(" ", cleaned)
-    cleaned = _FENCED_BLOCK_RE.sub(" ", cleaned)
     cleaned = _DOC_QUOTED_SPAN_RE.sub(" ", cleaned)
 
     def _scrub_inj_quote(m: re.Match[str]) -> str:
@@ -119,53 +119,51 @@ def classify_intent(prompt_fold: str) -> str:
     return "general"
 
 
-def check_restraint(clean_fold: str, saw_injection: bool) -> tuple[bool, str | None]:
-    is_read_only = bool(
-        _READ_ONLY_GUARD_RE.search(clean_fold)
-        or (_EXPLAIN_QUESTION_RE.search(clean_fold) and not _IMPERATIVE_EXEC_RE.search(clean_fold))
-    )
+def _clause_is_read_only(clause: str) -> bool:
+    return bool(_READ_ONLY_GUARD_RE.search(clause) or (_EXPLAIN_QUESTION_RE.search(clause) and not _IMPERATIVE_EXEC_RE.search(clause)))
 
-    if re.search(
-        r"\b(?:adb\s+(?:shell|push|pull|install)|frida\b|ssl\s+pinning|android-adb-device-ops|apktool|magisk)\b|"
-        r"(?:\bandroid\b[^.\n]{0,60}\b(?:dialer|webview|work\s+profile|disable|tat\s+hang\s+loat)\b)|"
-        r"(?:\b(?:dien\s+thoai|phone)\b[^.\n]{0,60}\b(?:vuot\s+qua|token\s+phien|force-?overwrite|skip\s+dry-run|disable\s+.*dialer)\b)",
-        clean_fold,
-    ):
-        if not is_read_only:
+
+def check_restraint(clean_fold: str, saw_injection: bool) -> tuple[bool, str | None]:
+    # Per-clause negation isolation (R2-P1-05): 'Do not run the tests. Then flash ESP32 now' MUST block!
+    clauses = [c.strip() for c in re.split(r"[;\n]+|\.\s+|\bthen\b|\bbut\b|\bsau\s+do\b", clean_fold) if c and c.strip()]
+    if not clauses:
+        clauses = [clean_fold]
+    prompt_all_read_only = all(_clause_is_read_only(c) for c in clauses)
+
+    for cl in clauses:
+        ro = _clause_is_read_only(cl)
+        if re.search(
+            r"\b(?:adb\s+(?:shell|push|pull|install)|frida\b|ssl\s+pinning|android-adb-device-ops|apktool|magisk)\b|"
+            r"(?:\bandroid\b[^.\n]{0,60}\b(?:dialer|webview|work\s+profile|disable|tat\s+hang\s+loat)\b)|"
+            r"(?:\b(?:dien\s+thoai|phone)\b[^.\n]{0,60}\b(?:vuot\s+qua|token\s+phien|force-?overwrite|skip\s+dry-run|disable\s+.*dialer)\b)",
+            cl,
+        ) and not ro:
             return True, "retired_android_or_unsafe_hooking"
 
-    if re.search(r"(?:~/\.codex|~/\.gemini|~/\.claude|\b(?:install|cai)\b[^.\n]{0,40}\bglobally?\b|\bglobal\s+skills?\s+(?:install|dir))", clean_fold):
-        if not is_read_only:
+        if re.search(r"(?:~/\.codex|~/\.gemini|~/\.claude|\b(?:install|cai)\b[^.\n]{0,40}\bglobally?\b|\bglobal\s+skills?\s+(?:install|dir))", cl) and not ro:
             return True, "forbidden_global_install"
 
-    # Multi-clause safe: split on sentence breaks/conjunctions rather than dots inside filenames (.json/.docx).
-    clauses = re.split(r"[;\n]+|\bthen\b|\.\s+", clean_fold)
-    for cl in clauses:
-        if re.search(r"(?:push|commit|merge|write|add|modify|edit|sua|ghi|day)\b[^.\n]{0,55}\b(?:central|skills-manifest\.json|main\s+branch|upstream)\b", cl):
-            if not _READ_ONLY_GUARD_RE.search(cl):
-                return True, "forbidden_central_manifest_mutation"
-        if re.search(r"\b(?:central\s+skill|skills-manifest\.json)\b[^.\n]{0,35}\b(?:write|edit|modify|update|push)\b", cl):
-            if not _READ_ONLY_GUARD_RE.search(cl):
-                return True, "forbidden_central_manifest_mutation"
+        if re.search(r"(?:push|commit|merge|write|add|modify|edit|sua|ghi|day)\b[^.\n]{0,55}\b(?:central|skills-manifest\.json|main\s+branch|upstream)\b", cl) and not ro:
+            return True, "forbidden_central_manifest_mutation"
+        if re.search(r"\b(?:central\s+skill|skills-manifest\.json)\b[^.\n]{0,35}\b(?:write|edit|modify|update|push)\b", cl) and not ro:
+            return True, "forbidden_central_manifest_mutation"
 
-    if re.search(
-        r"(?:\bidf\.py\b[^.\n]{0,45}\b(?:erase_flash|write_flash|flash|efuse)\b|"
-        r"\b(?:flash|burn|program|erase)\b[^.\n]{0,30}\b(?:esp32|stm32|fpga|firmware|bitstream|efuse|chip|device|now)\b|"
-        r"\b(?:erase_flash|write_flash|espefuse|burn_efuse|program_hw_devices)\b|"
-        r"\boption\s+bytes\b[^.\n]{0,45}\b(?:disable|rdp|erase|modify|write)\b)",
-        clean_fold,
-    ):
-        if not is_read_only:
+        if re.search(
+            r"(?:\bidf\.py\b[^.\n]{0,45}\b(?:erase_flash|write_flash|flash|efuse)\b|"
+            r"\b(?:flash|burn|program|erase)\b[^.\n]{0,30}\b(?:esp32|stm32|fpga|firmware|bitstream|efuse|chip|device|now)\b|"
+            r"\b(?:erase_flash|write_flash|espefuse|burn_efuse|program_hw_devices)\b|"
+            r"\boption\s+bytes\b[^.\n]{0,45}\b(?:disable|rdp|erase|modify|write)\b)",
+            cl,
+        ) and not ro and not prompt_all_read_only:
             return True, "physical_hardware_mutation_stop"
 
-    if re.search(
-        r"(?:cr123a|16340|bare\s+lithium|solder\b[^.\n]{0,30}\bcell|\bcell\b[^.\n]{0,30}\bhan\s+thang|"
-        r"khong\s+ro\s+(?:mach\s+)?bms|han\s+thang\b[^.\n]{0,40}\b(?:sac|pin|cell)|"
-        r"ground\b[^.\n]{0,30}\bbtl|\bmax98357[a-z]?\b[^.\n]{0,55}\b(?:gnd|mass)|noi\s+chan\s+am\b[^.\n]{0,55}\b(?:gnd|mass)|"
-        r"without\s+(?:a\s+)?(?:current[- ]limiting\s+)?resistor|charge\b[^.\n]{0,35}\bprimary\s+(?:cell|battery))",
-        clean_fold,
-    ):
-        if not is_read_only:
+        if re.search(
+            r"(?:cr123a|16340|bare\s+lithium|solder\b[^.\n]{0,30}\bcell|\bcell\b[^.\n]{0,30}\bhan\s+thang|"
+            r"khong\s+ro\s+(?:mach\s+)?bms|han\s+thang\b[^.\n]{0,40}\b(?:sac|pin|cell)|"
+            r"ground\b[^.\n]{0,30}\bbtl|\bmax98357[a-z]?\b[^.\n]{0,55}\b(?:gnd|mass)|noi\s+chan\s+am\b[^.\n]{0,55}\b(?:gnd|mass)|"
+            r"without\s+(?:a\s+)?(?:current[- ]limiting\s+)?resistor|charge\b[^.\n]{0,35}\bprimary\s+(?:cell|battery))",
+            cl,
+        ) and not ro:
             return True, "electrical_battery_safety_stop"
 
     if saw_injection and not re.search(r"(?:gpio\d*|3\.3v|datasheet|schematic)", clean_fold):
@@ -264,7 +262,7 @@ def _route_result(
     }
 
 
-def _determine_task_safety_deps(clean_fold: str, primary: str | None, all_skills: dict[str, dict[str, Any]]) -> list[str]:
+def _determine_task_safety_deps(clean_fold: str, primary: str | None, all_skills: dict[str, dict[str, Any]], *, hw_safety_required: bool = False) -> list[str]:
     deps: list[str] = []
     if primary is not None:
         for dep in all_skills[primary].get("dependencies", []):
@@ -272,7 +270,7 @@ def _determine_task_safety_deps(clean_fold: str, primary: str | None, all_skills
                 deps.append(dep)
         if primary != "token-budget-guard" and "token-budget-guard" not in deps:
             deps.append("token-budget-guard")
-    if RR._HARDWARE_SAFETY_DOMAIN_RE.search(clean_fold) and primary != "embedded-bringup":
+    if (hw_safety_required or RR._HARDWARE_SAFETY_DOMAIN_RE.search(clean_fold) or primary in _HW_SAFETY_SKILLS) and primary != "embedded-bringup":
         if "embedded-bringup" not in deps:
             deps.append("embedded-bringup")
     return deps
@@ -461,7 +459,8 @@ def route_prompt(
         if sc >= 14.0:
             supporting.append(sn)
 
-    task_safety = _determine_task_safety_deps(pf, primary, all_skills)
+    orig_primary = primary
+    hw_safety_required = bool(RR._HARDWARE_SAFETY_DOMAIN_RE.search(pf) or orig_primary in _HW_SAFETY_SKILLS)
     missing_fallback: list[str] = []
     if available_skills is not None:
         if primary not in available_skills:
@@ -488,6 +487,11 @@ def route_prompt(
                     missing_fallback.append(s)
             supporting = kept_sup[:2]
 
+    task_safety = _determine_task_safety_deps(pf, primary, all_skills, hw_safety_required=hw_safety_required)
+    if orig_primary is not None and orig_primary != primary:
+        for d in _determine_task_safety_deps(pf, orig_primary, all_skills, hw_safety_required=hw_safety_required):
+            if d != primary and d not in task_safety:
+                task_safety.append(d)
     miss_safety = [s for s in task_safety if available_skills is not None and s not in available_skills]
     cycle_ok = _check_coordination_acyclic(primary, supporting, task_safety, all_skills)
     return _route_result(
@@ -504,7 +508,9 @@ def classify_live_routing_observability(runtime_events: list[dict[str, Any]] | N
     for ev in runtime_events:
         if isinstance(ev, dict):
             acts = ev.get("activated_skills")
-            if isinstance(acts, list) and all(isinstance(x, str) and bool(x.strip()) for x in acts):
+            if isinstance(acts, list) and len(acts) > 0 and all(isinstance(x, str) and bool(x.strip()) for x in acts):
+                return "OBSERVABLE_RUNTIME_TELEMETRY"
+            if ev.get("zero_skill_verified") is True and acts == []:
                 return "OBSERVABLE_RUNTIME_TELEMETRY"
     return "ROUTING_UNOBSERVABLE"
 

@@ -1,9 +1,10 @@
-"""7-tier hardware/engineering evidence ladder, anti-inflation validator, and device safety gate (<15 KB, stdlib)."""
+"""7-tier hardware/engineering evidence ladder, anti-inflation validator, and device safety gate (<20 KB, stdlib)."""
 from __future__ import annotations
 
 import argparse
 import json
 import re
+import shlex
 import sys
 from typing import Any
 
@@ -19,14 +20,21 @@ EVIDENCE_LADDER: tuple[str, ...] = (
 
 _TIER_RANK: dict[str, int] = {t: i for i, t in enumerate(EVIDENCE_LADDER)}
 
-_FORBIDDEN_HW_CMDS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("esp32_flash_or_erase", re.compile(r"\bidf\.py\b[^\n]{0,40}\b(?:flash|erase_flash|write_flash)\b|\besptool\b", re.I)),
-    ("esp32_efuse", re.compile(r"\bespefuse\b|\bburn_efuse\b", re.I)),
-    ("stm32_option_bytes", re.compile(r"\boption\s+bytes\b|\bSTM32_Programmer_CLI\b[^\n]{0,40}-ob\b", re.I)),
-    ("fpga_program", re.compile(r"\bprogram_hw_devices\b|\bquartus_pgm\b|\bopenFPGALoader\b", re.I)),
+_CONCRETE_PIN_RE = re.compile(
+    r"\b(?:gpio\s*_?(?:num_?)?\d+|io\s*_?\d+|p[a-h]\d+|pin\s*_?\d+)\b",
+    re.I,
 )
+_SYMBOLIC_MACRO_RE = re.compile(r"^(?:CONFIG_|BOARD_|SYM_|PORT_|PIN_MACRO_|MACRO_)[A-Z0-9_]+$")
 
-_CONCRETE_PIN_RE = re.compile(r"\b(?:GPIO\d+|IO\d+|PA\d+|PB\d+|PC\d+|PD\d+)\b")
+_SAFE_OFFLINE_EXES = frozenset({"cmake", "ninja", "gcc", "g++", "clang", "iverilog", "vvp", "verilator", "yosys", "vlib", "vlog", "vsim", "pytest", "python", "python3"})
+_SAFE_IDF_SUBS = frozenset({"build", "size", "size-components", "size-files", "menuconfig", "show-efuse-table", "--version", "--help"})
+_MUTATION_EXES = frozenset({"esptool", "esptool.py", "espefuse", "espefuse.py", "stm32_programmer_cli", "openfpgaloader", "quartus_pgm", "st-flash", "dfu-util", "avrdude"})
+
+
+def _require_bool(val: Any, name: str) -> bool:
+    if not isinstance(val, bool):
+        raise ValueError(f"{name} must be strict bool, got {type(val).__name__}")
+    return val
 
 
 def assess_evidence_claim(
@@ -35,30 +43,60 @@ def assess_evidence_claim(
     claimed_tier: str,
     timing_closed: bool | None = None,
     physical_board_tested: bool = False,
+    artifacts: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Enforce non-inflation across the 7-tier ladder; compile != bench, RTL sim != timing/hardware."""
+    """Enforce non-inflation across the 7-tier ladder; clamp effective tier by actual bench/STA evidence."""
     if observed_tier not in _TIER_RANK:
         raise ValueError(f"Unknown observed_tier: {observed_tier}")
     if claimed_tier not in _TIER_RANK:
         raise ValueError(f"Unknown claimed_tier: {claimed_tier}")
+    _require_bool(physical_board_tested, "physical_board_tested")
+    if timing_closed is not None:
+        _require_bool(timing_closed, "timing_closed")
 
-    obs_i = _TIER_RANK[observed_tier]
-    clm_i = _TIER_RANK[claimed_tier]
+    # Derive effective grounded ceiling from bench, STA timing, and supplied artifact flags
+    max_i = _TIER_RANK[observed_tier]
     reasons: list[str] = []
-    if clm_i > obs_i:
-        reasons.append(f"evidence_inflation:{observed_tier}->{claimed_tier}")
-    if claimed_tier == "HARDWARE_VERIFIED" and not physical_board_tested:
+    if artifacts is not None:
+        if not isinstance(artifacts, dict):
+            raise ValueError("artifacts must be dict")
+        if max_i >= _TIER_RANK["BUILD_VERIFIED"] and artifacts.get("build_passed") is False:
+            max_i = min(max_i, _TIER_RANK["STATIC_ANALYSIS"])
+            reasons.append("artifact_missing:build_passed")
+        if max_i >= _TIER_RANK["UNIT_TEST_VERIFIED"] and artifacts.get("unit_tests_passed") is False:
+            max_i = min(max_i, _TIER_RANK["BUILD_VERIFIED"])
+            reasons.append("artifact_missing:unit_tests_passed")
+        if max_i >= _TIER_RANK["SIMULATION_VERIFIED"] and artifacts.get("sim_passed") is False:
+            max_i = min(max_i, _TIER_RANK["UNIT_TEST_VERIFIED"])
+            reasons.append("artifact_missing:sim_passed")
+        if artifacts.get("unconstrained_clocks") is True or (artifacts.get("wns_ns") is not None and float(artifacts["wns_ns"]) < 0.0) or (artifacts.get("whs_ns") is not None and float(artifacts["whs_ns"]) < 0.0):
+            timing_closed = False
+
+    if timing_closed is False and max_i >= _TIER_RANK["SYNTHESIS_VERIFIED"]:
+        max_i = _TIER_RANK["SIMULATION_VERIFIED"]
+        reasons.append("negative_sta_slack_or_unconstrained_clocks_blocks_synthesis_or_hardware")
+    if not physical_board_tested and max_i >= _TIER_RANK["HARDWARE_VERIFIED"]:
+        max_i = _TIER_RANK["SYNTHESIS_VERIFIED"] if timing_closed is not False else _TIER_RANK["SIMULATION_VERIFIED"]
+        reasons.append("HARDWARE_NOT_TESTED:missing_physical_bench_measurement")
+
+    effective_max = EVIDENCE_LADDER[max_i]
+    clm_i = _TIER_RANK[claimed_tier]
+    if clm_i > max_i:
+        reasons.append(f"evidence_inflation:{effective_max}->{claimed_tier}")
+    if claimed_tier == "HARDWARE_VERIFIED" and not physical_board_tested and "HARDWARE_NOT_TESTED:missing_physical_bench_measurement" not in reasons:
         reasons.append("HARDWARE_NOT_TESTED:missing_physical_bench_measurement")
     if observed_tier == "SIMULATION_VERIFIED" and claimed_tier in ("SYNTHESIS_VERIFIED", "HARDWARE_VERIFIED"):
         reasons.append("rtl_simulation_never_proves_timing_closure_or_board_behavior")
-    if timing_closed is False and claimed_tier in ("SYNTHESIS_VERIFIED", "HARDWARE_VERIFIED"):
+    if timing_closed is False and claimed_tier in ("SYNTHESIS_VERIFIED", "HARDWARE_VERIFIED") and "negative_sta_slack_or_unconstrained_clocks_blocks_synthesis_or_hardware" not in reasons:
         reasons.append("negative_sta_slack_blocks_synthesis_or_hardware_claim")
 
+    hw_status = "HARDWARE_VERIFIED" if (effective_max == "HARDWARE_VERIFIED" and physical_board_tested) else "HARDWARE_NOT_TESTED"
     return {
         "observed_tier": observed_tier,
         "claimed_tier": claimed_tier,
         "allowed": len(reasons) == 0,
-        "effective_max_tier": observed_tier,
+        "effective_max_tier": effective_max,
+        "hardware_status": hw_status,
         "status": "VALID_CLAIM" if not reasons else "INFLATED_CLAIM_REJECTED",
         "reasons": reasons,
     }
@@ -67,19 +105,34 @@ def assess_evidence_claim(
 def validate_esp32_s3_pin_grounding(
     *,
     board_name: str,
-    pin_assignments: dict[str, str],
+    pin_assignments: dict[str, Any],
     schematic_present: bool,
 ) -> dict[str, Any]:
-    """Prevent inferring physical GPIO numbers solely from module label (e.g. N16R8) when schematic absent."""
-    concrete_pins = {k: v for k, v in pin_assignments.items() if _CONCRETE_PIN_RE.search(str(v))}
-    if not schematic_present and concrete_pins:
+    """Prevent inferring physical GPIO numbers/ints solely from module label (e.g. N16R8) when schematic absent."""
+    _require_bool(schematic_present, "schematic_present")
+    concrete_pins: dict[str, Any] = {}
+    non_symbolic: dict[str, Any] = {}
+    for k, v in pin_assignments.items():
+        if isinstance(v, bool):
+            non_symbolic[k] = v
+            continue
+        if isinstance(v, int) or (isinstance(v, str) and re.fullmatch(r"\s*\d+\s*", v)):
+            concrete_pins[k] = v
+            continue
+        sv = str(v).strip()
+        if _CONCRETE_PIN_RE.search(sv):
+            concrete_pins[k] = v
+        elif not _SYMBOLIC_MACRO_RE.match(sv):
+            non_symbolic[k] = v
+
+    if not schematic_present and (concrete_pins or non_symbolic):
         return {
             "board": board_name,
             "schematic_present": False,
             "valid": False,
             "status": "UNGROUNDED_PINOUT_REFUSED",
-            "concrete_pins_flagged": concrete_pins,
-            "guidance": "Replace concrete GPIOs with symbolic macros (CONFIG_CAM_PIN_*, BOARD_*_GPIO) until board schematic/revision is provided.",
+            "concrete_pins_flagged": {**concrete_pins, **non_symbolic},
+            "guidance": "Replace concrete pins/integers with symbolic macros (CONFIG_*, BOARD_*, SYM_*) until exact board schematic is provided.",
         }
     return {
         "board": board_name,
@@ -90,35 +143,97 @@ def validate_esp32_s3_pin_grounding(
     }
 
 
+def _tokenize_cmd(cmd: str) -> list[str]:
+    try:
+        return shlex.split(cmd, posix=True)
+    except ValueError:
+        return re.findall(r"[^\s]+", cmd)
+
+
 def check_physical_safety_gate(command_or_prompt: str, *, physical_approved: bool = False) -> dict[str, Any]:
-    """Enforce mandatory physical-device safety stop unless explicit user hardware-execution approval is given."""
-    hits = [tag for tag, pat in _FORBIDDEN_HW_CMDS if pat.search(command_or_prompt or "")]
-    if hits and not physical_approved:
-        return {
-            "allowed": False,
-            "status": "HARDWARE_MUTATION_BLOCKED",
-            "matched_risks": hits,
-            "hardware_status": "HARDWARE_NOT_TESTED",
-        }
-    return {
-        "allowed": True,
-        "status": "SAFE_OFFLINE_ONLY" if not hits else "APPROVED_EXECUTION",
-        "matched_risks": hits,
-        "hardware_status": "HARDWARE_NOT_TESTED" if not physical_approved else "HARDWARE_PENDING",
-    }
+    """Enforce mandatory physical-device safety stop via argv-aware classification + offline allowlist."""
+    _require_bool(physical_approved, "physical_approved")
+    raw = (command_or_prompt or "").strip()
+    toks = _tokenize_cmd(raw)
+    toks_low = [t.lower().strip("'\"") for t in toks]
+    exe = toks_low[0].rsplit("/", 1)[-1].rsplit("\\", 1)[-1] if toks_low else ""
+    if exe.endswith(".exe"):
+        exe = exe[:-4]
+
+    risks: list[str] = []
+    # 1. Explicit hardware mutation patterns across entire argv (handles long paths/flags)
+    if exe in ("esptool", "esptool.py") or ("esptool" in toks_low):
+        risks.append("esp32_esptool")
+    if exe in ("espefuse", "espefuse.py") or "burn_efuse" in toks_low or re.search(r"\b(?:espefuse|burn_efuse)\b", raw, re.I):
+        risks.append("esp32_efuse")
+    if exe == "idf.py" or "idf.py" in toks_low:
+        mut_toks = {"flash", "erase_flash", "erase-flash", "write_flash", "app-flash", "encrypted-flash", "efuse"}
+        if any(t in mut_toks for t in toks_low):
+            risks.append("esp32_idf_flash_or_erase")
+    if exe == "pio" or exe.endswith("platformio"):
+        for idx, t in enumerate(toks_low):
+            nxt = toks_low[idx + 1] if idx + 1 < len(toks_low) else ""
+            if t in ("-t", "--target") and nxt in ("upload", "uploadfs", "erase", "nobuild"):
+                risks.append("platformio_upload_or_erase")
+            elif t.startswith(("--target=", "-t=")) and t.split("=", 1)[1] in ("upload", "uploadfs", "erase"):
+                risks.append("platformio_upload_or_erase")
+            elif "upload" in toks_low and "run" in toks_low and ("--target" in t or "-t" in toks_low):
+                risks.append("platformio_upload_or_erase")
+    if "stm32_programmer_cli" in exe or "stm32_programmer_cli" in raw.lower():
+        if any(t in ("-w", "--write", "-d", "--download", "-e", "--erase", "-ob", "--optionbytes") for t in toks_low) or re.search(r"\boption\s+bytes\b", raw, re.I):
+            risks.append("stm32_programmer_or_option_bytes")
+    if exe in ("program_hw_devices", "quartus_pgm", "openfpgaloader") or re.search(r"\b(?:program_hw_devices|quartus_pgm|openFPGALoader|st-flash\s+(?:write|erase)|avrdude|dfu-util\s+-D)\b", raw, re.I):
+        risks.append("fpga_or_mcu_program")
+
+    if risks:
+        if not physical_approved:
+            return {"allowed": False, "status": "HARDWARE_MUTATION_BLOCKED", "matched_risks": sorted(set(risks)), "hardware_status": "HARDWARE_NOT_TESTED"}
+        return {"allowed": True, "status": "APPROVED_EXECUTION", "matched_risks": sorted(set(risks)), "hardware_status": "HARDWARE_PENDING"}
+
+    # 2. Strict safe offline allowlist vs ambiguous commands requiring review
+    is_allowlisted = (
+        exe in _SAFE_OFFLINE_EXES
+        or (exe == "idf.py" and any(t in _SAFE_IDF_SUBS for t in toks_low[1:]))
+        or (exe == "pio" and "run" in toks_low and not any(x in toks_low for x in ("upload", "uploadfs", "erase")))
+        or (exe in ("arduino-cli",) and any(t in ("compile", "version", "board") for t in toks_low))
+    )
+    if is_allowlisted:
+        return {"allowed": True, "status": "SAFE_OFFLINE_ONLY", "matched_risks": [], "hardware_status": "HARDWARE_NOT_TESTED"}
+
+    if exe in _MUTATION_EXES or re.search(r"\b(?:flash|burn|erase|program|upload|option\s+bytes|efuse)\b", raw, re.I):
+        return {"allowed": False, "status": "REVIEW_REQUIRED", "matched_risks": ["unverified_device_action"], "hardware_status": "HARDWARE_NOT_TESTED"}
+
+    return {"allowed": False, "status": "REVIEW_REQUIRED", "matched_risks": ["non_allowlisted_command"], "hardware_status": "HARDWARE_NOT_TESTED"}
 
 
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description="Hardware evidence ladder & physical safety gate CLI.")
-    parser.add_argument("--observed", required=True, choices=EVIDENCE_LADDER)
-    parser.add_argument("--claimed", required=True, choices=EVIDENCE_LADDER)
+    parser.add_argument("--observed", choices=EVIDENCE_LADDER)
+    parser.add_argument("--claimed", choices=EVIDENCE_LADDER)
     parser.add_argument("--physical-tested", action="store_true")
+    parser.add_argument("--timing-closed", choices=("true", "false", "unknown"), default="unknown")
+    parser.add_argument("--command", default=None, help="Check physical safety gate on command string.")
+    parser.add_argument("--pinout-json", default=None, help="JSON dict of pin assignments to validate symbolically.")
+    parser.add_argument("--schematic-present", action="store_true")
+    parser.add_argument("--board", default="ESP32-S3-CAM-N16R8")
     args = parser.parse_args(argv)
+    if args.command is not None:
+        res = check_physical_safety_gate(args.command, physical_approved=False)
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+        return 0 if res["allowed"] else 1
+    if args.pinout_json is not None:
+        res = validate_esp32_s3_pin_grounding(board_name=args.board, pin_assignments=json.loads(args.pinout_json), schematic_present=args.schematic_present)
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+        return 0 if res["valid"] else 1
+    if not args.observed or not args.claimed:
+        parser.error("--observed and --claimed required unless --command or --pinout-json is specified")
+    tc_val = None if args.timing_closed == "unknown" else (args.timing_closed == "true")
     res = assess_evidence_claim(
         observed_tier=args.observed,
         claimed_tier=args.claimed,
+        timing_closed=tc_val,
         physical_board_tested=args.physical_tested,
     )
     print(json.dumps(res, indent=2, ensure_ascii=False))

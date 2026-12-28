@@ -103,13 +103,18 @@ class TestV52AdaptiveContextAndAccounting(unittest.TestCase):
         self.assertEqual(s2["provider_total_tokens"], 600)
 
         agg = TA.aggregate_token_efficiency(recs)
-        self.assertEqual(agg["metric_basis"], "ESTIMATED_CHARS_DIV_4")
+        self.assertEqual(agg["metric_basis"], "MIXED_PARTIAL_TELEMETRY")
+        self.assertEqual(agg["actual_telemetry_count"], 1)
+        self.assertEqual(agg["measured_metrics"]["mean_tokens"], 600.0)
+        self.assertEqual(agg["estimated_metrics"]["count"], 2)
         self.assertEqual(agg["failed_tasks"], 1)
         self.assertGreater(agg["failed_task_token_waste"], 0.0)
-        # All 5+ tasks give valid P90; <5 tasks returns None honestly
+        # <5 tasks give None for p90; 6 unique tasks give measured/estimated p90 cleanly
         self.assertIsNone(agg["p90_tokens"])
-        agg_full = TA.aggregate_token_efficiency(recs * 2)
-        self.assertIsNotNone(agg_full["p90_tokens"])
+        recs2 = [dict(r, task_id=f"{r['task_id']}_b") for r in recs]
+        agg_full = TA.aggregate_token_efficiency(recs + recs2)
+        self.assertEqual(agg_full["measured_metrics"]["count"], 2)
+        self.assertEqual(agg_full["estimated_metrics"]["count"], 4)
 
 
 if __name__ == "__main__":

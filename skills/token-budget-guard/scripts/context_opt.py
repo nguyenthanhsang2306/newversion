@@ -207,11 +207,11 @@ def _compact(cmd: str, res: dict[str, Any], profile: str = "auto") -> str:
     if cmd == "plan-context":
         return f"CONTEXT_MODE={res['context_mode']} ({res['reason']}) headings={res['prefer_heading_aware_read']} failure_first={res['prefer_failure_first_log']}"
     if cmd == "read-headings":
-        hdr = f"HEADINGS {res['file']} cache_hit={res['cache_hit']} sections={res['returned_sections']}/{res['total_sections']}"
+        hdr = f"HEADINGS {res['file']} cache_hit={res['cache_hit']} sections={res['returned_sections']}/{res['total_sections']} status={res.get('evidence_status', 'COMPLETE')}"
         bodies = "\n".join(f"## {s['heading']} (L{s['start_line']}-L{s['end_line']})\n{s['content']}" for s in res["sections"])
         return hdr + ("\n" + bodies if bodies else "")
     if cmd == "failure-first":
-        return f"FAILURE_FIRST {res['file']} lines={res['raw_lines']}->{res['kept_lines']} bytes={res['raw_bytes']}->{res['compact_bytes']} (-{res['byte_reduction_pct']}%)\n{res['content']}"
+        return f"FAILURE_FIRST {res['file']} lines={res['raw_lines']}->{res['kept_lines']} bytes={res['raw_bytes']}->{res['compact_bytes']} (-{res['byte_reduction_pct']}%) status={res.get('evidence_status', 'COMPLETE')}\n{res['content']}"
 
     return (f"{res['mode']} use_context_opt={str(res['use_context_opt']).lower()} "
             f"bytes={res['estimated_direct_bytes']}->{res['estimated_mode_bytes']} "

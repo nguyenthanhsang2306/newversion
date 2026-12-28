@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import math
 import os
 import re
 import sys
@@ -20,7 +21,10 @@ import git_privacy as GP  # noqa: E402
 
 MAX_MEM_ENTRIES = 128
 MAX_DISK_ENTRIES = 256
-_CANDIDATE_FIELDS: tuple[str, ...] = ("chunk_id", "match_mode", "lexical_score")
+CACHE_SCHEMA_VERSION = "2.0.0"
+EXPANSION_POLICY_VERSION = "5.2.1"
+RANKING_POLICY_VERSION = "5.2.1"
+_CANDIDATE_FIELDS: frozenset[str] = frozenset({"chunk_id", "match_mode", "lexical_score"})
 
 # Unambiguous technical acronyms only ("pin" removed; "lora"/"sta" context-gated below).
 _ACRONYM_AND_SYNONYM_MAP: dict[str, tuple[str, ...]] = {
@@ -59,8 +63,12 @@ _POLARITY_RE = re.compile(
     r"\b(?:not|no|never|without|cannot|can't|forbidden|unsafe|max|must|only|khong|cam|bat)\b",
     re.I,
 )
-_SPEC_TOKEN_RE = re.compile(
-    r"(?:\d+(?:\.\d+)?\s*(?:uA|mA|A|mV|V|GHz|MHz|kHz|Hz|ms|us|ns|s|kOhm|MOhm|Ohm|%|-bit)|rev\s*[A-Za-z0-9.]+|\bv\d+(?:\.\d+)?)",
+# Case-sensitive SI units + signed values (R2-P1-03: 1 mOhm != 1 MOhm, +5 V != -5 V).
+_EXACT_SI_SPEC_RE = re.compile(
+    r"(?<![A-Za-z0-9_.])([+-]?\d+(?:\.\d+)?)\s*(uV|mV|kV|V|nA|uA|mA|A|GHz|MHz|kHz|mHz|Hz|mOhm|kOhm|MOhm|GOhm|Ohm|ps|ns|us|ms|s|%|-bit)\b"
+)
+_HW_IDENT_SPEC_RE = re.compile(
+    r"\b(?:gpio\s*_?(?:num_?)?\d+|pin\s*_?\d+|io\s*_?\d+|p[abcd]\d+|0x[0-9a-f]+|rev\s*[A-Za-z0-9._-]+|v\d+(?:\.\d+)*)\b",
     re.I,
 )
 
@@ -120,13 +128,29 @@ def passes_expanded_quorum(
     return True
 
 
+def _extract_case_sensitive_specs(text: str) -> list[str]:
+    norm = (text or "").replace("\u00b5", "u").replace("\u03bc", "u").replace("\u2126", "Ohm").replace("\u03a9", "Ohm")
+    specs: list[str] = []
+    for m in _EXACT_SI_SPEC_RE.finditer(norm):
+        raw_num, unit = m.group(1), m.group(2)
+        sign_tag = "NEG" if raw_num.startswith("-") else ("POS" if raw_num.startswith("+") else "UNS")
+        try:
+            num_val = abs(float(raw_num))
+        except ValueError:
+            num_val = raw_num
+        specs.append(f"{sign_tag}:{num_val}:{unit}")
+    for m in _HW_IDENT_SPEC_RE.finditer(norm):
+        specs.append("ID:" + re.sub(r"\s+", "", m.group(0).lower()))
+    return sorted(specs)
+
+
 def can_merge_supplementary_near_dup(
     cand_raw: str,
     prev_raw: str,
     cand: dict[str, Any],
     prev: dict[str, Any],
 ) -> bool:
-    """Refuse merging supplementary near-duplicates when safety, polarity, numbers, or revisions differ."""
+    """Refuse merging supplementary near-duplicates when safety, polarity, SI-case, sign, or pins differ."""
     if cand.get("has_safety_warning") or prev.get("has_safety_warning"):
         return False
     if str(cand.get("conflict_status") or "NONE") != "NONE" or str(prev.get("conflict_status") or "NONE") != "NONE":
@@ -135,9 +159,7 @@ def can_merge_supplementary_near_dup(
         return False
     if sorted(_POLARITY_RE.findall(C.fold_vietnamese(cand_raw))) != sorted(_POLARITY_RE.findall(C.fold_vietnamese(prev_raw))):
         return False
-    c_specs = sorted(s.lower().strip() for s in _SPEC_TOKEN_RE.findall(cand_raw))
-    p_specs = sorted(s.lower().strip() for s in _SPEC_TOKEN_RE.findall(prev_raw))
-    if c_specs != p_specs:
+    if _extract_case_sensitive_specs(cand_raw) != _extract_case_sensitive_specs(prev_raw):
         return False
     return True
 
@@ -148,9 +170,53 @@ def _hash_if_regular(path: Path) -> str:
     if C.is_reparse_point(path) or not path.is_file():
         return "UNREADABLE"
     try:
-        return C.sha256_file(path)
+        h = hashlib.sha256()
+        with path.open("rb") as fh:
+            for chunk in iter(lambda: fh.read(65536), b""):
+                h.update(chunk)
+        return h.hexdigest().lower()
     except OSError:
         return "UNREADABLE"
+
+
+def snapshot_kb_artifacts(kb_dir: Path) -> dict[str, Any]:
+    """Capture deterministic SHA-256 snapshot of all indexed KB markdown files and claims.json."""
+    md_map: dict[str, str] = {}
+    skip_dirs = C.KB_RUNTIME_DIRS | {"cache"}
+    for cur_root, dirnames, filenames in os.walk(kb_dir, topdown=True, followlinks=False):
+        wr = Path(cur_root)
+        dirnames[:] = sorted(d for d in dirnames if d not in skip_dirs and not C.is_reparse_point(wr / d))
+        for fn in sorted(filenames):
+            fp = wr / fn
+            if C.is_reparse_point(fp) or C.is_sensitive_filename(fn):
+                continue
+            if wr == kb_dir and (fn.lower() in _ba._SKIP_MD_NAMES or fn in C.KB_RUNTIME_FILES):
+                continue
+            if fp.suffix.lower() == ".md" and fp.is_file():
+                rel = fp.relative_to(kb_dir).as_posix()
+                md_map[rel] = _hash_if_regular(fp)
+    return {"markdown": md_map, "claims_json": _hash_if_regular(kb_dir / "claims.json")}
+
+
+def detect_kb_artifact_drift(kb_dir: Path, indexed_artifacts: dict[str, Any] | None) -> list[str]:
+    """Detect markdown content/add/delete/rename or claims.json drift relative to last build_index snapshot."""
+    if not isinstance(indexed_artifacts, dict) or not isinstance(indexed_artifacts.get("markdown"), dict):
+        return []
+    live = snapshot_kb_artifacts(kb_dir)
+    idx_md: dict[str, str] = {str(k): str(v) for k, v in indexed_artifacts["markdown"].items()}
+    live_md: dict[str, str] = live["markdown"]
+    drifts: list[str] = []
+    for rel in sorted(set(idx_md) | set(live_md)):
+        if rel not in idx_md:
+            drifts.append(f"markdown_added:{rel}")
+        elif rel not in live_md:
+            drifts.append(f"markdown_deleted_or_renamed:{rel}")
+        elif idx_md[rel] != live_md[rel]:
+            drifts.append(f"markdown_modified:{rel}")
+    idx_clm = indexed_artifacts.get("claims_json")
+    if isinstance(idx_clm, str) and idx_clm != live["claims_json"]:
+        drifts.append("claims_json_drifted")
+    return drifts
 
 
 def compute_kb_live_fingerprint(
@@ -174,25 +240,13 @@ def compute_kb_live_fingerprint(
                 else:
                     source_hashes.append(f"{sid}:{lp}:MISSING")
 
-    md_hashes: list[str] = []
-    skip_dirs = C.KB_RUNTIME_DIRS | {"cache"}
-    for cur_root, dirnames, filenames in os.walk(kb_dir, topdown=True, followlinks=False):
-        wr = Path(cur_root)
-        dirnames[:] = sorted(d for d in dirnames if d not in skip_dirs and not C.is_reparse_point(wr / d))
-        for fn in sorted(filenames):
-            fp = wr / fn
-            if C.is_reparse_point(fp) or C.is_sensitive_filename(fn):
-                continue
-            if wr == kb_dir and (fn.lower() in _ba._SKIP_MD_NAMES or fn in C.KB_RUNTIME_FILES):
-                continue
-            if fp.suffix.lower() == ".md" and fp.is_file():
-                rel = fp.relative_to(kb_dir).as_posix()
-                md_hashes.append(f"{rel}:{_hash_if_regular(fp)}")
+    kb_snap = snapshot_kb_artifacts(kb_dir)
+    md_hashes = [f"{rel}:{sha}" for rel, sha in sorted(kb_snap["markdown"].items())]
 
     artifact_hashes = {
         "kb.sqlite": _hash_if_regular(kb_dir / "kb.sqlite"),
         "index.json": _hash_if_regular(kb_dir / "index.json"),
-        "claims.json": _hash_if_regular(kb_dir / "claims.json"),
+        "claims.json": kb_snap["claims_json"],
     }
 
     combined = hashlib.sha256(
@@ -223,15 +277,22 @@ def make_cache_key(
     intent: str,
     backend: str,
     fingerprint: dict[str, str],
+    enable_query_expansion: bool = True,
+    special_tokens: list[str] | None = None,
 ) -> str:
     payload = json.dumps(
         {
+            "cache_schema": CACHE_SCHEMA_VERSION,
+            "expansion_policy": EXPANSION_POLICY_VERSION,
+            "ranking_policy": RANKING_POLICY_VERSION,
             "kb": str(kb_dir.resolve()),
             "q": query,
             "scope": scope,
             "limit": limit,
             "intent": intent,
             "backend": backend,
+            "enable_query_expansion": bool(enable_query_expansion),
+            "special_tokens": list(special_tokens or []),
             "fp": fingerprint["live_fingerprint"],
         },
         sort_keys=True,
@@ -251,20 +312,94 @@ def resolve_safe_cache_path(project_root: Path, kb_dir: Path, cache_path: Path |
     return resolved
 
 
-def _normalize_candidate_refs(candidates: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
+def _extract_candidate_refs(candidates: Any) -> list[dict[str, Any]] | None:
+    if not isinstance(candidates, list):
+        return None
     out: list[dict[str, Any]] = []
+    seen_cids: set[str] = set()
     for item in candidates:
         if not isinstance(item, dict):
             return None
         cid = item.get("chunk_id")
-        if not isinstance(cid, str) or not cid:
-            return None
         mm = item.get("match_mode")
         ls = item.get("lexical_score")
-        if not isinstance(mm, str) or not isinstance(ls, (int, float)) or isinstance(ls, bool):
+        if not isinstance(cid, str) or not cid or cid in seen_cids:
             return None
+        if not isinstance(mm, str) or not mm.strip():
+            return None
+        if not isinstance(ls, (int, float)) or isinstance(ls, bool) or not math.isfinite(float(ls)):
+            return None
+        seen_cids.add(cid)
         out.append({"chunk_id": cid, "match_mode": mm, "lexical_score": float(ls)})
     return out
+
+
+def _normalize_candidate_refs(candidates: Any) -> list[dict[str, Any]] | None:
+    if not isinstance(candidates, list):
+        return None
+    for item in candidates:
+        if not isinstance(item, dict) or not _CANDIDATE_FIELDS.issuperset(item.keys()):
+            return None
+    return _extract_candidate_refs(candidates)
+
+
+def _candidate_set_digest(cache_key: str, live_fp: str, refs: list[dict[str, Any]]) -> str:
+    return hashlib.sha256(
+        json.dumps({"k": cache_key, "fp": live_fp, "refs": refs}, sort_keys=True).encode("utf-8")
+    ).hexdigest().lower()
+
+
+def _validate_cache_entry(cache_key: str, ent: Any, fingerprint: dict[str, str]) -> list[dict[str, Any]] | None:
+    if not isinstance(ent, dict):
+        return None
+    if ent.get("cache_schema") != CACHE_SCHEMA_VERSION or ent.get("kb_drift_free") is not True:
+        return None
+    if ent.get("live_fingerprint") != fingerprint["live_fingerprint"]:
+        return None
+    if "candidate_refs" not in ent or not isinstance(ent.get("candidate_refs"), list):
+        return None
+    refs = _normalize_candidate_refs(ent["candidate_refs"])
+    if refs is None or ent.get("candidate_count") != len(refs):
+        return None
+    if ent.get("candidate_set_sha256") != _candidate_set_digest(cache_key, fingerprint["live_fingerprint"], refs):
+        return None
+    return refs
+
+
+def candidate_matches_query(
+    cand: dict[str, Any],
+    *,
+    q_fold: str,
+    match_words: list[str],
+    expanded_words: list[str],
+    phrase_terms: set[str],
+    special_tokens: list[str],
+    enable_query_expansion: bool,
+) -> bool:
+    """Verify every cached candidate actually satisfies current query criteria (stops unrelated valid-ID injection)."""
+    raw_parts = " ".join([
+        str(cand.get("section_title") or ""),
+        str(cand.get("body") or cand.get("_body") or ""),
+        str(cand.get("identifiers") or ""),
+    ])
+    hay_full = C.fold_vietnamese(raw_parts + "\n" + str(cand.get("body_ascii") or ""))
+    if special_tokens:
+        return all(C.fold_vietnamese(sp) in hay_full for sp in special_tokens)
+    if not match_words:
+        return False
+    toks = set(_ba._WORD_RE.findall(C.fold_vietnamese(raw_parts))) | set(_ba._WORD_RE.findall(str(cand.get("body_ascii") or "")))
+    orig_set = set(match_words)
+    orig_hits = sum(1 for w in orig_set if w in toks)
+    if orig_hits == len(orig_set):
+        return True
+    if len(match_words) > 1 and orig_hits >= max(1, (len(orig_set) + 1) // 2):
+        return True
+    if enable_query_expansion and expanded_words:
+        syn_hits = sum(1 for w in set(expanded_words) if w in toks)
+        p_hits = sum(1 for w in phrase_terms if w in toks)
+        if passes_expanded_quorum(orig_hits, syn_hits, len(orig_set), len(expanded_words), phrase_syn_hits=p_hits):
+            return True
+    return False
 
 
 def lookup_retrieval_cache(
@@ -287,18 +422,22 @@ def lookup_retrieval_cache(
                     _IN_MEM_CACHE.pop(cache_key, None)
                     return None
                 ent = disk["entries"].get(cache_key)
-                if isinstance(ent, dict) and ent.get("live_fingerprint") == fingerprint["live_fingerprint"]:
-                    refs = _normalize_candidate_refs(ent.get("candidate_refs") or [])
-                    if refs is not None:
-                        return copy.deepcopy(refs)
+                if ent is None:
+                    _IN_MEM_CACHE.pop(cache_key, None)
+                    return None
+                refs = _validate_cache_entry(cache_key, ent, fingerprint)
+                if refs is not None:
+                    return copy.deepcopy(refs)
+                _IN_MEM_CACHE.pop(cache_key, None)
+                return None
             except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError):
                 _IN_MEM_CACHE.pop(cache_key, None)
                 return None
     mem_ent = _IN_MEM_CACHE.get(cache_key)
-    if isinstance(mem_ent, dict) and mem_ent.get("live_fingerprint") == fingerprint["live_fingerprint"]:
-        refs = _normalize_candidate_refs(mem_ent.get("candidate_refs") or [])
-        if refs is not None:
-            return copy.deepcopy(refs)
+    refs = _validate_cache_entry(cache_key, mem_ent, fingerprint)
+    if refs is not None:
+        return copy.deepcopy(refs)
+    _IN_MEM_CACHE.pop(cache_key, None)
     return None
 
 
@@ -313,13 +452,21 @@ def store_retrieval_cache(
     cache_path: Path | None = None,
     use_disk: bool = False,
     allow_unexcluded: bool = False,
+    kb_drift_free: bool = True,
 ) -> None:
-    if fingerprint["registry_sha256"] == "UNREADABLE":
+    if fingerprint["registry_sha256"] == "UNREADABLE" or not kb_drift_free:
         return
-    refs = _normalize_candidate_refs(candidates)
+    refs = _extract_candidate_refs(candidates)
     if refs is None:
         return
-    rec = {"live_fingerprint": fingerprint["live_fingerprint"], "candidate_refs": refs}
+    rec = {
+        "cache_schema": CACHE_SCHEMA_VERSION,
+        "kb_drift_free": True,
+        "live_fingerprint": fingerprint["live_fingerprint"],
+        "candidate_count": len(refs),
+        "candidate_set_sha256": _candidate_set_digest(cache_key, fingerprint["live_fingerprint"], refs),
+        "candidate_refs": refs,
+    }
     if len(_IN_MEM_CACHE) >= MAX_MEM_ENTRIES and cache_key not in _IN_MEM_CACHE:
         _IN_MEM_CACHE.pop(next(iter(_IN_MEM_CACHE)))
     _IN_MEM_CACHE[cache_key] = copy.deepcopy(rec)
@@ -335,14 +482,16 @@ def store_retrieval_cache(
                     if isinstance(loaded, dict) and isinstance(loaded.get("entries"), dict):
                         entries = {
                             k: v for k, v in loaded["entries"].items()
-                            if isinstance(v, dict) and v.get("live_fingerprint") == fingerprint["live_fingerprint"]
+                            if isinstance(v, dict)
+                            and v.get("cache_schema") == CACHE_SCHEMA_VERSION
+                            and v.get("live_fingerprint") == fingerprint["live_fingerprint"]
                         }
                 except (OSError, UnicodeDecodeError, json.JSONDecodeError):
                     entries = {}
             entries[cache_key] = copy.deepcopy(rec)
             while len(entries) > MAX_DISK_ENTRIES:
                 entries.pop(next(iter(entries)))
-            C.atomic_write_json(safe_p, {"schema_version": "1.0.0", "entries": entries}, project_root=project_root)
+            C.atomic_write_json(safe_p, {"schema_version": CACHE_SCHEMA_VERSION, "entries": entries}, project_root=project_root)
 
 
 def dedup_supplementary_with_dropped(
@@ -375,22 +524,26 @@ def dedup_supplementary_with_dropped(
         work_key = (ctype, *cworks) if cworks else ()
         tok_set = set(word_re.findall(norm_body))
 
-        win_tuple = seen_work_keys.get(work_key) if work_key else None
-        if win_tuple is None:
-            win_tuple = seen_body_keys.get(body_key)
+        win_tuple = seen_body_keys.get(body_key)
+        if win_tuple is None and len(tok_set) >= 6:
+            for prev_cid, prev_type, prev_set, prev_raw, prev_c in kept_supp:
+                if prev_type == ctype:
+                    union_sz = len(tok_set | prev_set)
+                    if union_sz and (len(tok_set & prev_set) / float(union_sz)) >= 0.85:
+                        win_tuple = (prev_cid, prev_raw, prev_c)
+                        break
+        if win_tuple is None and work_key and work_key in seen_work_keys:
+            wc_cid, wc_raw, wc_c = seen_work_keys[work_key]
+            wc_norm = re.sub(r"\s+", " ", C.fold_vietnamese(source_id_find_re.sub("", wc_raw))).strip()
+            wc_tok = set(word_re.findall(wc_norm))
+            u_sz = len(tok_set | wc_tok)
+            if u_sz and (len(tok_set & wc_tok) / float(u_sz)) >= 0.70:
+                win_tuple = (wc_cid, wc_raw, wc_c)
         winner_cid: str | None = None
         if win_tuple is not None:
             w_cid, w_raw, w_c = win_tuple
             if can_merge_supplementary_near_dup(raw_c, w_raw, c, w_c):
                 winner_cid = w_cid
-        if not winner_cid and len(tok_set) >= 6:
-            for prev_cid, prev_type, prev_set, prev_raw, prev_c in kept_supp:
-                if prev_type == ctype:
-                    union_sz = len(tok_set | prev_set)
-                    if union_sz and (len(tok_set & prev_set) / float(union_sz)) >= 0.85:
-                        if can_merge_supplementary_near_dup(raw_c, prev_raw, c, prev_c):
-                            winner_cid = prev_cid
-                            break
         if winner_cid:
             dropped += 1
             dropped_by_winner.setdefault(winner_cid, []).append(c)

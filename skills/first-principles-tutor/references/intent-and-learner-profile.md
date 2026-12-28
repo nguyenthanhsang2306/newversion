@@ -20,7 +20,8 @@ Honor the learner's stated mode directly without forcing unwanted steps or unreq
 
 ## 2. Opt-In Project-Local Learner Profile (`learner_profile.py`)
 
-- Stored strictly at `<PROJECT>/.agents-local/learner-profile.json` ONLY when the learner opts in (`init-opt-in`).
+- Stored strictly at `<PROJECT>/.agents-local/learner-profile.json` ONLY when the learner opts in (`learner_profile.py init` or alias `init-opt-in`).
+- Preferences can be inspected (`inspect`) or updated via CLI (`learner_profile.py preferences --preferred-language <vi|en> --default-depth <DIRECT|TARGETED|STANDARD|DEEP>`).
 - Tracks `mastered_topics`, `weak_topics`, `recurring_demonstrated_mistakes`, `prerequisite_gaps`, `learning_preferences`, `last_verified_practice`, `suggested_revision_topics`.
 - **Epistemic rule:** Clarifying questions (`"why do we drop small singular values?"`) are normal conceptual curiosity and **never** increment `weak_topics` or `recurring_demonstrated_mistakes`. Only verified wrong attempts do.
 - **Privacy & control:** Learner may inspect, edit, reset, or delete the file at any time; excluded via `.git/info/exclude` inside Git repos; never synced remotely; rejects PII/credentials/user paths.

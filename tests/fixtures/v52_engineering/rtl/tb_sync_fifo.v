@@ -23,16 +23,20 @@ module tb_sync_fifo;
         end
         @(negedge clk); wr_en = 0; #1;
         if (!full || empty || count !== 3'd4) errs = errs + 1;
-        // Write while full blocked without read
-        @(negedge clk); wr_en = 1; din = 8'hFF;
-        @(negedge clk); wr_en = 0; #1;
-        if (count !== 3'd4) errs = errs + 1;
-        // Drain and verify FIFO order
-        for (i = 0; i < 4; i = i + 1) begin
+        // Simultaneous read & write when full: pops A0, writes B0, count stays 4
+        @(negedge clk); wr_en = 1; rd_en = 1; din = 8'hB0;
+        @(posedge clk); #1;
+        if (dout !== 8'hA0 || count !== 3'd4 || !full) errs = errs + 1;
+        @(negedge clk); wr_en = 0; rd_en = 0;
+        // Drain A1..A3, B0
+        for (i = 1; i < 4; i = i + 1) begin
             @(negedge clk); rd_en = 1;
             @(posedge clk); #1;
             if (dout !== (8'hA0 + i[7:0])) errs = errs + 1;
         end
+        @(negedge clk); rd_en = 1;
+        @(posedge clk); #1;
+        if (dout !== 8'hB0) errs = errs + 1;
         @(negedge clk); rd_en = 0; #1;
         if (!empty || full || count !== 3'd0) errs = errs + 1;
         if (errs == 0)

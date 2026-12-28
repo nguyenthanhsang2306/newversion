@@ -17,18 +17,24 @@ module tb_axis_pipe;
         #12;
         if (m_valid !== 1'b0 || s_ready !== 1'b1) errs = errs + 1;
         rst_n = 1; m_ready = 0;
-        // Beat 1 while m_ready=0 -> accepted into pipe register, triggers backpressure
+        // Beat 1 accepted while downstream stalled; second beat held STABLE per AXI-Stream handshake!
         @(negedge clk); s_valid = 1; s_data = 16'h1122; s_last = 1'b0;
         @(posedge clk); #1;
         if (!m_valid || m_data !== 16'h1122 || s_ready !== 1'b0) errs = errs + 1;
-        // Hold under stall for 2 cycles without dropping beat
-        @(negedge clk); s_data = 16'hDEAD;
+        // Present beat 2 cleanly (s_valid=1, s_ready=0) and keep TDATA/TLAST invariant during stall
+        @(negedge clk); s_valid = 1; s_data = 16'h3344; s_last = 1'b1;
         @(posedge clk); #1;
         if (!m_valid || m_data !== 16'h1122 || s_ready !== 1'b0) errs = errs + 1;
-        // Release downstream ready with beat 2
-        @(negedge clk); m_ready = 1; s_valid = 1; s_data = 16'h3344; s_last = 1'b1;
+        @(posedge clk); #1;
+        if (!m_valid || m_data !== 16'h1122 || s_ready !== 1'b0) errs = errs + 1;
+        // Release downstream ready -> consumes beat 1 and captures held beat 2 on same handshake
+        @(negedge clk); m_ready = 1;
         @(posedge clk); #1;
         if (!m_valid || m_data !== 16'h3344 || m_last !== 1'b1) errs = errs + 1;
+        // Drain beat 2
+        @(negedge clk); s_valid = 0; m_ready = 1;
+        @(posedge clk); #1;
+        if (m_valid !== 1'b0 || s_ready !== 1'b1) errs = errs + 1;
 
         if (errs == 0)
             $display("TEST_PASS:axis_pipe:backpressure");
