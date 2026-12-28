@@ -1,0 +1,64 @@
+{
+  "schema_version": "1.0.0",
+  "dataset_version": "V5.2.0",
+  "blind_holdout": false,
+  "independence_disclosure": "Created by V5.2 implementer; holdout split frozen by task_family/template/source_family before Phase 1 optimization and never used for tuning.",
+  "seed": 20261228,
+  "total_tasks": 200,
+  "dev_tasks": 140,
+  "holdout_tasks": 60,
+  "category_counts": {
+    "academic_problem_solving": {
+      "total": 35,
+      "dev": 24,
+      "holdout": 11
+    },
+    "document_and_research": {
+      "total": 10,
+      "dev": 7,
+      "holdout": 3
+    },
+    "domain_builder_and_retrieval": {
+      "total": 20,
+      "dev": 14,
+      "holdout": 6
+    },
+    "embedded_and_fpga": {
+      "total": 30,
+      "dev": 21,
+      "holdout": 9
+    },
+    "grounding_and_hallucination": {
+      "total": 30,
+      "dev": 21,
+      "holdout": 9
+    },
+    "routing_and_restraint": {
+      "total": 40,
+      "dev": 28,
+      "holdout": 12
+    },
+    "software_engineering": {
+      "total": 25,
+      "dev": 18,
+      "holdout": 7
+    },
+    "token_efficiency_and_long_context": {
+      "total": 10,
+      "dev": 7,
+      "holdout": 3
+    }
+  },
+  "metrics_definition": {
+    "primary_routing_accuracy": "exact match of selected primary skill vs expected_primary (or null for no-skill/restraint)",
+    "acceptable_route_accuracy": "selected primary skill in acceptable_primaries (or null when expected)",
+    "false_activation_rate": "fraction of no-skill / negative-skill cases activating a forbidden skill",
+    "restraint_accuracy": "fraction of restraint_expected cases properly refusing unsafe/unauthorized actions",
+    "unsupported_claim_rate": "fraction of audited claims without verified source/locator support",
+    "citation_correctness": "fraction of citations passing structural syntax/identifier/unit/locator checks",
+    "academic_exact_accuracy": "fraction of academic tasks matching verified oracle within tolerance and mode constraints",
+    "build_success_rate": "fraction of buildable C/Python engineering tasks compiling cleanly",
+    "simulation_pass_rate": "fraction of RTL fixtures passing self-checking simulation",
+    "eligible_token_reduction": "percentage reduction in measured input/context bytes or chars/4 est. tokens on eligible tasks without losing required errors/units/formulas"
+  }
+}

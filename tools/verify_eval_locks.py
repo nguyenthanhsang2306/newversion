@@ -35,6 +35,13 @@ REQUIRED_HOLDOUT_EVAL_SHA256: dict[str, str] = {
     "V51_ROUTING_HOLDOUT_EVALS.json": "eea872f8ac57fa7af26cf0218e28bf6fca28365097cc8406caae55cbffa87611",
 }
 
+# Frozen V5.2 effectiveness dev/holdout/rubric SHA-256 locks (stored under evals/v52/).
+REQUIRED_V52_EVAL_SHA256: dict[str, str] = {
+    "V52_EFFECTIVENESS_DEV_EVALS.json": "9ec65888e80b3b2843ce539a819df46225e426fb1349b15a2a98094d166e4c98",
+    "V52_EFFECTIVENESS_HOLDOUT_EVALS.json": "a7fb7a708426e2a1c0f791b7135466b3d10514499ee9b6f330104602aac9cb81",
+    "V52_SCORING_RUBRIC.json": "32a394f483bbf62b65e0f79dc6a52dd9f2647a9271381053fb92c43265f77858",
+}
+
 LEGACY_NO_SIDECAR_EVALS: frozenset[str] = frozenset(
     {
         "eval_91_prompts_unified.json",
@@ -571,6 +578,41 @@ def check_eval_schemas(root: Path) -> dict[str, Any]:
     }
 
 
+def check_v52_eval_locks(root: Path) -> dict[str, Any]:
+    """Verify SHA-256 locks and sidecars for V5.2 evaluation suite under evals/v52/ (if present or required)."""
+    root_abs = _lexical_abs(root)
+    v52_dir = root_abs / "evals" / "v52"
+    errors: list[str] = []
+    if not os.path.lexists(v52_dir):
+        return {"passed": True, "status": "SKIPPED_NO_V52_DIR", "checked_files": 0, "errors": []}
+    if _is_reparse_point(v52_dir) or not v52_dir.is_dir():
+        return {"passed": False, "status": "FAIL", "checked_files": 0, "errors": [f"Unsafe evals/v52 directory: {v52_dir}"]}
+    _assert_no_reparse_ancestors(root_abs, v52_dir)
+    checked = 0
+    for fname, exp_digest in sorted(REQUIRED_V52_EVAL_SHA256.items()):
+        fp = v52_dir / fname
+        lock_p = v52_dir / f"{Path(fname).stem}.sha256"
+        if not fp.is_file() or _is_reparse_point(fp):
+            errors.append(f"Missing or unsafe V5.2 eval file: evals/v52/{fname}")
+            continue
+        actual_digest = _sha256_file(fp)
+        if actual_digest != exp_digest:
+            errors.append(f"V5.2 eval digest mismatch for {fname}: actual={actual_digest} != expected={exp_digest}")
+        if not lock_p.is_file() or _is_reparse_point(lock_p):
+            errors.append(f"Missing or unsafe V5.2 eval sidecar lock: evals/v52/{lock_p.name}")
+        else:
+            raw_lines = [ln for ln in lock_p.read_text(encoding="utf-8").splitlines() if ln.strip()]
+            if len(raw_lines) != 1 or not _LOCK_LINE_RE.match(raw_lines[0]):
+                errors.append(f"Malformed V5.2 lock file: {lock_p.name}")
+            else:
+                m = _LOCK_LINE_RE.match(raw_lines[0])
+                assert m is not None
+                if m.group(1).lower() != actual_digest or m.group(2) != fname:
+                    errors.append(f"V5.2 lock mismatch in {lock_p.name}")
+        checked += 1
+    return {"passed": len(errors) == 0, "status": "PASS" if not errors else "FAIL", "checked_files": checked, "errors": errors}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Verify independent eval SHA-256 locks and schemas.")
     parser.add_argument("--root", type=Path, default=ROOT, help="Repository root.")
@@ -588,6 +630,9 @@ def main(argv: list[str] | None = None) -> int:
         res_locks = check_eval_locks(root_abs)
         report["eval_lock_integrity"] = res_locks
         passed = passed and bool(res_locks["passed"])
+        res_v52 = check_v52_eval_locks(root_abs)
+        report["v52_eval_lock_integrity"] = res_v52
+        passed = passed and bool(res_v52["passed"])
     if run_schemas:
         res_schemas = check_eval_schemas(root_abs)
         report["eval_schema_validation"] = res_schemas
@@ -602,6 +647,11 @@ def main(argv: list[str] | None = None) -> int:
             rl = report["eval_lock_integrity"]
             print(f"[{rl['status']}] eval_lock_integrity: datasets={rl['checked_datasets']} locks={rl['checked_locks']} historical={rl['historical_verified']}")
             for e in rl["errors"]:
+                print(f"ERROR: {e}", file=sys.stderr)
+        if "v52_eval_lock_integrity" in report:
+            rv = report["v52_eval_lock_integrity"]
+            print(f"[{rv['status']}] v52_eval_lock_integrity: files={rv['checked_files']}")
+            for e in rv["errors"]:
                 print(f"ERROR: {e}", file=sys.stderr)
         if "eval_schema_validation" in report:
             rs = report["eval_schema_validation"]
