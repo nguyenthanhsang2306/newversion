@@ -101,8 +101,94 @@ _COMP_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("eq", re.compile(r"(?:==|=(?![=>])|\b(?:exact(?:ly)?|dung\s+bang|bang)\b)\s*$", re.I)),
     ("nom", re.compile(r"\b(?:nom(?:inal)?|typical|typ|danh\s+dinh)\b\s*$", re.I)),
 )
-_SUFFIX_EQ_RE = re.compile(r"^\s*(?:only|exclusively)\b", re.I)
+_SUFFIX_EQ_RE = re.compile(
+    r"^\s*(?:only|exclusively)\b(?!\s*(?:when|if|with|under|after|before|while|provided|assuming|through|via|behind|during)\b)",
+    re.I,
+)
 _RESPECTIVELY_RE = re.compile(r"\b(?:respectively|lan\s+luot|tuong\s+ung)\b", re.I)
+
+_COND_FOLLOW_RE = re.compile(
+    r"^\s*(?:khi|neu|voi|trong\s+truong\s+hop|duoi\s+dieu\s+kien|sau\s+khi|truoc\s+khi|"
+    r"only\s+(?:when|if|with|under|after|before|while|provided|assuming|through|via|behind|during)|"
+    r"unless|except|tru\s+khi|ngoai\s+tru)\b",
+    re.I,
+)
+_PROT_NOUN_PAT = (
+    r"(?:level\s+shifter|series\s+resistor|current[- ]limiting\s+resistor|voltage\s+divider|"
+    r"clamp(?:ing)?\s+diode|isolator|optocoupler|buffer|bms|fuse|"
+    r"bo\s+chuyen\s+muc|mach\s+chuyen\s+muc|dien\s+tro\s+han\s+dong|cau\s+phan\s+ap|diode\s+kep|cau\s+chi)"
+)
+# Ordered from longest/negated to shorter/positive within each domain; matched spans are masked.
+_STATE_POLARITY_RULES: tuple[tuple[str, str, re.Pattern[str]], ...] = (
+    ("power", "OFF", re.compile(
+        r"\b(?:unpowered|power(?:ed)?[- ]off|de-?energized|no\s+power|without\s+power|supply\s+off|"
+        r"mat\s+nguon|khong\s+co\s+nguon|ngat\s+nguon|tat\s+nguon|chua\s+cap\s+nguon|khong\s+cap\s+nguon)\b", re.I)),
+    ("power", "ON", re.compile(
+        r"\b(?:powered(?:\s+on)?|power[- ]on|energized|under\s+power|supply\s+on|with\s+power|"
+        r"co\s+nguon|dang\s+co\s+nguon|cap\s+nguon|da\s+cap\s+nguon|bat\s+nguon)\b", re.I)),
+    ("isolation", "UNISOLATED", re.compile(
+        r"\b(?:unisolated|non-?isolated|not\s+isolated|directly\s+connected|"
+        r"(?:khong|chua)\s+(?:duoc\s+)?cach\s+ly|(?:noi|ket\s+noi)\s+truc\s+tiep)\b", re.I)),
+    ("isolation", "ISOLATED", re.compile(
+        r"\b(?:(?:galvanically\s+|optically\s+)?isolated|(?:duoc\s+|co\s+)?cach\s+ly)\b", re.I)),
+    ("connection", "DISCONNECTED", re.compile(
+        r"\b(?:disconnected|unplugged|open[- ]circuit|ngat\s+ket\s+noi|thao\s+roi|ho\s+mach)\b", re.I)),
+    ("connection", "CONNECTED", re.compile(
+        r"\b(?:connected|plugged\s+in|wired|(?:da\s+)?ket\s+noi|noi\s+mach)\b", re.I)),
+    ("enable", "DISABLED", re.compile(
+        r"\b(?:disabled|inactive|turned\s+off|vo\s+hieu\s+hoa|khong\s+kich\s+hoat)\b", re.I)),
+    ("enable", "ENABLED", re.compile(
+        r"\b(?:enabled|active|turned\s+on|kich\s+hoat)\b", re.I)),
+    ("protection", "NO_PROT", re.compile(
+        rf"\b(?:without|no|lacking|khong\s+(?:co|can|dung)|thieu|bo\s+qua)\s+(?:a\s+|an\s+|the\s+)?{_PROT_NOUN_PAT}\b", re.I)),
+    ("protection", "WITH_PROT", re.compile(
+        rf"\b(?:(?:only\s+)?with|via|through|using|requires?|requiring|co|dung|qua|can\s+co|yeu\s+cau)\s+(?:a\s+|an\s+|the\s+)?{_PROT_NOUN_PAT}\b", re.I)),
+    ("load", "NO_LOAD", re.compile(r"\b(?:unloaded|no\s+load|khong\s+tai)\b", re.I)),
+    ("load", "UNDER_LOAD", re.compile(r"\b(?:under\s+(?:nominal\s+)?load|loaded|co\s+tai|mang\s+tai)\b", re.I)),
+    ("grounding", "GROUNDED", re.compile(r"\b(?:grounded|noi\s+(?:dat|mass))\b", re.I)),
+    ("grounding", "FLOATING", re.compile(r"\b(?:floating|tha\s+noi|de\s+troi)\b", re.I)),
+)
+_COND_NEG_RE = re.compile(
+    r"\b(?:not|no|never|without|lacking|khong|chua|thieu|mat)\b", re.I
+)
+_COND_CONCEPT_MAP: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("concept:level_shifter", re.compile(r"\b(?:level\s+shifter|bo\s+chuyen\s+muc|mach\s+chuyen\s+muc)\b", re.I)),
+    ("concept:isolated", re.compile(r"\b(?:isolated|cach\s+ly)\b", re.I)),
+    ("concept:unpowered", re.compile(r"\b(?:unpowered|power\s+off|no\s+power|mat\s+nguon|ngat\s+nguon|tat\s+nguon|khong\s+co\s+nguon)\b", re.I)),
+    ("concept:powered", re.compile(r"\b(?:powered|power\s+on|energized|co\s+nguon|cap\s+nguon|bat\s+nguon)\b", re.I)),
+    ("concept:brownout", re.compile(r"\b(?:brownout|sut\s+ap)\b", re.I)),
+    ("concept:series_resistor", re.compile(r"\b(?:series\s+resistor|current[- ]limiting\s+resistor|dien\s+tro\s+han\s+dong)\b", re.I)),
+    ("concept:voltage_divider", re.compile(r"\b(?:voltage\s+divider|cau\s+phan\s+ap)\b", re.I)),
+    ("concept:bms", re.compile(r"\bbms\b", re.I)),
+)
+_COND_BODY_PAT = r"([^.;!\n]*?)(?=,?\s+\b(?:whereas|but)\b|,\s+\b(?:and|va|nhung)\b|[.;!\n]|$)"
+_RESTRICTIVE_TRIGGER_RE = re.compile(
+    r"\b(?:"
+    r"only\s+(?:when|if|with|under|after|before|while|provided(?:\s+that)?|assuming|through|via|behind|during)|"
+    r"provided(?:\s+that)?|as\s+long\s+as|on\s+condition\s+that|subject\s+to|"
+    r"requires?|requiring|must\s+(?:use|have|be\s+used\s+with)|"
+    r"chi\s+(?:khi|neu|voi|trong\s+truong\s+hop|duoi\s+dieu\s+kien|sau\s+khi|truoc\s+khi|thong\s+qua|qua)|"
+    r"voi\s+dieu\s+kien(?:\s+la)?|mien\s+la|khi\s+va\s+chi\s+khi|(?:can|phai)\s+(?:co|dung)|yeu\s+cau(?:\s+co)?"
+    rf")\b{_COND_BODY_PAT}",
+    re.I,
+)
+_SPLIT_CHI_TRIGGER_RE = re.compile(
+    rf"\bchi\b[^.;!\n]{{1,60}}?\b(khi|neu|voi|trong\s+truong\s+hop|duoi\s+dieu\s+kien|sau\s+khi|truoc\s+khi)\b{_COND_BODY_PAT}",
+    re.I,
+)
+_EXCEPTION_TRIGGER_RE = re.compile(
+    r"\b(?:"
+    r"unless|except(?:\s+(?:when|if|for|under|during))?|excluding|other\s+than|"
+    r"but\s+not(?:\s+(?:when|if|during|under))?|not\s+(?:during|when|if)|"
+    r"tru\s+khi|ngoai\s+tru(?:\s+(?:khi|truong\s+hop))?|khong\s+ap\s+dung\s+(?:khi|cho)|"
+    r"nhung\s+khong(?:\s+(?:khi|neu|trong))?"
+    rf")\b{_COND_BODY_PAT}",
+    re.I,
+)
+_PROT_ONLY_WITH_RE = re.compile(
+    rf"\b(?:with|via|through|using)\s+(?:a\s+|an\s+|the\s+)?({_PROT_NOUN_PAT}[^.;!\n]*?)(?=,?\s+\b(?:whereas|but)\b|,\s+\b(?:and|va|nhung)\b|[.;!\n]|$)",
+    re.I,
+)
 
 NEG_TOKEN_RE = re.compile(
     r"\b(?:not|no|never|without|cannot|can't|mustn't|don't|lacks?|absent|disabled?|none|"
@@ -175,9 +261,13 @@ def extract_relation(prefix_fold: str, suffix_fold: str) -> str:
     trimmed = prefix_fold.rstrip()
     # Strip trailing filler verbs/prepositions like "rated at", "to", "is", "stay" before comparator check
     trimmed_clean = re.sub(r"\b(?:is|are|be|stay|remain|rated\s+at|set\s+to|of|at|to|la)\s*$", "", trimmed).rstrip()
+    cond_after = bool(_COND_FOLLOW_RE.search(suffix_fold))
     for candidate in (trimmed, trimmed_clean):
         for rel, pat in _COMP_PATTERNS:
-            if pat.search(candidate):
+            m = pat.search(candidate)
+            if m:
+                if cond_after and rel == "le" and re.fullmatch(r"chi\s+chiu\s+duoc", m.group(0).strip(), re.I):
+                    continue
                 return rel
     if _SUFFIX_EQ_RE.search(suffix_fold):
         return "eq"
@@ -285,3 +375,155 @@ def relations_conflict(s_rel: str, s_si: float, c_rel: str, c_si: float) -> bool
         if s_rel in lower and c_rel == "eq" and c_si < s_si:
             return True
     return False
+
+
+def extract_state_polarities(text_fold: str) -> dict[str, set[str]]:
+    """Extract opposing bilingual engineering states (power, isolation, protection, connection, load)."""
+    buf = list(text_fold or "")
+    out: dict[str, set[str]] = {}
+    for domain, polarity, pat in _STATE_POLARITY_RULES:
+        cur = "".join(buf)
+        for m in pat.finditer(cur):
+            out.setdefault(domain, set()).add(polarity)
+            for idx in range(m.start(), m.end()):
+                buf[idx] = " "
+    return out
+
+
+def _cond_tokens_and_concepts(span_fold: str) -> tuple[set[str], set[str]]:
+    toks = {
+        w for w in re.findall(r"[a-z0-9_]+", span_fold)
+        if len(w) >= 2 and w not in CONTENT_STOPWORDS and w not in {"when", "with", "under", "during", "khi", "neu", "voi", "bo", "a", "an"}
+    }
+    concepts = {cname for cname, pat in _COND_CONCEPT_MAP if pat.search(span_fold)}
+    return toks, concepts
+
+
+def extract_conditions(text: str) -> list[dict[str, Any]]:
+    """Extract restrictive preconditions and exception clauses from EN/VI text."""
+    norm = normalize_units(fold_vi(text))
+    found: list[tuple[int, int, str, str]] = []
+    for kind, pat in (
+        ("exception", _EXCEPTION_TRIGGER_RE),
+        ("restrictive", _RESTRICTIVE_TRIGGER_RE),
+        ("restrictive", _SPLIT_CHI_TRIGGER_RE),
+        ("restrictive", _PROT_ONLY_WITH_RE),
+    ):
+        for m in pat.finditer(norm):
+            body = m.group(m.lastindex or 0).strip(" ,:;.")
+            if not body:
+                continue
+            if any(not (m.end() <= s or m.start() >= e) for s, e, _, _ in found):
+                continue
+            found.append((m.start(), m.end(), kind, body))
+    found.sort(key=lambda x: x[0])
+    out: list[dict[str, Any]] = []
+    for _, _, kind, body in found:
+        toks, concepts = _cond_tokens_and_concepts(body)
+        if not toks and not concepts:
+            continue
+        states = extract_state_polarities(body)
+        negated = bool(_COND_NEG_RE.search(body))
+        out.append({
+            "kind": kind,
+            "span": body,
+            "tokens": toks,
+            "concepts": concepts,
+            "states": states,
+            "negated": negated,
+        })
+    return out
+
+
+def _conds_equivalent(sc: dict[str, Any], cc: dict[str, Any]) -> bool:
+    if sc["kind"] != cc["kind"]:
+        return False
+    for dom, s_pols in sc["states"].items():
+        c_pols = cc["states"].get(dom)
+        if c_pols and s_pols != c_pols:
+            return False
+    if sc["negated"] != cc["negated"] and not (sc["concepts"] & cc["concepts"] and sc["states"] == cc["states"]):
+        return False
+    for dom, s_pols in sc["states"].items():
+        if cc["states"].get(dom) == s_pols:
+            return True
+    if sc["concepts"] & cc["concepts"]:
+        return True
+    st, ct = sc["tokens"], cc["tokens"]
+    return bool(st and ct and (len(st & ct) / float(len(st))) >= 0.5)
+
+
+def _relevant_source_sentences(claim_text: str, source_text: str, quotes: list[str] | None) -> list[str]:
+    sents = [s.strip() for s in re.split(r"(?<!\d)\.(?!\d)|[!\n]+", (source_text or "").replace("\r\n", "\n")) if s.strip()]
+    if len(sents) <= 1:
+        return sents
+    cfold = fold_vi(claim_text)
+    cdesigs = set(extract_designators_in_order(cfold))
+    ctoks = {w for w in re.findall(r"[a-z0-9_]+", cfold) if len(w) >= 3 and w not in CONTENT_STOPWORDS}
+    q_norms = [" ".join(fold_vi(q).split()) for q in (quotes or []) if q]
+    matched: list[str] = []
+    for i, sent in enumerate(sents):
+        sfold = fold_vi(sent)
+        s_norm = " ".join(sfold.split())
+        if any(qn in s_norm for qn in q_norms):
+            matched.append(sent)
+            continue
+        sdesigs = set(extract_designators_in_order(sfold))
+        if cdesigs and (cdesigs & sdesigs):
+            matched.append(sent)
+            continue
+        if not cdesigs:
+            stoks = {w for w in re.findall(r"[a-z0-9_]+", sfold) if len(w) >= 3 and w not in CONTENT_STOPWORDS}
+            if ctoks and stoks and len(ctoks & stoks) >= 2:
+                matched.append(sent)
+                continue
+        if matched and re.match(r"^\s*(?:(?:note|chu\s+y|luu\s+y)\s*:\s*)?(?:only\s+(?:when|if|with)|unless|except|provided|chi\s+(?:khi|neu|voi)|tru\s+khi)\b", sfold):
+            matched.append(sent)
+    return matched or sents
+
+
+def evaluate_conditions_and_states(
+    claim_text: str,
+    source_text: str,
+    *,
+    quotes: list[str] | None = None,
+) -> tuple[str, str, str]:
+    """Check state polarity inversions, condition conflicts, and dropped mandatory conditions/exceptions."""
+    if not source_text.strip() or not claim_text.strip():
+        return "OK", "", ""
+    src_sents = _relevant_source_sentences(claim_text, source_text, quotes)
+    src_scope = ". ".join(src_sents)
+    src_states = extract_state_polarities(fold_vi(src_scope))
+    clm_states = extract_state_polarities(fold_vi(claim_text))
+    for dom, s_pols in src_states.items():
+        c_pols = clm_states.get(dom)
+        if c_pols and len(s_pols) == 1 and len(c_pols) == 1 and s_pols != c_pols:
+            return "CONTRADICTED", "condition_state_inversion_check", f"State polarity inverted for {dom}: {sorted(c_pols)} vs source {sorted(s_pols)}"
+
+    src_conds = extract_conditions(src_scope)
+    if not src_conds:
+        return "OK", "", ""
+    clm_conds = extract_conditions(claim_text)
+    clm_fold = fold_vi(claim_text)
+    clm_toks, clm_concepts = _cond_tokens_and_concepts(clm_fold)
+
+    for sc in src_conds:
+        if sc["kind"] == "exception":
+            has_exc = any(cc["kind"] == "exception" for cc in clm_conds)
+            if not has_exc and ((sc["concepts"] & clm_concepts) or (sc["tokens"] and (sc["tokens"] <= clm_toks))):
+                return "CONTRADICTED", "condition_polarity_conflict_check", f"Exception condition inverted/violated: '{sc['span'][:60]}'"
+        for cc in clm_conds:
+            for dom, s_pols in sc["states"].items():
+                c_pols = cc["states"].get(dom)
+                if c_pols and s_pols != c_pols and len(s_pols) == 1 and len(c_pols) == 1:
+                    return "CONTRADICTED", "condition_polarity_conflict_check", f"Conflicting condition state for {dom}"
+            if sc["kind"] == cc["kind"] and sc["negated"] != cc["negated"] and (
+                (sc["concepts"] & cc["concepts"]) or (sc["tokens"] and cc["tokens"] and len(sc["tokens"] & cc["tokens"]) / len(sc["tokens"]) >= 0.5)
+            ):
+                return "CONTRADICTED", "condition_polarity_conflict_check", f"Condition polarity flipped around '{sc['span'][:60]}'"
+
+    for sc in src_conds:
+        if not any(_conds_equivalent(sc, cc) for cc in clm_conds):
+            return "DROPPED", "dropped_mandatory_condition_check", f"Mandatory {sc['kind']} condition omitted: '{sc['span'][:80]}'"
+
+    return "PRESERVED", "conditions_preserved", "Mandatory conditions and exception clauses preserved structurally"

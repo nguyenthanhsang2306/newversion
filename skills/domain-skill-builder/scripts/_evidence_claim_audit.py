@@ -131,6 +131,8 @@ def _texts_conflict(primary_text: str, external_text: str) -> bool:
         return True
     if not primary_text.strip():
         return bool(_AFFIRM_SAFE_RE.search(ECR.fold_vi(external_text)))
+    if ECR.evaluate_conditions_and_states(external_text, primary_text)[0] in ("CONTRADICTED", "DROPPED"):
+        return True
     pri_qs = extract_quantities(primary_text)
     ext_qs = extract_quantities(external_text)
     for eq in ext_qs:
@@ -206,7 +208,15 @@ def audit_claim_against_evidence(
     actual_sha = hashlib.sha256(source_text.encode("utf-8")).hexdigest().lower() if source_text else ""
     rev_hash = actual_sha[:16] if actual_sha else (source_hash or "")
 
-    def _rec(status: str, method: str, reason: str, evidence: str = "", *, lexical_ok: bool = False) -> dict[str, Any]:
+    def _rec(
+        status: str,
+        method: str,
+        reason: str,
+        evidence: str = "",
+        *,
+        lexical_ok: bool = False,
+        cond_status: str = "NOT_APPLICABLE",
+    ) -> dict[str, Any]:
         assert status in V52_CLAIM_STATUSES
         return {
             "claim_id": claim_id,
@@ -217,7 +227,9 @@ def audit_claim_against_evidence(
             "verification_method": method,
             "verification_status": status,
             "lexical_match_verified": lexical_ok,
+            "structural_match_verified": lexical_ok,
             "semantic_entailment_verified": False,
+            "condition_check_status": cond_status,
             "verification_scope": "MECHANICAL_LEXICAL_AND_NUMERIC_ONLY",
             "reason": reason,
         }
@@ -285,6 +297,15 @@ def audit_claim_against_evidence(
         for q_cand in quotes_to_check:
             if _norm_ws(q_cand) not in src_norm:
                 return _rec("CONTRADICTED", "exact_quote_check", f"Quoted text '{q_cand[:60]}' does not match source text", source_text)
+
+    cond_outcome, cond_method, cond_reason = (
+        ECR.evaluate_conditions_and_states(claim_text, source_text, quotes=quotes_to_check)
+        if (source_text and claim_text)
+        else ("OK", "", "")
+    )
+    cond_status_ok = "CONDITIONS_PRESERVED" if cond_outcome == "PRESERVED" else "NOT_APPLICABLE"
+    if cond_outcome == "CONTRADICTED":
+        return _rec("CONTRADICTED", cond_method, cond_reason, source_text, cond_status="CONDITION_CONTRADICTED")
 
     derived_count = 0
     matched_count = 0
@@ -373,16 +394,18 @@ def audit_claim_against_evidence(
             else:
                 unmatched_qs.append(cq["raw"])
 
+        if cond_outcome == "DROPPED":
+            return _rec("UNVERIFIED", cond_method, cond_reason, source_text, cond_status="CONDITION_DROPPED")
         if unmatched_qs:
             if _UNSPECIFIED_RE.search(source_text):
-                return _rec("INSUFFICIENT_EVIDENCE", "missing_numerical_evidence", f"Source does not specify numeric claim value(s): {unmatched_qs}", source_text)
+                return _rec("INSUFFICIENT_EVIDENCE", "missing_numerical_evidence", f"Source does not specify numeric claim value(s): {unmatched_qs}", source_text, cond_status=cond_status_ok)
             if matched_count > 0 or derived_count > 0:
-                return _rec("PARTIALLY_SUPPORTED", "incomplete_compound_evidence", f"Verified/derived {matched_count + derived_count} term(s), but missing evidence for {unmatched_qs}", source_text)
-            return _rec("INSUFFICIENT_EVIDENCE", "missing_numerical_evidence", f"No source quantities match {unmatched_qs}", source_text)
+                return _rec("PARTIALLY_SUPPORTED", "incomplete_compound_evidence", f"Verified/derived {matched_count + derived_count} term(s), but missing evidence for {unmatched_qs}", source_text, cond_status=cond_status_ok)
+            return _rec("INSUFFICIENT_EVIDENCE", "missing_numerical_evidence", f"No source quantities match {unmatched_qs}", source_text, cond_status=cond_status_ok)
         if ambiguous_safety_reason:
-            return _rec("UNVERIFIED", ambiguous_safety_reason, "Safety-critical claim has ambiguous entity or comparator scope", source_text)
+            return _rec("UNVERIFIED", ambiguous_safety_reason, "Safety-critical claim has ambiguous entity or comparator scope", source_text, cond_status=cond_status_ok)
         if derived_count > 0:
-            return _rec("DERIVED", "physical_unit_derivation", f"All {derived_count} derived quantity(ies) and {matched_count} matched quantity(ies) verified", source_text, lexical_ok=True)
+            return _rec("DERIVED", "physical_unit_derivation", f"All {derived_count} derived quantity(ies) and {matched_count} matched quantity(ies) verified", source_text, lexical_ok=True, cond_status=cond_status_ok)
 
     if source_text and _BROAD_SCOPE_RE.search(claim_text or ""):
         if _NARROW_SOURCE_RE.search(source_text) or not _BROAD_SCOPE_RE.search(source_text):
@@ -409,13 +432,13 @@ def audit_claim_against_evidence(
     exact_sub = _norm_ws(claim_text) in _norm_ws(source_text)
     if safety_crit:
         if exact_sub or (overlap >= 0.70 and matched_count > 0):
-            return _rec("SUPPORTED", "exact_lexical_and_bound_match", "Safety-critical claim aligns lexically and numerically with source (semantic entailment unverified)", source_text, lexical_ok=True)
-        return _rec("UNVERIFIED", "safety_critical_ambiguous_unverified", "Safety-critical claim lacks exact lexical alignment; semantic entailment required", source_text)
+            return _rec("SUPPORTED", "exact_lexical_and_bound_match", "Safety-critical claim aligns lexically and numerically with source (semantic entailment unverified)", source_text, lexical_ok=True, cond_status=cond_status_ok)
+        return _rec("UNVERIFIED", "safety_critical_ambiguous_unverified", "Safety-critical claim lacks exact lexical alignment; semantic entailment required", source_text, cond_status=cond_status_ok)
 
     if exact_sub or overlap >= 0.70:
-        return _rec("SUPPORTED", "structural_and_lexical_match", "Locator, units, polarity, and key tokens align mechanically with source", source_text, lexical_ok=True)
+        return _rec("SUPPORTED", "structural_and_lexical_match", "Locator, units, polarity, and key tokens align mechanically with source", source_text, lexical_ok=True, cond_status=cond_status_ok)
 
-    return _rec("PARTIALLY_SUPPORTED", "lexical_evidence_check", "Partial lexical overlap; requires human/agent semantic verification", source_text)
+    return _rec("PARTIALLY_SUPPORTED", "lexical_evidence_check", "Partial lexical overlap; requires human/agent semantic verification", source_text, cond_status=cond_status_ok)
 
 
 def audit_claims_batch(items: list[dict[str, Any]]) -> dict[str, Any]:

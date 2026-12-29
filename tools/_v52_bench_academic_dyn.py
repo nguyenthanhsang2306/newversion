@@ -35,6 +35,8 @@ def _prepare_math_expr(raw: str) -> str:
     s = (raw or "").strip()
     s = re.sub(r"\\(?:cdot|times)\b", "*", s)
     s = re.sub(r"\\(exp|sin|cos|tan|sqrt|ln|log|pi)\b", r"\1", s)
+    for _ in range(2):
+        s = re.sub(r"\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}", r"((\1)/(\2))", s)
     s = re.sub(r"\bln\s*\(", "log(", s)
     s = s.replace("{", "(").replace("}", ")").replace("^", "**")
     s = re.sub(r"(?<=\d)\s+(?=[a-zA-Z(])", "*", s)
@@ -42,6 +44,29 @@ def _prepare_math_expr(raw: str) -> str:
     s = re.sub(r"(?<=\))\s*(?=[a-zA-Z0-9(])", "*", s)
     s = re.sub(r"(?<![a-zA-Z_])([xy]\d?)\s*(?=\()", r"\1*", s)
     return s
+
+
+def _validate_ast_nodes(node: ast.AST, allowed_names: set[str]) -> None:
+    if isinstance(node, ast.Expression):
+        _validate_ast_nodes(node.body, allowed_names)
+        return
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+        return
+    if isinstance(node, ast.Name):
+        if node.id in allowed_names or node.id in _SAFE_CONSTS:
+            return
+        raise ValueError(f"Unknown identifier: {node.id}")
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+        _validate_ast_nodes(node.operand, allowed_names)
+        return
+    if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow)):
+        _validate_ast_nodes(node.left, allowed_names)
+        _validate_ast_nodes(node.right, allowed_names)
+        return
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in _SAFE_FUNCS and not node.keywords and len(node.args) == 1:
+        _validate_ast_nodes(node.args[0], allowed_names)
+        return
+    raise ValueError(f"Disallowed AST node: {type(node).__name__}")
 
 
 def _eval_ast_node(node: ast.AST, env: dict[str, float]) -> float:
@@ -87,6 +112,7 @@ def _compile_univariate_fn(raw_expr: str) -> Callable[[float], float] | None:
         return None
     try:
         tree = ast.parse(prep, mode="eval")
+        _validate_ast_nodes(tree, {"x"})
 
         def _fn(x_val: float) -> float:
             val = _eval_ast_node(tree, {"x": x_val})
@@ -94,20 +120,28 @@ def _compile_univariate_fn(raw_expr: str) -> Callable[[float], float] | None:
                 raise ValueError("Non-finite result")
             return val
 
-        _fn(0.25)
         return _fn
-    except (SyntaxError, ValueError, ZeroDivisionError, OverflowError):
+    except (SyntaxError, ValueError):
         return None
+
+
+def _strip_sentence_terminator(raw: str) -> str:
+    s = (raw or "").strip()
+    s = re.sub(r"[;,?!]+$", "", s).strip()
+    s = re.sub(r"(?<!\.)\.$", "", s).strip()
+    return s
 
 
 def _eval_const_bound(raw: Any) -> float | None:
     if isinstance(raw, (int, float)) and not isinstance(raw, bool):
         return float(raw) if math.isfinite(float(raw)) else None
-    prep = _prepare_math_expr(str(raw or ""))
+    cleaned = _strip_sentence_terminator(str(raw or ""))
+    prep = _prepare_math_expr(cleaned)
     if not prep:
         return None
     try:
         tree = ast.parse(prep, mode="eval")
+        _validate_ast_nodes(tree, set())
         val = _eval_ast_node(tree, {})
         return float(val) if math.isfinite(val) else None
     except (SyntaxError, ValueError, ZeroDivisionError, OverflowError):
@@ -115,7 +149,7 @@ def _eval_const_bound(raw: Any) -> float | None:
 
 
 def solve_definite_integral(prompt: str, ep: dict[str, Any]) -> dict[str, Any]:
-    """Parse integrand and bounds cleanly and verify via composite Simpson + 4-pt Gauss-Legendre."""
+    """Parse integrand and full bounds cleanly and verify via composite Simpson + 4-pt Gauss-Legendre."""
     spec = None
     if any(k in ep for k in ("expr", "integrand")) and any(k in ep for k in ("a", "lower")) and any(k in ep for k in ("b", "upper")):
         expr_s = str(ep.get("expr") or ep.get("integrand") or "")
@@ -125,10 +159,11 @@ def solve_definite_integral(prompt: str, ep: dict[str, Any]) -> dict[str, Any]:
         if fn is not None and a_v is not None and b_v is not None:
             spec = (fn, a_v, b_v, expr_s)
     if spec is None:
+        end_bound = r"(?=\s+(?:using|via|by|with|and|then|verify|check|numerically|analytically|where|for|bằng|với|và|rồi|kiểm|sử\s+dụng|theo)\b|[;,?!\n]|\.(?:\s|$)|$)"
         pats = (
-            re.compile(r"(?:definite\s+)?integral\s+of\s+(.+?)\s+from\s+([^\s,;]+)\s+to\s+([^\s,;.?]+)", re.I),
-            re.compile(r"integrate\s+(.+?)\s+from\s+([^\s,;]+)\s+to\s+([^\s,;.?]+)", re.I),
-            re.compile(r"tích\s+phân(?:\s+xác\s+định)?(?:\s+của)?\s+(.+?)\s+từ\s+([^\s,;]+)\s+đến\s+([^\s,;.?]+)", re.I),
+            re.compile(rf"(?:definite\s+)?integral\s+of\s+(.+?)\s+from\s+(.+?)\s+to\s+(.+?){end_bound}", re.I),
+            re.compile(rf"integrate\s+(.+?)\s+from\s+(.+?)\s+to\s+(.+?){end_bound}", re.I),
+            re.compile(rf"tích\s+phân(?:\s+xác\s+định)?(?:\s+của)?\s+(.+?)\s+từ\s+(.+?)\s+(?:đến|tới)\s+(.+?){end_bound}", re.I),
         )
         for pat in pats:
             m = pat.search(prompt)
@@ -140,41 +175,56 @@ def solve_definite_integral(prompt: str, ep: dict[str, Any]) -> dict[str, Any]:
                     spec = (fn, a_v, b_v, expr_s)
                     break
     if spec is None:
-        m_tex = re.search(r"\\int_\{?([^\s}]+)\}?\^\{?([^\s}]+)\}?\s*(.+?)\s*d\s*x\b", prompt, re.I)
+        m_tex = re.search(
+            r"\\int_(?:\{([^{}]+)\}|([^\s{}^_]+))\^(?:\{([^{}]+)\}|([^\s{}^_]+))\s*(.+?)\s*(?:\\,\s*)?d\s*x\b",
+            prompt, re.I,
+        )
         if m_tex:
-            a_v, b_v = _eval_const_bound(m_tex.group(1)), _eval_const_bound(m_tex.group(2))
-            fn = _compile_univariate_fn(m_tex.group(3))
+            raw_a = m_tex.group(1) if m_tex.group(1) is not None else m_tex.group(2)
+            raw_b = m_tex.group(3) if m_tex.group(3) is not None else m_tex.group(4)
+            a_v, b_v = _eval_const_bound(raw_a), _eval_const_bound(raw_b)
+            fn = _compile_univariate_fn(m_tex.group(5))
             if fn is not None and a_v is not None and b_v is not None:
-                spec = (fn, a_v, b_v, m_tex.group(3))
+                spec = (fn, a_v, b_v, m_tex.group(5))
     if spec is None:
         return {"status": "NOT_EXECUTABLE_OFFLINE", "dual_methods_agree": False, "grade": "UNSUPPORTED_INTEGRAL_INPUT"}
 
     fn, a_v, b_v, expr_s = spec
-    if math.isclose(a_v, b_v, abs_tol=1e-15):
+    if a_v == b_v:
+        try:
+            fn(a_v)
+        except (ValueError, ZeroDivisionError, OverflowError):
+            return {"status": "NOT_EXECUTABLE_OFFLINE", "dual_methods_agree": False, "grade": "INTEGRAL_EVAL_FAILED"}
         return {"status": "EXECUTED", "problem_type": "definite_integral_dual", "expr": expr_s, "bounds": [a_v, b_v], "value": 0.0, "simpson": 0.0, "dual_methods_agree": True, "grade": "SIMPSON_PLUS_GAUSS_LEGENDRE_VERIFIED"}
     try:
-        n_sim = 200
-        h = (b_v - a_v) / n_sim
+        span = b_v - a_v
+        n_sim = 400
+        h = span / n_sim
         simpson = (h / 3.0) * sum(
             (1.0 if i in (0, n_sim) else (4.0 if i % 2 == 1 else 2.0)) * fn(a_v + i * h)
             for i in range(n_sim + 1)
         )
-        n_gl = 50
-        step = (b_v - a_v) / n_gl
-        gl_sum = 0.0
-        for k in range(n_gl):
-            x0, x1 = a_v + k * step, a_v + (k + 1) * step
-            mid, half = 0.5 * (x0 + x1), 0.5 * (x1 - x0)
-            gl_sum += half * sum(w * fn(mid + half * t) for t, w in zip(_GL4_NODES, _GL4_WEIGHTS))
-        if not (math.isfinite(simpson) and math.isfinite(gl_sum)):
+        def _gl_quad(n_sub: int) -> float:
+            step = span / n_sub
+            half = 0.5 * step
+            acc = 0.0
+            for k in range(n_sub):
+                mid = a_v + (k + 0.5) * step
+                acc += half * sum(w * fn(mid + half * t) for t, w in zip(_GL4_NODES, _GL4_WEIGHTS))
+            return acc
+        gl_coarse = _gl_quad(50)
+        gl_sum = _gl_quad(100)
+        if not (math.isfinite(simpson) and math.isfinite(gl_sum) and math.isfinite(gl_coarse)):
             return {"status": "NOT_EXECUTABLE_OFFLINE", "dual_methods_agree": False, "grade": "INTEGRAL_EVAL_FAILED"}
     except (ValueError, ZeroDivisionError, OverflowError):
         return {"status": "NOT_EXECUTABLE_OFFLINE", "dual_methods_agree": False, "grade": "INTEGRAL_EVAL_FAILED"}
+    agree = math.isclose(simpson, gl_sum, rel_tol=1e-7, abs_tol=1e-7) and math.isclose(gl_coarse, gl_sum, rel_tol=1e-7, abs_tol=1e-7)
     return {
         "status": "EXECUTED", "problem_type": "definite_integral_dual", "expr": expr_s, "bounds": [a_v, b_v],
         "value": gl_sum, "simpson": simpson,
-        "dual_methods_agree": math.isclose(simpson, gl_sum, rel_tol=1e-7, abs_tol=1e-7),
-        "grade": "SIMPSON_PLUS_GAUSS_LEGENDRE_VERIFIED",
+        "abs_diff": abs(simpson - gl_sum), "tolerance": 1e-7,
+        "dual_methods_agree": agree,
+        "grade": "SIMPSON_PLUS_GAUSS_LEGENDRE_VERIFIED" if agree else "DUAL_METHODS_DISAGREE",
     }
 
 
@@ -325,7 +375,7 @@ def solve_quadratic_opt_dynamic(prompt: str, ep: dict[str, Any]) -> dict[str, An
     h = 1e-4
     g1, g2 = c1 + 2.0 * q11 * x1 + q12 * x2, c2 + q12 * x1 + 2.0 * q22 * x2
     dual_ok = abs(g1 * d1 + g2 * d2) < 1e-9 and _f(x1 + h * d1, x2 + h * d2) > f_opt and _f(x1 - h * d1, x2 - h * d2) > f_opt and math.isclose(p1 * x1 + p2 * x2, rhs_const, abs_tol=1e-9)
-    return {"status": "EXECUTED", "problem_type": "quadratic_equality_opt", "x1": x1, "x2": x2, "f_min": f_opt, "dual_methods_agree": dual_ok, "grade": "KKT_PLUS_FEASIBLE_PERTURBATION_VERIFIED"}
+    return {"status": "EXECUTED", "problem_type": "quadratic_equality_opt", "x1": x1, "x2": x2, "f_min": f_opt, "dual_methods_agree": dual_ok, "grade": "KKT_PLUS_FEASIBLE_PERTURBATION_VERIFIED" if dual_ok else "DUAL_METHODS_DISAGREE"}
 
 
 def check_softmax_ce_grad(prompt: str, ep: dict[str, Any]) -> dict[str, Any]:
@@ -348,7 +398,7 @@ def check_softmax_ce_grad(prompt: str, ep: dict[str, Any]) -> dict[str, Any]:
         grads = [(_loss([zv[j] + (h if j == i else 0.0) for j in range(len(zv))], yv) - _loss([zv[j] - (h if j == i else 0.0) for j in range(len(zv))], yv)) / (2.0 * h) for i in range(len(zv))]
         if not all(math.isclose(grads[i], p0[i] - yv[i], abs_tol=1e-7) for i in range(len(zv))):
             all_ok = False
-    return {"status": "EXECUTED", "problem_type": "softmax_ce_grad", "formula": "p_i - y_i", "dual_methods_agree": all_ok, "grade": "FINITE_DIFF_GRADIENT_VERIFIED"}
+    return {"status": "EXECUTED", "problem_type": "softmax_ce_grad", "formula": "p_i - y_i", "dual_methods_agree": all_ok, "grade": "FINITE_DIFF_GRADIENT_VERIFIED" if all_ok else "DUAL_METHODS_DISAGREE"}
 
 
 def check_binary_search_invariant(prompt: str) -> dict[str, Any]:
@@ -375,4 +425,4 @@ def check_binary_search_invariant(prompt: str) -> dict[str, Any]:
         and _bs([1, 2, 2, 2, 9], 2)[0] in (1, 2, 3) and _bs([1, 2, 2, 2, 9], 2)[1] <= 3
         and _bs(big, 512)[0] == 256 and _bs(big, 512)[1] <= math.ceil(math.log2(len(big) + 1)) and _bs(big, 513)[0] == -1 and _bs(big, 513)[1] <= math.ceil(math.log2(len(big) + 1))
     )
-    return {"status": "EXECUTED", "problem_type": "binary_search_invariant", "boundary_passed": ok, "dual_methods_agree": ok, "grade": "BOUNDARY_TEST_SUITE_VERIFIED"}
+    return {"status": "EXECUTED", "problem_type": "binary_search_invariant", "boundary_passed": ok, "dual_methods_agree": ok, "grade": "BOUNDARY_TEST_SUITE_VERIFIED" if ok else "VERIFICATION_FAILED"}

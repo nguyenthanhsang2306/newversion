@@ -1896,7 +1896,7 @@
           "structural_layout"
         ],
         "environment": "Windows-11-PS5.1-Python3.12-ModelSim2020.1 (no soffice/pdflatex/idf.py/arm-none-eabi-gcc/tiktoken/pytest)",
-        "skill_tree_sha256": "8d474b38fcf211c1d289d871f13407a023b6d7f6766f1af33dab9ebdbe92e220",
+        "skill_tree_sha256": "3d5a8b6c226a8e54670a7130fe1474cf5c4d091e5e384625d530199f4b7ee90d",
         "historical_candidate_sha256": "59419f9ab344d02b3bbc6474e452e0a05f25bd640264274bea8fa5c0734fe0f3",
         "test_records": [
           {
@@ -1936,7 +1936,7 @@
         ]
       },
       "security_status": "PASS_STATIC_LOCAL",
-      "checksum": "8d474b38fcf211c1d289d871f13407a023b6d7f6766f1af33dab9ebdbe92e220",
+      "checksum": "3d5a8b6c226a8e54670a7130fe1474cf5c4d091e5e384625d530199f4b7ee90d",
       "last_reviewed": "2026-12-22",
       "v5_decision": "ENHANCE",
       "lineage_notes": "Preserve V4.1 skill ID for backward compatibility while refactoring scope strictly to electrical/physical bring-up and bus triage, routing firmware SDK work cleanly to new esp32-firmware and stm32-firmware.",
@@ -2469,7 +2469,7 @@
           "structural_layout"
         ],
         "environment": "Windows-11-PS5.1-Python3.12-ModelSim2020.1 (no soffice/pdflatex/idf.py/arm-none-eabi-gcc/tiktoken/pytest)",
-        "skill_tree_sha256": "48b60cf5b0a6c1060a1b2e8228272b476fbf7c68bd01d894f467399ec3693d5c",
+        "skill_tree_sha256": "63cd7c4568a5adce56d43aa1fa83d6f41a4b4e37494c0c5a4896a74c68313eef",
         "historical_candidate_sha256": "57c86c64576c9a72b99d3c928d3e652ddbcb98ee86f8734063cae16f0f61f379",
         "test_records": [
           {
@@ -2526,7 +2526,7 @@
         ]
       },
       "security_status": "PASS_STATIC_LOCAL",
-      "checksum": "48b60cf5b0a6c1060a1b2e8228272b476fbf7c68bd01d894f467399ec3693d5c",
+      "checksum": "63cd7c4568a5adce56d43aa1fa83d6f41a4b4e37494c0c5a4896a74c68313eef",
       "last_reviewed": "2026-12-22",
       "v5_decision": "ADD",
       "lineage_notes": "User priority #2: Addresses Phase 8 rigorously, enforcing matrix dimension/domain/unit checks, counterexample search, numerical vs analytical proof distinction, and Suite B Math Teaching vs Math Verification separation.",
@@ -3209,7 +3209,7 @@
           "eval_64_locked_integrity"
         ],
         "environment": "Windows-11-PS5.1-Python3.12-Node24 (no soffice/pdflatex/idf.py/arm-none-eabi-gcc/tiktoken/pytest/jsonschema)",
-        "skill_tree_sha256": "311b8678aecdedee6236e31c2bd2d85050354afd975abd78bcfb9de4a30faad2",
+        "skill_tree_sha256": "4188c7e9a1e912cbb750286d65ee66085db1898e07714bf26e5c8bbe5246a06b",
         "test_records": [
           {
             "scope": "structural_hash_domain_builder",
@@ -3246,7 +3246,7 @@
         ]
       },
       "security_status": "PASS_STATIC_LOCAL",
-      "checksum": "311b8678aecdedee6236e31c2bd2d85050354afd975abd78bcfb9de4a30faad2",
+      "checksum": "4188c7e9a1e912cbb750286d65ee66085db1898e07714bf26e5c8bbe5246a06b",
       "last_reviewed": "2026-12-24",
       "v5_decision": "ADD",
       "lineage_notes": "Clean-room autonomous domain research, Local-First knowledge policy, Findings 01-05 & LF-01..LF-05 hardening (citation-driven authority, mixed provenance separation/exclusion, statement-level primary checks, CLI required primary topics, gap-ID resolution & off-topic exclusion), Schema 2.2.0 SQLite FTS5 + Vietnamese folding + JSON fallback, three-way user-edit preservation, and project-local skill generation. Keeps all 33 existing skills untouched.",

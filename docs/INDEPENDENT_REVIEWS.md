@@ -18,6 +18,14 @@ Tài liệu này là trang chỉ mục tổng hợp kết quả kiểm chứng v
   - Đưa bộ chấm kết luận `tools/grade_live_pilot.py` vào mã nguồn chính thức, loại bỏ `6/6` phản ví dụ ngụy tạo, bổ sung kiểm AST toán động và parity LF/CRLF `100%` cho benchmark v2.1.0, tách bạch `6` dòng đổi do bộ chấm với `5` dòng đổi do sửa công cụ trên `230` ca (`169 pass / 8 fail / 53 missing`, `0 losses`).
   - **Giới hạn trung thực giữ nguyên:** Chưa mở vòng Codex mới (đã dùng đủ 3 vòng), `HARDWARE_NOT_TESTED`, `TOKEN_USAGE_UNAVAILABLE`, `ROUTING_UNOBSERVABLE`, `LINUX_NOT_TESTED_NO_WSL_ON_HOST`, chưa chạy live holdout mù đa model; chờ ChatGPT kiểm toán lại gói closure trước khi ra quyết định thăng cấp.
 
+### 0.2. Khắc phục `C1–C5` hậu kiểm toán độc lập trên `d2c26506` (`V520-d2c26506-Independent-Audit.zip` -> nhánh `fix/v5.2.0-final-c1-c5`)
+
+- **Phát hiện kiểm toán độc lập trên `d2c26506` (`19/53` fail trên `gate.py`):** Chỉ ra `5` nguyên nhân gốc: **`C1`** mất tiền điều kiện/ngoại lệ/đảo trạng thái có nguồn–mất nguồn trong claim audit & trộn khớp cấu trúc với semantic entailment; **`C2`** `is_plain_python_offline` mặc định mọi lệnh Python thường là an toàn & một số cờ cấu hình build tùy biến lọt `SAFE_OFFLINE_ONLY`; **`C3`** mất phần thập phân/phân số/ký hiệu khoa học có dấu khi parse cận tích phân, kiểm AST cứng `0.25`, `math.isclose` mặc định ở `[10^10, 10^10+1]`, và nhãn `VERIFIED` khi bất đồng; **`C4`** gộp hệ gần suy biến hữu hạn vào `SINGULAR` (`EXACT_ANALYTIC`) thay vì phân tách bằng hữu tỉ & `NUMERICAL_LIMIT`; **`C5`** bộ chấm pilot thiếu trục xác nhận thực thi tách biệt, có nguy cơ chấm qua tên phương pháp suông hoặc testbench `$display` giả.
+- **Khắc phục & Kiểm chứng (`tests/test_v52_final_c1_c5_remediation.py`, `16/16 PASS`):**
+  - Vá toàn bộ `C1–C5` trên nhánh riêng từ `d2c26506`, nâng `gate.py` từ `34/53` lên **`53/53 PASS`** (`0` violations trên `audit_skill_budget.py`, giữ nguyên `evals/`, `7/7` Apache-2.0 và `tools/office_common/`).
+  - Đối chiếu `230` ca cùng bộ chấm (`d2c26506` vs sau sửa, LF == CRLF): `169 pass / 8 fail / 53 missing` (`0` thay đổi; giữ nguyên `8` ca fail cũ), C99 GCC `3/3` & RTL ModelSim `6/6` `PASS`; **chấm lại `36` đáp án pilot cũ** (không sinh mới): `A 33.33%`, `B 100.0%`, `C 100.0%`, `execution_confirmed=0/36`, `changed=0/36`.
+  - **Trạng thái & Giới hạn giữ nguyên:** Chưa mở thêm vòng Codex, giữ `V5.1.1-Hardened` (`d9561faa`) là Stable, chưa công bố `V5.2.0` Stable khi chờ ChatGPT tái kiểm toán; giữ nguyên `HARDWARE_NOT_TESTED`, `TOKEN_USAGE_UNAVAILABLE`, `ROUTING_UNOBSERVABLE`, `LINUX_NOT_TESTED_NO_WSL_ON_HOST` và `blind_holdout: false`.
+
 ---
 
 ## 1. Hợp nhất `V5.1.1-Hardened` Final (34 Skills) & Kiểm toán So sánh Lịch sử
