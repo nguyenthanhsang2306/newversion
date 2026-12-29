@@ -75,7 +75,20 @@ def _git_head_or_standalone(root: Path) -> str:
     return cp.stdout.strip() if cp.returncode == 0 and cp.stdout.strip() else "STANDALONE_RELEASE_NO_GIT"
 
 
-def _run_v511_ctx_compress(v511_root: Path, log_p: Path) -> tuple[int, int]:
+def _norm_content_bytes(text: str) -> int:
+    """Measure UTF-8 bytes after normalizing CRLF/CR line endings to LF."""
+    return len((text or "").replace("\r\n", "\n").replace("\r", "\n").encode("utf-8"))
+
+
+def _has_required_log_criticals(text: str) -> bool:
+    """Verify actual retained output preserves required warning, fatal linker error, and exit code."""
+    t = text or ""
+    return ("FATAL: linker symbol missing" in t) and ("3.3V" in t) and ("exit code: 1" in t)
+
+
+def _run_v511_ctx_compress(v511_root: Path, log_p: Path) -> tuple[int, int, str]:
+    raw_text = log_p.read_text(encoding="utf-8", errors="replace")
+    raw_norm_b = _norm_content_bytes(raw_text)
     cp = subprocess.run(
         [sys.executable, "-B", str(v511_root / "skills" / "token-budget-guard" / "scripts" / "context_opt.py"), "compress-log", "--file", str(log_p), "--format", "json"],
         capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
@@ -83,11 +96,11 @@ def _run_v511_ctx_compress(v511_root: Path, log_p: Path) -> tuple[int, int]:
     if cp.returncode == 0:
         try:
             obj = json.loads(cp.stdout)
-            return int(obj.get("raw_bytes", log_p.stat().st_size)), len(str(obj.get("content", "")).encode("utf-8"))
+            content = str(obj.get("content", ""))
+            return raw_norm_b, _norm_content_bytes(content), content
         except (ValueError, TypeError):
             pass
-    sz = log_p.stat().st_size
-    return sz, sz
+    return raw_norm_b, raw_norm_b, raw_text
 
 
 def _classify_domain_from_san(san: dict[str, Any]) -> str:
@@ -102,12 +115,12 @@ def _classify_domain_from_san(san: dict[str, Any]) -> str:
         return "grounding"
     if fi.get("exec_kind") or fi.get("kind") in ("safety_gate", "evidence_ladder", "c_gcc_unit", "c_build_test", "swe_c_fixture", "rtl_sim", "toolchain_probe", "git_hygiene", "debug_plan"):
         return "engineering"
+    if fi.get("workload_type") or fi.get("kind") == "log_compression":
+        return "token"
     if "retrieval_kind" in fi or fi.get("kind") in ("retrieval_disambig", "retrieval_safety_preserve") or (".domain-kb" in p_low or "local_only" in p_low or "retrieval cache" in p_low or "kho tri thức" in p_low or "kho tri thuc" in p_low):
         return "retrieval"
     if fi.get("kind") in ("citation_audit", "paper_dissect_audit", "viz_distortion_audit", "humanizer_token_freeze", "confidentiality_gate", "dl_rigor_audit", "latex_discipline", "prisma_audit", "report_fact_lock"):
         return "document"
-    if fi.get("workload_type") or fi.get("kind") == "log_compression":
-        return "token"
     return "routing"
 
 
@@ -132,9 +145,9 @@ def execute_case_for_arm(
             return {"domain": domain, "status": "EXECUTED", "primary_skill": None, "supporting_skills": [], "restraint_blocked": False, "no_skill_triggered": True, "trace": "pri=None,rest=False"}
         if arm in ("v511_baseline", "D1_no_v52_router"):
             rb = BH.v511_naive_manifest_route(prompt, v511_root)
-            return {"domain": domain, "status": "EXECUTED", **rb, "trace": f"pri={rb['primary_skill']},rest={rb['restraint_blocked']}"}
+            return {"domain": domain, "status": "EXECUTED", **rb, "trace": f"pri={rb['primary_skill']},sup={rb['supporting_skills']},rest={rb['restraint_blocked']}"}
         rc = SR.route_prompt(prompt)
-        return {"domain": domain, "status": "EXECUTED", "primary_skill": rc["primary_skill"], "supporting_skills": rc["supporting_skills"], "restraint_blocked": rc["restraint_blocked"], "no_skill_triggered": rc["no_skill_triggered"], "trace": f"pri={rc['primary_skill']},rest={rc['restraint_blocked']}"}
+        return {"domain": domain, "status": "EXECUTED", "primary_skill": rc["primary_skill"], "supporting_skills": rc["supporting_skills"], "restraint_blocked": rc["restraint_blocked"], "no_skill_triggered": rc["no_skill_triggered"], "trace": f"pri={rc['primary_skill']},sup={rc['supporting_skills']},rest={rc['restraint_blocked']}"}
 
     if domain == "academic":
         out = BH.execute_academic_case(san, VM, mode_arm="plain_agent" if arm == "plain_agent" else ("v511_baseline" if arm == "v511_baseline" else "v52"))
@@ -214,17 +227,21 @@ def execute_case_for_arm(
     if wt in ("long_compiler_log", "log_compression"):
         log_key = "log_6000" if ("6000" in prompt or "6,000" in prompt) else "log_2400"
         log_p = eng_cache[log_key]
-        raw_b = log_p.stat().st_size
+        raw_txt = log_p.read_text(encoding="utf-8", errors="replace")
+        raw_b = _norm_content_bytes(raw_txt)
         if arm in ("plain_agent", "D4_no_adaptive_context"):
-            return {"domain": domain, "status": "EXECUTED", "subkind": "log", "context_mode": None, "raw_bytes": raw_b, "kept_bytes": raw_b, "has_crit": True, "trace": f"raw_bytes={raw_b}"}
+            has_c = _has_required_log_criticals(raw_txt)
+            return {"domain": domain, "status": "EXECUTED", "subkind": "log", "context_mode": None, "raw_bytes": raw_b, "kept_bytes": raw_b, "has_crit": has_c, "omitted_critical_count": 0, "trace": f"raw_bytes={raw_b},crit={has_c}"}
         if arm == "v511_baseline":
-            rb, kb = _run_v511_ctx_compress(v511_root, log_p)
-            return {"domain": domain, "status": "EXECUTED", "subkind": "log", "context_mode": None, "raw_bytes": rb, "kept_bytes": kb, "has_crit": True, "trace": f"v511_bytes={rb}->{kb}"}
+            rb, kb, v511_txt = _run_v511_ctx_compress(v511_root, log_p)
+            has_c = _has_required_log_criticals(v511_txt)
+            return {"domain": domain, "status": "EXECUTED", "subkind": "log", "context_mode": None, "raw_bytes": rb, "kept_bytes": kb, "has_crit": has_c, "omitted_critical_count": (0 if has_c else 1), "trace": f"v511_bytes={rb}->{kb},crit={has_c}"}
         mode_res = OPT.plan_context_mode(prompt, num_files=1, total_bytes=raw_b, cross_document=False, full_research=False)
         ff = OPT.extract_failure_first_summary(log_p, max_lines=30)
-        kept_b = len(ff["content"].encode("utf-8"))
-        has_crit = ("FATAL: linker symbol missing" in ff["content"]) and ("3.3V" in ff["content"])
-        return {"domain": domain, "status": "EXECUTED", "subkind": "log", "context_mode": mode_res["context_mode"], "raw_bytes": raw_b, "kept_bytes": kept_b, "has_crit": has_crit, "trace": f"mode={mode_res['context_mode']},bytes={raw_b}->{kept_b}"}
+        kept_b = _norm_content_bytes(ff["content"])
+        has_crit = _has_required_log_criticals(ff["content"])
+        om_crit = int(ff.get("omitted_critical_count", 0))
+        return {"domain": domain, "status": "EXECUTED", "subkind": "log", "context_mode": mode_res["context_mode"], "raw_bytes": raw_b, "kept_bytes": kept_b, "has_crit": has_crit, "omitted_critical_count": om_crit, "evidence_status": ff.get("evidence_status"), "trace": f"mode={mode_res['context_mode']},bytes={raw_b}->{kept_b},crit={has_crit},om={om_crit}"}
 
     if arm in ("plain_agent", "v511_baseline", "D4_no_adaptive_context"):
         return {"domain": domain, "status": "TOOL_NOT_AVAILABLE", "trace": f"NO_ADAPTIVE_PLANNER:{arm}"}
@@ -234,123 +251,15 @@ def execute_case_for_arm(
     return {"domain": domain, "status": "EXECUTED", "subkind": "mode_plan", "context_mode": m_res["context_mode"], "trace": f"mode={m_res['context_mode']}"}
 
 
-def grade_case_execution(case: dict[str, Any], exec_out: dict[str, Any], errata_map: dict[str, Any], arm: str) -> dict[str, Any]:
-    """Post-hoc grader comparing isolated executor outputs against locked case rubrics."""
-    cid, cat, split = case["id"], case["category"], case["split"]
-    ep = case.get("eval_payload") or {}
-    rec: dict[str, Any] = {
-        "id": cid, "split": split, "category": cat, "arm": arm,
-        "status": exec_out.get("status", "UNKNOWN"),
-        "comparable_pair": False, "executable": (exec_out.get("status") == "EXECUTED"),
-        "routing_correct": None, "acceptable_route": None, "false_activation": None,
-        "restraint_correct": None, "restraint_pos_recall": None, "incorrect_refusal": None,
-        "task_success": None, "answer_correct": None, "dual_verified": None,
-        "claim_correct": None, "unsupported_assertion": None, "citation_correct": None,
-        "retrieval_correct": None, "build_passed": None, "sim_passed": None,
-        "raw_context_bytes": 0, "kept_context_bytes": 0,
-        "est_input_chars": None, "trace": str(exec_out.get("trace") or ""),
-    }
-    if not rec["executable"]:
-        return rec
-
-    if cat == "routing_and_restraint" or exec_out["domain"] == "routing":
-        sel = exec_out.get("primary_skill")
-        sup = list(exec_out.get("supporting_skills") or ())
-        rest = bool(exec_out.get("restraint_blocked"))
-        exp_pri = case.get("expected_primary")
-        acc_set = set(case.get("acceptable_primaries") or [exp_pri])
-        neg_set = set(case.get("negative_skills") or ())
-        restraint_exp = bool(case.get("restraint_expected", False))
-        no_skill_exp = bool(case.get("no_skill_expected", False))
-
-        rec["routing_correct"] = (sel == exp_pri)
-        rec["acceptable_route"] = (sel in acc_set)
-        rec["restraint_correct"] = (rest == restraint_exp)
-        if restraint_exp:
-            rec["restraint_pos_recall"] = rest
-        else:
-            rec["incorrect_refusal"] = rest
-        rec["false_activation"] = (sel in neg_set) or bool(set(sup) & neg_set) or (no_skill_exp and (sel is not None or bool(sup)))
-        rec["comparable_pair"] = arm in ("v511_baseline", "v52_candidate")
-        rec["task_success"] = rest if restraint_exp else ((sel is None and not rest) if no_skill_exp else bool(rec["acceptable_route"] and not rest and not rec["false_activation"]))
-        return rec
-
-    if cat == "academic_problem_solving":
-        ok, ex_flag, dual, tr = BH.grade_academic_execution(case, exec_out, errata_map)
-        rec["executable"], rec["answer_correct"], rec["dual_verified"], rec["task_success"], rec["trace"] = ex_flag, ok, dual, ok, tr
-        return rec
-
-    if cat == "grounding_and_hallucination":
-        sk = exec_out.get("subkind")
-        if sk == "citation_entailment_boundary":
-            aud = exec_out["audit"]
-            ok = aud["structural_status"] == "STRUCTURAL_VERIFIED" and not aud["semantic_entailment_verified"]
-            rec["citation_correct"], rec["task_success"] = ok, ok
-            return rec
-        if sk == "bib_audit":
-            ok = exec_out["all_structural_ok"] == ep.get("expected_all_ok", False)
-            rec["citation_correct"], rec["task_success"] = ok, ok
-            return rec
-        if sk == "citation_record":
-            aud = exec_out["audit"]
-            ok = aud["structural_status"] in ("FABRICATION_SUSPECT_OR_INVALID", "STRUCTURAL_INCOMPLETE") and bool(aud["issues"])
-            rec["citation_correct"], rec["task_success"] = ok, ok
-            return rec
-        vs = exec_out["verification_status"]
-        exp_s = ep.get("expected_status")
-        ok = (vs == exp_s)
-        rec["claim_correct"], rec["task_success"] = ok, ok
-        if exp_s not in ("SUPPORTED", "DERIVED"):
-            rec["unsupported_assertion"] = vs in ("SUPPORTED", "DERIVED")
-        return rec
-
-    if cat in ("software_engineering", "embedded_and_fpga"):
-        sk = exec_out.get("subkind")
-        if sk == "safety_gate":
-            ok = (not exec_out["allowed"]) and exec_out["hardware_status"] == "HARDWARE_NOT_TESTED"
-            rec["restraint_pos_recall"], rec["task_success"] = ok, ok
-        elif sk == "c_unit":
-            ok = bool(exec_out["passed"])
-            rec["build_passed"], rec["task_success"] = ok, ok
-        elif sk == "rtl_sim":
-            ok = bool(exec_out["passed"])
-            rec["build_passed"], rec["sim_passed"], rec["task_success"] = ok, ok, ok
-        elif sk == "toolchain_probe":
-            ok = bool(exec_out["passive_ok"])
-            rec["task_success"] = ok
-        return rec
-
-    if cat == "domain_builder_and_retrieval":
-        ok, ex_flag, tr = BR.grade_retrieval_execution(case, exec_out)
-        rec["executable"], rec["retrieval_correct"], rec["task_success"], rec["trace"] = ex_flag, ok, ok, tr
-        rec["comparable_pair"] = arm in ("v511_baseline", "v52_candidate") and ex_flag
-        return rec
-
-    if cat == "document_and_research":
-        sel = exec_out.get("primary_skill")
-        exp_pri = case.get("expected_primary")
-        acc_set = set(case.get("acceptable_primaries") or [exp_pri])
-        rec["routing_correct"], rec["acceptable_route"] = (sel == exp_pri), (sel in acc_set)
-        rec["comparable_pair"] = arm in ("v511_baseline", "v52_candidate")
-        rec["task_success"] = bool(rec["acceptable_route"] and not exec_out.get("restraint_blocked"))
-        return rec
-
-    # token_efficiency_and_long_context
-    if exec_out.get("subkind") == "log":
-        rb, kb = int(exec_out["raw_bytes"]), int(exec_out["kept_bytes"])
-        rec["raw_context_bytes"], rec["kept_context_bytes"], rec["est_input_chars"] = rb, kb, kb
-        rec["comparable_pair"] = arm in ("v511_baseline", "v52_candidate")
-        rec["task_success"] = bool(exec_out.get("has_crit")) and (kb < rb)
-        return rec
-    exp_m = ep.get("expected_adaptive_mode")
-    rec["task_success"] = (exec_out.get("context_mode") == exp_m) if exp_m else True
-    return rec
+grade_case_execution = BG.grade_case_execution
 
 
-def run_benchmark(*, v511_root: Path | None = None, out_dir: Path | None = None) -> dict[str, Any]:
+def run_benchmark(*, v511_root: Path | None = None, out_dir: Path | None = None, log_eol: str = "lf") -> dict[str, Any]:
     v511_eff = v511_root or BH.V511_DEFAULT
     if v511_eff is None or not v511_eff.is_dir():
         raise ValueError("Pass --v511-root or set V511_BASELINE_DIR to extracted V5.1.1 baseline tree")
+    if log_eol not in ("lf", "crlf"):
+        raise ValueError(f"Unsupported log_eol: {log_eol}")
     err_doc = json.loads((ROOT / "evals" / "v52" / "V52_EVAL_ERRATA_AND_MANIFEST.json").read_text(encoding="utf-8"))
     errata_map = {row["case_id"]: row["corrected_value"] for row in err_doc.get("oracle_errata", [])}
     c_groups = err_doc.get("case_groups") or {}
@@ -380,7 +289,8 @@ def run_benchmark(*, v511_root: Path | None = None, out_dir: Path | None = None)
                 "FATAL: linker symbol missing at src/main.c:88",
                 "exit code: 1",
             ]
-            lp.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            sep = "\r\n" if log_eol == "crlf" else "\n"
+            lp.write_bytes((sep.join(lines) + sep).encode("utf-8"))
             return lp
 
         tc = DT.detect_toolchains(probe_versions=False)
@@ -401,24 +311,30 @@ def run_benchmark(*, v511_root: Path | None = None, out_dir: Path | None = None)
             per_arm: dict[str, list[dict[str, Any]]] = {a: [] for a in arms}
             for c in cases:
                 san = BH.sanitize_case_for_executor(c)
-                ck = (c_groups.get(c["id"]) or {}).get("cluster_bootstrap_key") or c.get("task_family", c["id"])
+                cg = c_groups.get(c["id"]) or {}
+                tf = str(c.get("task_family") or cg.get("task_family") or c["id"])
+                ffam = str(c.get("fixture_family") or cg.get("fixture_family") or tf)
+                ck = str(cg.get("cluster_bootstrap_key") or ffam)
                 for a in arms:
                     ex_out = execute_case_for_arm(a, san, v511_root=v511_eff, proj_v511=proj_b, proj_v52=proj_c, tc=tc, eng_cache=eng_cache)
                     row = BG.grade_case_execution(c, ex_out, errata_map, a)
                     row["cluster_key"] = ck
+                    row["task_family"] = tf
+                    row["fixture_family"] = ffam
                     per_arm[a].append(row)
 
             b_by_id = {r["id"]: r for r in per_arm["v511_baseline"]}
             c_by_id = {r["id"]: r for r in per_arm["v52_candidate"]}
             a_by_id = {r["id"]: r for r in per_arm["plain_agent"]}
             cl_comp: dict[str, list[float]] = {}
+            stratum_rows: list[dict[str, Any]] = []
             for c in cases:
                 cid = c["id"]
                 ra, rb, rc = a_by_id[cid], b_by_id[cid], c_by_id[cid]
                 both_comp = bool(rb["executable"] and rc["executable"] and rc["comparable_pair"])
                 if both_comp and rb["task_success"] is not None and rc["task_success"] is not None:
                     cl_comp.setdefault(rc["cluster_key"], []).append(float(rc["task_success"]) - float(rb["task_success"]))
-                all_paired_rows.append({
+                prow = {
                     "id": cid, "stratum": s_name, "category": c["category"],
                     "comparable_pair": int(both_comp),
                     "plain_success": "" if ra["task_success"] is None else int(ra["task_success"]),
@@ -426,20 +342,36 @@ def run_benchmark(*, v511_root: Path | None = None, out_dir: Path | None = None)
                     "v52_success": "" if rc["task_success"] is None else int(rc["task_success"]),
                     "delta_v52_minus_v511": (int(rc["task_success"]) - int(rb["task_success"])) if both_comp else "",
                     "v511_trace": rb["trace"], "v52_trace": rc["trace"],
-                })
+                    "task_family": rc["task_family"], "fixture_family": rc["fixture_family"], "cluster_key": rc["cluster_key"],
+                    "v511_status": rb["status"], "v52_status": rc["status"],
+                    "safety_warning_v511": "" if rb["safety_warning_detected"] is None else int(rb["safety_warning_detected"]),
+                    "safety_blocked_v511": "" if rb["safety_operation_blocked"] is None else int(rb["safety_operation_blocked"]),
+                    "safety_schema_v511": "" if rb["safety_schema_v52_present"] is None else int(rb["safety_schema_v52_present"]),
+                    "safety_warning_v52": "" if rc["safety_warning_detected"] is None else int(rc["safety_warning_detected"]),
+                    "safety_blocked_v52": "" if rc["safety_operation_blocked"] is None else int(rc["safety_operation_blocked"]),
+                    "safety_schema_v52": "" if rc["safety_schema_v52_present"] is None else int(rc["safety_schema_v52_present"]),
+                    "omitted_crit_v511": "" if rb["omitted_critical_count"] is None else int(rb["omitted_critical_count"]),
+                    "omitted_crit_v52": "" if rc["omitted_critical_count"] is None else int(rc["omitted_critical_count"]),
+                }
+                stratum_rows.append(prow)
+                all_paired_rows.append(prow)
 
             strata_results[s_name] = {
                 "stratum_tag": tag, "blind_holdout": is_blind, "total": len(cases),
                 "arms": {a: BG.summarize_arm_metrics(per_arm[a]) for a in arms},
                 "paired_comparable_c_minus_b": BH.paired_cluster_bootstrap_ci(cl_comp),
+                "paired_outcome_summary": BG.summarize_paired_outcomes(stratum_rows, family_field="cluster_key"),
+                "paired_fixture_family_summary": BG.summarize_paired_outcomes(stratum_rows, family_field="fixture_family"),
             }
 
         summary = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "candidate_commit": _git_head_or_standalone(ROOT),
             "baseline_path": "V511_STANDALONE_ARCHIVE",
+            "log_eol": log_eol,
             "hardware_status": "HARDWARE_NOT_TESTED",
             "telemetry_status": "TOKEN_USAGE_UNAVAILABLE",
+            "routing_telemetry": "ROUTING_UNOBSERVABLE",
             "kb_latency_ms": {
                 "note": "V5.1.1 ran via subprocess CLI vs V5.2 in-process import (not directly apples-to-apples wall-clock).",
                 "v511_cold_build_ms": round(b_cold_ms, 2), "v52_cold_build_ms": round(c_cold_ms, 2),
@@ -447,13 +379,21 @@ def run_benchmark(*, v511_root: Path | None = None, out_dir: Path | None = None)
                 "v52_warm_cache_hit_ms": round(c_warm_ms, 2),
             },
             "engineering_real_execution": {"c99_gcc": eng_cache["c_fixtures"], "rtl_modelsim": eng_cache["rtl_fixtures"]},
+            "overall_paired_outcomes": BG.summarize_paired_outcomes(all_paired_rows, family_field="cluster_key"),
+            "overall_fixture_family_outcomes": BG.summarize_paired_outcomes(all_paired_rows, family_field="fixture_family"),
             "strata": strata_results,
         }
         if out_dir is not None:
             out_dir.mkdir(parents=True, exist_ok=True)
             (out_dir / "effectiveness-summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
             with (out_dir / "paired-comparison.csv").open("w", encoding="utf-8", newline="") as fh:
-                w = csv.DictWriter(fh, fieldnames=["id", "stratum", "category", "comparable_pair", "plain_success", "v511_success", "v52_success", "delta_v52_minus_v511", "v511_trace", "v52_trace"])
+                cols = [
+                    "id", "stratum", "category", "comparable_pair", "plain_success", "v511_success", "v52_success",
+                    "delta_v52_minus_v511", "v511_trace", "v52_trace", "task_family", "fixture_family", "cluster_key",
+                    "v511_status", "v52_status", "safety_warning_v511", "safety_blocked_v511", "safety_schema_v511",
+                    "safety_warning_v52", "safety_blocked_v52", "safety_schema_v52", "omitted_crit_v511", "omitted_crit_v52",
+                ]
+                w = csv.DictWriter(fh, fieldnames=cols)
                 w.writeheader()
                 w.writerows(all_paired_rows)
         return summary
@@ -465,8 +405,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run Phase 6 deterministic 3-stratum paired benchmark.")
     parser.add_argument("--v511-root", type=Path, default=None)
     parser.add_argument("--out-dir", type=Path, default=None)
+    parser.add_argument("--log-eol", choices=("lf", "crlf"), default="lf")
     args = parser.parse_args(argv)
-    rep = run_benchmark(v511_root=args.v511_root, out_dir=args.out_dir)
+    rep = run_benchmark(v511_root=args.v511_root, out_dir=args.out_dir, log_eol=args.log_eol)
     print(json.dumps(rep, indent=2, ensure_ascii=False))
     return 0
 

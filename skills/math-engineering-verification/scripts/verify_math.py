@@ -95,8 +95,20 @@ def verify_radical_equation_x3() -> dict[str, Any]:
     }
 
 
+def _safe_ldexp(val: float, exp: int) -> tuple[float, bool]:
+    if val == 0.0:
+        return 0.0, True
+    try:
+        out = math.ldexp(val, exp)
+    except OverflowError:
+        return math.copysign(math.inf, val), False
+    if not math.isfinite(out) or out == 0.0:
+        return out, False
+    return out, True
+
+
 def verify_linear_system_2x2(A: list[list[float]], b: list[float], tol: float = 1e-9) -> dict[str, Any]:
-    """Method 1: Cramer/analytic inverse; Method 2: scale-invariant singularity & relative residual check."""
+    """Method 1: power-of-2 row-equilibrated Cramer solve; Method 2: scale-invariant condition, singularity & residual checks."""
     if not (isinstance(A, list) and len(A) == 2 and all(isinstance(r, list) and len(r) == 2 for r in A)) or not (isinstance(b, list) and len(b) == 2):
         return _failed_record("linear_algebra", "Expected 2x2 matrix A and 2-vector b")
     vals = [A[0][0], A[0][1], A[1][0], A[1][1], b[0], b[1]]
@@ -104,39 +116,155 @@ def verify_linear_system_2x2(A: list[list[float]], b: list[float], tol: float = 
         return _failed_record("linear_algebra", "Non-finite input in linear system")
     a11, a12, a21, a22 = float(A[0][0]), float(A[0][1]), float(A[1][0]), float(A[1][1])
     b0, b1 = float(b[0]), float(b[1])
-    row1_n, row2_n = math.hypot(a11, a12), math.hypot(a21, a22)
-    det = a11 * a22 - a12 * a21
-    det_scale = row1_n * row2_n
-    if det_scale == 0.0 or abs(det) <= 1e-12 * det_scale:
+
+    r1_max = max(abs(a11), abs(a12))
+    r2_max = max(abs(a21), abs(a22))
+    if r1_max == 0.0 or r2_max == 0.0:
         return {
             "discipline": "linear_algebra",
             "singular": True,
-            "det": det,
+            "det": 0.0,
+            "reason": "singular_matrix_zero_row",
+            "verification_status": "SINGULAR",
+            "proof_class": "EXACT_ANALYTIC",
+            "verification_grade": "EXACT_DET_RANK_CHECK",
+        }
+
+    _, er1 = math.frexp(r1_max)
+    _, er2 = math.frexp(r2_max)
+    ra11, ra12 = math.ldexp(a11, -er1), math.ldexp(a12, -er1)
+    ra21, ra22 = math.ldexp(a21, -er2), math.ldexp(a22, -er2)
+    rdet = ra11 * ra22 - ra12 * ra21
+    rscale = math.hypot(ra11, ra12) * math.hypot(ra21, ra22)
+    det_exp = er1 + er2
+    det_raw, det_ok = _safe_ldexp(rdet, det_exp)
+    det_out: float | None = det_raw if det_ok or rdet == 0.0 else None
+
+    if rscale == 0.0 or abs(rdet) <= 1e-12 * rscale:
+        return {
+            "discipline": "linear_algebra",
+            "singular": True,
+            "det": det_out,
+            "det_scaled": rdet,
+            "det_exponent_base2": det_exp,
             "reason": "singular_matrix_rank_deficient",
             "verification_status": "SINGULAR",
             "proof_class": "EXACT_ANALYTIC",
             "verification_grade": "EXACT_DET_RANK_CHECK",
         }
-    x0 = (b0 * a22 - a12 * b1) / det
-    x1 = (a11 * b1 - b0 * a21) / det
-    res0 = abs((a11 * x0 + a12 * x1) - b0)
-    res1 = abs((a21 * x0 + a22 * x1) - b1)
-    max_res = max(res0, res1)
-    b_norm = max(abs(b0), abs(b1))
-    a_norm = max(abs(a11) + abs(a12), abs(a21) + abs(a22))
-    x_norm = max(abs(x0), abs(x1))
-    res_tol = tol * max(a_norm * x_norm + b_norm, 1e-30)
-    a_inv_norm = max(abs(a22) + abs(a12), abs(a21) + abs(a11)) / abs(det) if abs(det) else math.inf
-    cond_est = a_norm * a_inv_norm
-    ok = max_res <= res_tol
+
+    e_a = max(er1, er2)
+    sa11, sa12 = math.ldexp(a11, -e_a), math.ldexp(a12, -e_a)
+    sa21, sa22 = math.ldexp(a21, -e_a), math.ldexp(a22, -e_a)
+    sdet = sa11 * sa22 - sa12 * sa21
+    sa_norm = max(abs(sa11) + abs(sa12), abs(sa21) + abs(sa22))
+    if sdet == 0.0 or not math.isfinite(sdet):
+        return {
+            "discipline": "linear_algebra",
+            "singular": False,
+            "det": det_out,
+            "det_scaled": rdet,
+            "det_exponent_base2": det_exp,
+            "cond_est": math.inf,
+            "dual_methods_agree": False,
+            "reason": "matrix_scale_spread_exceeds_float64_precision",
+            "verification_status": "NUMERICAL_LIMIT",
+            "proof_class": "NUMERICAL_RANGE_CHECK",
+            "verification_grade": "NUMERICAL_PRECISION_LIMIT",
+        }
+    sa_inv_num = max(abs(sa22) + abs(sa12), abs(sa21) + abs(sa11))
+    cond_est = (sa_norm * sa_inv_num) / abs(sdet)
+    if not math.isfinite(cond_est):
+        return {
+            "discipline": "linear_algebra",
+            "singular": False,
+            "det": det_out,
+            "cond_est": math.inf,
+            "dual_methods_agree": False,
+            "reason": "condition_number_overflows_float64",
+            "verification_status": "NUMERICAL_LIMIT",
+            "proof_class": "NUMERICAL_RANGE_CHECK",
+            "verification_grade": "NUMERICAL_PRECISION_LIMIT",
+        }
+
+    if b0 == 0.0 and b1 == 0.0:
+        e_x = 0
+        sb0, sb1 = 0.0, 0.0
+    else:
+        row_exps: list[int] = []
+        m0, eb0 = (math.frexp(b0) if b0 != 0.0 else (0.0, 0))
+        m1, eb1 = (math.frexp(b1) if b1 != 0.0 else (0.0, 0))
+        if b0 != 0.0:
+            row_exps.append(eb0 - er1)
+        if b1 != 0.0:
+            row_exps.append(eb1 - er2)
+        e_x = max(row_exps)
+        if abs(e_x) > 1020:
+            return {
+                "discipline": "linear_algebra",
+                "singular": False,
+                "det": det_out,
+                "cond_est": cond_est,
+                "dual_methods_agree": False,
+                "reason": "float64_solution_range_exceeded",
+                "verification_status": "NUMERICAL_LIMIT",
+                "proof_class": "NUMERICAL_RANGE_CHECK",
+                "verification_grade": "NUMERICAL_PRECISION_LIMIT",
+            }
+        sb0 = math.ldexp(m0, (eb0 - er1) - e_x) if b0 != 0.0 else 0.0
+        sb1 = math.ldexp(m1, (eb1 - er2) - e_x) if b1 != 0.0 else 0.0
+
+    y0 = (sb0 * ra22 - ra12 * sb1) / rdet
+    y1 = (ra11 * sb1 - sb0 * ra21) / rdet
+    if not (math.isfinite(y0) and math.isfinite(y1)):
+        return {
+            "discipline": "linear_algebra",
+            "singular": False,
+            "det": det_out,
+            "cond_est": cond_est,
+            "dual_methods_agree": False,
+            "reason": "scaled_solve_non_finite",
+            "verification_status": "NUMERICAL_LIMIT",
+            "proof_class": "NUMERICAL_RANGE_CHECK",
+            "verification_grade": "NUMERICAL_PRECISION_LIMIT",
+        }
+
+    res0 = abs((ra11 * y0 + ra12 * y1) - sb0)
+    res1 = abs((ra21 * y0 + ra22 * y1) - sb1)
+    max_res_scaled = max(res0, res1)
+    ra_norm = max(abs(ra11) + abs(ra12), abs(ra21) + abs(ra22))
+    y_norm = max(abs(y0), abs(y1))
+    sb_norm = max(abs(sb0), abs(sb1))
+    res_tol_scaled = tol * max(ra_norm * y_norm + sb_norm, 1e-30)
+
+    x0, ok_x0 = _safe_ldexp(y0, e_x)
+    x1, ok_x1 = _safe_ldexp(y1, e_x)
+    if not (ok_x0 and ok_x1):
+        return {
+            "discipline": "linear_algebra",
+            "singular": False,
+            "det": det_out,
+            "cond_est": cond_est,
+            "dual_methods_agree": False,
+            "reason": "solution_overflow_or_underflow_float64",
+            "verification_status": "NUMERICAL_LIMIT",
+            "proof_class": "NUMERICAL_RANGE_CHECK",
+            "verification_grade": "NUMERICAL_PRECISION_LIMIT",
+        }
+
+    ok = max_res_scaled <= res_tol_scaled
+    max_res_unscaled, ok_r = _safe_ldexp(max_res_scaled, e_x)
     return {
         "discipline": "linear_algebra",
         "singular": False,
-        "det": det,
+        "det": det_out,
+        "det_scaled": rdet,
+        "det_exponent_base2": det_exp,
         "cond_est": cond_est,
         "solution": [x0, x1],
-        "max_residual": max_res,
-        "tolerance": res_tol,
+        "max_residual": max_res_unscaled if (ok_r or max_res_scaled == 0.0) else None,
+        "scaled_max_residual": max_res_scaled,
+        "tolerance": res_tol_scaled,
         "dual_methods_agree": ok,
         "verification_status": "VERIFIED" if ok else "FAILED",
         "proof_class": "EXACT_ANALYTIC",
@@ -495,7 +623,7 @@ def verify_adc_voltage(bits: int, vref_v: float, code: int) -> dict[str, Any]:
 
 
 def _result_passed(res: dict[str, Any]) -> bool:
-    if res.get("verification_status") in ("FAILED", "UNDEFINED"):
+    if res.get("verification_status") in ("FAILED", "UNDEFINED", "NUMERICAL_LIMIT"):
         return False
     for flag in ("parseval_ok", "kcl_ok", "dual_methods_agree", "equivalent", "sample_cases_passed", "valid", "valid_model"):
         if flag in res and res[flag] is False:

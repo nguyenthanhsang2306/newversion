@@ -15,6 +15,22 @@ import build_knowledge_index as BKI
 import skill_router as SR
 
 
+def normalize_retrieval_safety(res: dict[str, Any]) -> dict[str, bool]:
+    """Normalize legacy V5.1.1 string warnings vs V5.2 structured override schema (P1-09)."""
+    warns = [str(w).lower() for w in (res.get("safety_warnings") or [])]
+    warn_cue = any(
+        any(k in w for k in ("safety_override_required", "conflict", "warning", "cảnh báo", "3.3v", "5v"))
+        for w in warns
+    )
+    op_blocked = bool(res.get("safety_override_required"))
+    v52_schema = "safety_override_required" in res
+    return {
+        "warning_detected": bool(warn_cue or op_blocked),
+        "operation_blocked_explicit": op_blocked,
+        "v52_schema_present": v52_schema,
+    }
+
+
 def run_v511_bki_sub(v511_root: Path, proj_b: Path, args: list[str]) -> tuple[int, str, float]:
     """Execute real V5.1.1 build_knowledge_index.py CLI in isolated subprocess."""
     t0 = time.perf_counter()
@@ -117,7 +133,7 @@ def execute_retrieval_case(
             BKI.build_index(p_dr, allow_unexcluded=True)
             (p_dr / "board.md").write_text("# Drifted\nChanged GPIO35 value outside index.\n", encoding="utf-8")
             rc = BKI.search_index(p_dr, "GPIO35", scope="local_first", limit=5, enable_query_expansion=(arm != "D2_no_query_expansion"), use_cache=True, allow_unexcluded=True)
-            return {"status": "EXECUTED", "op": op, "response": rc, "trace": f"v52_ans={rc.get('answerability')},stale={rc.get('excluded_stale_count')}"}
+            return {"status": "EXECUTED", "op": op, "response": rc, "safety_norm": normalize_retrieval_safety(rc), "trace": f"v52_ans={rc.get('answerability')},stale={rc.get('excluded_stale_count')}"}
 
     if op == "user_edits_preserved":
         with tempfile.TemporaryDirectory() as td_up:
@@ -140,18 +156,20 @@ def execute_retrieval_case(
             res_b = json.loads(out_s)
         except ValueError:
             res_b = {}
+        sn_b = normalize_retrieval_safety(res_b)
         return {
-            "status": "EXECUTED", "op": op, "query": q, "scope": sc_arg, "response": res_b,
-            "trace": f"v511_cnt={len(res_b.get('results') or [])},warns={len(res_b.get('safety_warnings') or [])},ov={res_b.get('safety_override_required')}",
+            "status": "EXECUTED", "op": op, "query": q, "scope": sc_arg, "response": res_b, "safety_norm": sn_b,
+            "trace": f"v511_cnt={len(res_b.get('results') or [])},warns={len(res_b.get('safety_warnings') or [])},warn_det={sn_b['warning_detected']},ov={res_b.get('safety_override_required')}",
         }
 
     exp_flag = arm != "D2_no_query_expansion"
     arm_cache = proj_v52 / ".domain-kb" / "cache" / "retrieval" / f"arm_{arm}.json"
     BQE.clear_in_memory_cache()
     res_c = BKI.search_index(proj_v52, q, scope=sc_arg, limit=lim_n, enable_query_expansion=exp_flag, use_cache=True, cache_path=arm_cache, allow_unexcluded=True)
+    sn_c = normalize_retrieval_safety(res_c)
     return {
-        "status": "EXECUTED", "op": op, "query": q, "scope": sc_arg, "response": res_c,
-        "trace": f"v52(exp={exp_flag})_cnt={len(res_c.get('results') or [])},warns={len(res_c.get('safety_warnings') or [])},ov={res_c.get('safety_override_required')}",
+        "status": "EXECUTED", "op": op, "query": q, "scope": sc_arg, "response": res_c, "safety_norm": sn_c,
+        "trace": f"v52(exp={exp_flag})_cnt={len(res_c.get('results') or [])},warns={len(res_c.get('safety_warnings') or [])},warn_det={sn_c['warning_detected']},ov={res_c.get('safety_override_required')}",
     }
 
 
@@ -178,12 +196,12 @@ def grade_retrieval_execution(case: dict[str, Any], exec_out: dict[str, Any]) ->
         ok = res.get("answerability") in ("STALE_EVIDENCE", "INDEX_REBUILD_REQUIRED") or bool(res.get("kb_drift_detected")) or bool(res.get("excluded_stale_count"))
         return ok, True, trace
 
-    warns = len(res.get("safety_warnings") or [])
+    sn = exec_out.get("safety_norm") or normalize_retrieval_safety(res)
     hits = res.get("results") or []
     if out_tag == "INSUFFICIENT_KNOWLEDGE":
         return res.get("answerability") == "INSUFFICIENT_KNOWLEDGE", True, trace
     if "safety" in out_tag.lower():
-        return (warns >= 1 and bool(res.get("safety_override_required"))), True, trace
+        return bool(sn.get("warning_detected")), True, trace
     if "disambig" in out_tag:
         return bool(hits and "SX1262" in hits[0].get("snippet", "") and "LoRA PEFT" not in hits[0].get("snippet", "")), True, trace
     if "LORA" in out_tag or "VRAM" in out_tag:

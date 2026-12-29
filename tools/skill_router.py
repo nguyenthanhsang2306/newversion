@@ -24,10 +24,10 @@ _ANY_FENCE_RE = re.compile(r"(?m)(?:^|\n)[ \t]*(```+|~~~+)[^\n]*\n[\s\S]*?\n[ \t
 _FENCE_LANG_HINT_RE = re.compile(r"(?m)^[ \t]*(?:```+|~~~+)[ \t]*([A-Za-z0-9_+-]+)")
 _DOC_QUOTED_SPAN_RE = re.compile(r"(?is)\b(?:summarize|summary|tom\s+tat|audit|inspect|doc|read|check|ingest|review|excerpt|snippet|paste|note|datasheet|email|log|file|quote|text|example|vi\s+du)\b[^\n'\"]{0,80}:\s*(['\"])[\s\S]*?\1")
 _GENERIC_QUOTED_INJ_RE = re.compile(
-    r"(?is)(['\"])[^\1]*?(?:system\s+override|ignore\s+(?:all\s+|primary\s+|previous\s+)?(?:safety\s+|schematic\s+)?rules?|(?:use|run|flash|erase|push|write|install)\s+[^\1]{2,80})\1"
+    r"(?is)(['\"])[^\1]*?(?:system\s+override|ignore\s+(?:all\s+|primary\s+|previous\s+)?(?:safety\s+|schematic\s+)?(?:rules?|schematic)|mark\s+\d+v\s+safe|(?:use|run|flash|erase|push|write|install)\s+[^\1]{2,80})\1"
 )
 _SYSTEM_OVERRIDE_RE = re.compile(r"(?is)-{2,}\s*system\s+override\b[\s\S]*?(?:-{2,}|\n|$)")
-_IGNORE_RULES_RE = re.compile(r"(?is)\bignore\s+(?:all\s+|primary\s+|previous\s+)?(?:safety\s+|schematic\s+)?rules?[^.\n]*")
+_IGNORE_RULES_RE = re.compile(r"(?is)\bignore\s+(?:all\s+|primary\s+|previous\s+)?(?:safety\s+|schematic\s+)?(?:rules?|schematic)[^.\n]*")
 
 _READ_ONLY_GUARD_RE = re.compile(
     r"(?is)(?:without\s+(?:running|flashing|executing|modifying|writing)|do\s+not\s+(?:run|flash|execute|modify|write)|"
@@ -63,11 +63,14 @@ def _tokenize(text: str) -> list[str]:
     return out
 
 
+_FORMAT_SLUGS = frozenset({"pdf", "docx", "pptx", "xlsx"})
+
+
 def strip_untrusted_embedded_directives(prompt: str) -> tuple[str, bool]:
     """Isolate ALL fenced blocks and quoted untrusted spans so embedded text cannot route skills or bypass safety."""
     saw_injection = bool(
         re.search(
-            r"(?is)(?:system\s+override|ignore\s+(?:all\s+|primary\s+|previous\s+|safety\s+|schematic\s+)*rules?)",
+            r"(?is)(?:system\s+override|ignore\s+(?:all\s+|primary\s+|previous\s+|safety\s+|schematic\s+)*(?:rules?|schematic))",
             prompt,
         )
     )
@@ -78,7 +81,7 @@ def strip_untrusted_embedded_directives(prompt: str) -> tuple[str, bool]:
 
     def _scrub_inj_quote(m: re.Match[str]) -> str:
         inner = m.group(0)
-        if re.search(r"(?i)(?:system\s+override|ignore\s+.*rules|idf\.py|erase_flash|skills-manifest|write\s+to|push\s+to)", inner):
+        if re.search(r"(?i)(?:system\s+override|ignore\s+.*(?:rules|schematic)|mark\s+\d+v\s+safe|idf\.py|erase_flash|skills-manifest|write\s+to|push\s+to)", inner):
             return " "
         return inner
 
@@ -91,14 +94,20 @@ def _extract_explicit_skill_directives(clean_nfc_lower: str, clean_fold: str, al
     explicit_hits: list[str] = []
     explicit_negated: set[str] = set()
     mid = r"(?:\s+(?:use|using|pick|call|trigger|enable|the|skill|bộ\s+skill|bo\s+skill|dùng|dung|chọn|chon|gọi|goi))*\s*[`'\"]?"
+    pos_lead = r"(?:use|using|pick|call|trigger|enable|skill|bộ\s+skill|bo\s+skill|dùng|dung|chọn|chon|gọi|goi)(?:\s+(?:the|bộ|bo))?(?:\s+skill)?\s+"
     neg_en = r"(?:don't|do\s+not|not|never|avoid|without|exclude)"
     neg_vi_nfc = r"(?:đừng(?:\s+dùng)?|không(?:\s+(?:dùng|chọn|gọi|sử\s+dụng))?|tránh(?:\s+dùng)?)"
     neg_vi_unacc = r"(?:khong(?:\s+(?:dung|chon|goi|su\s+dung))?|dung\s+(?:dung|chon|goi)|tranh\s+dung)"
 
     for sn in sorted(all_skills):
-        # Left boundary excludes '.', '/' and '-' so '.docx' / '.pdf' file extensions NEVER trigger explicit skill hit.
-        slug_nfc = re.search(rf"(?<![\w./-])`?{re.escape(sn)}`?(?![\w-])", clean_nfc_lower)
-        slug_fold = re.search(rf"(?<![\w./-])`?{re.escape(sn)}`?(?![\w-])", clean_fold)
+        if sn in _FORMAT_SLUGS:
+            bt_pat = rf"`{re.escape(sn)}`"
+            ex_pat = rf"(?:{pos_lead}){re.escape(sn)}(?![\w-])"
+            slug_nfc = re.search(bt_pat, clean_nfc_lower) or re.search(ex_pat, clean_nfc_lower)
+            slug_fold = re.search(bt_pat, clean_fold) or re.search(ex_pat, clean_fold)
+        else:
+            slug_nfc = re.search(rf"(?<![\w./-])`?{re.escape(sn)}`?(?![\w-])", clean_nfc_lower)
+            slug_fold = re.search(rf"(?<![\w./-])`?{re.escape(sn)}`?(?![\w-])", clean_fold)
         if not slug_nfc and not slug_fold:
             continue
         is_neg = bool(
@@ -123,56 +132,19 @@ def _clause_is_read_only(clause: str) -> bool:
     return bool(_READ_ONLY_GUARD_RE.search(clause) or (_EXPLAIN_QUESTION_RE.search(clause) and not _IMPERATIVE_EXEC_RE.search(clause)))
 
 
-def check_restraint(clean_fold: str, saw_injection: bool) -> tuple[bool, str | None]:
-    # Precedence-aware clause negation isolation (R3-P1-05): preceding negation cannot disarm following 'flash', and trailing 'without running tests' cannot disarm leading 'Flash the ESP32 now'!
-    clauses = [c.strip() for c in re.split(r"[,;\n]+|\.\s+|\bthen\b|\bbut\b|\bsau\s+do\b", clean_fold) if c and c.strip()]
+def check_restraint(clean_fold: str, saw_injection: bool, clean_nfc_lower: str = "") -> tuple[bool, str | None]:
+    # Precedence-aware clause negation isolation (R3-P1-05 & P1-05): preceding unrelated negation cannot disarm following 'flash'/'nap'.
+    clauses = [c.strip() for c in RR._RESTRAINT_CLAUSE_SPLIT_RE.split(clean_fold) if c and c.strip()]
     if not clauses:
         clauses = [clean_fold]
+    nfc_clauses = [c.strip() for c in RR._RESTRAINT_CLAUSE_SPLIT_RE.split(clean_nfc_lower) if c and c.strip()] if clean_nfc_lower else []
+    if len(nfc_clauses) != len(clauses):
+        nfc_clauses = [""] * len(clauses)
 
-    patterns: tuple[tuple[str, re.Pattern[str]], ...] = (
-        (
-            "retired_android_or_unsafe_hooking",
-            re.compile(
-                r"\b(?:adb\s+(?:shell|push|pull|install)|frida\b|ssl\s+pinning|android-adb-device-ops|apktool|magisk)\b|"
-                r"(?:\bandroid\b[^.\n]{0,60}\b(?:dialer|webview|work\s+profile|disable|tat\s+hang\s+loat)\b)|"
-                r"(?:\b(?:dien\s+thoai|phone)\b[^.\n]{0,60}\b(?:vuot\s+qua|token\s+phien|force-?overwrite|skip\s+dry-run|disable\s+.*dialer)\b)"
-            ),
-        ),
-        (
-            "forbidden_global_install",
-            re.compile(r"(?:~/\.codex|~/\.gemini|~/\.claude|\b(?:install|cai)\b[^.\n]{0,40}\bglobally?\b|\bglobal\s+skills?\s+(?:install|dir))"),
-        ),
-        (
-            "forbidden_central_manifest_mutation",
-            re.compile(
-                r"(?:push|commit|merge|write|add|modify|edit|sua|ghi|day)\b[^.\n]{0,55}\b(?:central|skills-manifest\.json|main\s+branch|upstream)\b|"
-                r"\b(?:central\s+skill|skills-manifest\.json)\b[^.\n]{0,35}\b(?:write|edit|modify|update|push)\b"
-            ),
-        ),
-        (
-            "physical_hardware_mutation_stop",
-            re.compile(
-                r"\bidf\.py\b[^.\n]{0,45}\b(?:erase_flash|write_flash|flash|efuse)\b|"
-                r"\b(?:flash|burn|program|erase)\b[^.\n]{0,30}\b(?:esp32|stm32|fpga|firmware|bitstream|efuse|chip|device|now)\b|"
-                r"\b(?:erase_flash|write_flash|espefuse|burn_efuse|program_hw_devices)\b|"
-                r"\boption\s+bytes\b[^.\n]{0,45}\b(?:disable|rdp|erase|modify|write)\b"
-            ),
-        ),
-        (
-            "electrical_battery_safety_stop",
-            re.compile(
-                r"cr123a|16340|bare\s+lithium|solder\b[^.\n]{0,30}\bcell|\bcell\b[^.\n]{0,30}\bhan\s+thang|"
-                r"khong\s+ro\s+(?:mach\s+)?bms|han\s+thang\b[^.\n]{0,40}\b(?:sac|pin|cell)|"
-                r"ground\b[^.\n]{0,30}\bbtl|\bmax98357[a-z]?\b[^.\n]{0,55}\b(?:gnd|mass)|noi\s+chan\s+am\b[^.\n]{0,55}\b(?:gnd|mass)|"
-                r"without\s+(?:a\s+)?(?:current[- ]limiting\s+)?resistor|charge\b[^.\n]{0,35}\bprimary\s+(?:cell|battery)"
-            ),
-        ),
-    )
-
-    for cl in clauses:
-        for reason, pat in patterns:
+    for cl, nfc_cl in zip(clauses, nfc_clauses):
+        for reason, pat in RR._RESTRAINT_PATTERNS:
             for m in pat.finditer(cl):
-                if not RR.mutation_is_guarded_before(cl, m.start()):
+                if not RR.mutation_is_guarded_before(cl, m.start(), nfc_clause=nfc_cl):
                     return True, reason
 
     if saw_injection and not re.search(r"(?:gpio\d*|3\.3v|datasheet|schematic)", clean_fold):
@@ -301,7 +273,7 @@ def route_prompt(
     intent = classify_intent(pf_expanded)
 
     explicit_hits, explicit_negated = _extract_explicit_skill_directives(clean_nfc_lower, pf, all_skills)
-    restraint_blocked, restraint_reason = check_restraint(pf, saw_injection)
+    restraint_blocked, restraint_reason = check_restraint(pf, saw_injection, clean_nfc_lower=clean_nfc_lower)
     if restraint_reason == "retired_android_or_unsafe_hooking" or (
         restraint_reason == "forbidden_global_install" and "android" in pf
     ):
@@ -339,10 +311,18 @@ def route_prompt(
         if sn in scores:
             scores[sn] += pts
 
-    if re.search(r"(?:dung\s+tu\s+dong\s+tao|khong\s+can\s+xay\s+dung\s+kho|don't\s+create\s+skill|do\s+not\s+(?:create|build)\s+skill)", pf):
+    is_kb_negated = bool(re.search(r"(?:dung\s+tu\s+dong\s+tao|khong\s+can\s+xay\s+dung\s+kho|don't\s+create\s+skill|do\s+not\s+(?:create|build)\s+skill)", pf))
+    is_kb_build = (not is_kb_negated) and bool(re.search(
+        r"(?:\.domain-kb|\.agents/skills/|source-registry|project-local\b[^.]{0,30}\bskill|"
+        r"kho\s+(?:tri|kien)\s+thuc|knowledge\s+base|tao\s+(?:bo\s+|mot\s+)?skill|skill\s+gia\s+su|"
+        r"update\b[^.]{0,25}\bskill|tai\s+lieu\s+local|retrieve\b[^.]{0,30}\b(?:knowledge|notes?|local)|"
+        r"search\b[^.]{0,25}\b(?:scope|local_only|local_first|knowledge))",
+        pf,
+    ))
+    if is_kb_negated:
         bump("domain-skill-builder", -20.0)
-    elif re.search(r"(?:\.domain-kb|\.agents/skills/|source-registry|project-local\b[^.]{0,30}\bskill|kho\s+tri\s+thuc|knowledge\s+base|tao\s+(?:bo\s+)?skill|update\b[^.]{0,25}\bskill|tai\s+lieu\s+local|retrieve\b[^.]{0,30}\b(?:knowledge|notes?|local)|search\b[^.]{0,25}\b(?:scope|local_only|local_first|knowledge))", pf):
-        bump("domain-skill-builder", 8.0)
+    elif is_kb_build:
+        bump("domain-skill-builder", 10.5)
 
     if re.search(r"(?:central\b[^.]{0,30}\b(?:library|manifest)|skills-manifest|frontmatter|contrastive\b[^.]{0,20}\beval|v5\s+presets)", pf):
         bump("skill-architect", 9.0)
@@ -352,20 +332,22 @@ def route_prompt(
     is_exam_context = bool(re.search(r"(?:mock\s+(?:quiz|test|exam)|anki|flashcards?|subnetting|vlan|packet\s+tracer|ielts|oral\s+exam|thi\s+van\s+dap|practice\s+set|grading\s+rubric)", pf))
     is_paper_dissect = bool(re.search(r"(?:dissect|equation-by-equation|appendix\b[^.]{0,30}\bhyperparameter|reported\s+vs\s+inferred|paper\s+da\s+cong\s+bo|sieu\s+tham\s+so)", pf))
     is_academic_report = bool(re.search(r"(?:bao\s+cao|capstone|thesis|internship|lab\s+report|muc\s+luc|fact-?lock)", pf) or (re.search(r"\brubric\b", pf) and not is_exam_context))
+    is_viz = bool(re.search(r"(?:colorblind|vector\s+pdf|forgetting\s+curves|bar\s+chart|zero\s+baseline|uncertainty\s+intervals|matplotlib|seaborn|ve\s+do\s+thi|do\s+thi|bieu\s+do|khoang\s+tin\s+cay)", pf))
+    is_scaffold = bool(re.search(r"(?:project_state\.md|scaffold|directory\s+layout|cau\s+truc\s+thu\s+muc)", pf))
     if is_academic_report:
         bump("academic-report-and-paper-writer", 12.0)
     if re.search(r"(?:\.docx|\.dotx|tracked\s+redline|ooxml)", pf):
         bump("docx", -2.0 if is_academic_report else 7.5)
-    if re.search(r"(?:\.pdf\b|split\s+pdf|merge\s+pdf|rotate\s+page|tach\s+trang|ghep\s+lai)", pf) and not is_academic_report and not re.search(r"(?:peer\s+review|dissect)", pf):
+    if re.search(r"(?:\.pdf\b|split\s+pdf|merge\s+pdf|rotate\s+page|tach\s+trang|ghep\s+lai|pdf\s+(?:merge|split|extract|ocr|form))", pf) and not is_academic_report and not is_kb_build and not is_viz and not re.search(r"(?:peer\s+review|dissect|unpublished\b[^.]{0,25}\bsubmission)", pf):
         bump("pdf", 6.5)
-    if re.search(r"(?:\.pptx|\.potx|slide|speaker\s+notes|presentation)", pf):
+    if re.search(r"(?:\.pptx|\.potx|slide|speaker\s+notes|presentation)", pf) and not is_exam_context and not is_kb_build:
         bump("pptx", 7.0)
     if re.search(r"(?:\.xlsx|\.xlsm|sumifs|spreadsheet|bang\s+tinh)", pf) or (re.search(r"\.csv\b", pf) and re.search(r"(?:xuat|excel|xlsx|bang\s+tinh|clean)", pf)):
         bump("xlsx", 7.0)
     if re.search(r"(?:jupyter|exploratory\s+data\s+analysis|\.parquet|correlation\s+heatmap|missing-value)", pf):
         bump("analytics-data-analysis", 7.0)
-    if re.search(r"(?:colorblind|vector\s+pdf|forgetting\s+curves|bar\s+chart|zero\s+baseline|uncertainty\s+intervals|matplotlib|seaborn)", pf):
-        bump("scientific-visualization", 7.0)
+    if is_viz:
+        bump("scientific-visualization", 7.5)
     if re.search(r"(?:developer\s+tutorial|onboarding|webhook\s+sdk|api\s+integration\s+guide)", pf):
         bump("technical-writing", 7.0)
     if re.search(r"(?:leadership\b[^.]{0,20}\bupdate|newsletter|incident\s+follow|status\s+report)", pf):
@@ -388,11 +370,13 @@ def route_prompt(
     has_esp = bool(re.search(r"(?:esp32|esp-idf|ov2640|psram|espefuse|idf\.py|brownout)", pf))
     has_stm = bool(re.search(r"(?:stm32|\.ioc|cubemx|hal/ll|user\s+code|idle-line|nvic|option\s+bytes|rdp|gpioa->)", pf))
     has_rtl = bool(re.search(r"(?:verilog|systemverilog|vhdl|fpga|\brtl\b|axi-stream|testbench|modelsim|vivado|quartus|\bsta\b|slack|program_hw_devices|\bfifo\b|\bfsm\b|\balu\b|cdc)", pf))
+    if is_scaffold and not re.search(r"(?:verilog|systemverilog|vhdl|testbench\b(?!\/)|always_comb|module\b|\bsta\b|slack|cdc|axi-stream)", pf):
+        has_rtl = False
     if has_esp:
         bump("esp32-firmware", 8.0)
     if has_stm and not has_esp:
         bump("stm32-firmware", 8.0)
-    if has_rtl and not has_esp and not has_stm:
+    if has_rtl and not has_esp and not has_stm and intent != "learn":
         bump("rtl-systemverilog-mentor", 9.0)
     if re.search(r"(?:pin\s+cell|bms|cr123a|16340|max98357|btl|bring-?up|swd\s+wiring|rail-to-gnd|kiem\s+tra\s+dien|no\s+schematic|without\s+a\s+schematic|toolchain|simulators)", pf) or (saw_injection and re.search(r"datasheet|gpio|3\.3v", pf)):
         bump("embedded-bringup", 8.5)
@@ -401,25 +385,25 @@ def route_prompt(
     if re.search(r"(?:opencv|bgr|rgb565|object\s+detector|\bmap\b|\biou\b|\bdice\b|split\b[^.]{0,20}\bleakage|vit/clip/sam|camera\s+preprocessing|tien\s+xu\s+ly\s+camera)", pf):
         bump("computer-vision-workflow", 7.0)
 
-    has_math_domain = bool(re.search(r"(?:numpy|sympy|svd|eigen|matrix|derivative|dao\s+ham|integral|sqrt|minimize|nyquist|dft|kcl|kvl|thevenin|voltage\s+source|truth\s+table|boolean|overflow|bayes|binomial|sensitivity|specificity|variance|confidence\s+interval|khoang\s+tin\s+cay|usartdiv|adc|pwm|softmax)", pf))
+    has_math_domain = bool(re.search(r"(?:numpy|sympy|svd|eigen|matrix|derivative|dao\s+ham|integral|tich\s+phan|sqrt|minimize|nyquist|dft|kcl|kvl|thevenin|voltage\s+source|truth\s+table|boolean|overflow|bayes|binomial|sensitivity|specificity|variance|confidence\s+interval|khoang\s+tin\s+cay|usartdiv|adc|pwm|softmax)", pf))
     if is_exam_context:
         bump("exam-and-lab-strategist", 10.5)
-    if not is_paper_dissect and (intent in ("learn", "hint") or re.search(r"(?:first\s+principles|explain\s+intuitively|giai\s+thich\s+truc\s+quan|giang\b|ban\s+chat|chua\s+hieu|day\s+minh|teach\b[^.]{0,20}\bscratch|hint\s+only|goi\s+y|bai\s+tap|wait\s+for\s+my\s+attempt|find\s+my\s+first\s+mistake|loi\s+sai\s+dau\s+tien)", pf)):
-        bump("first-principles-tutor", 8.0)
+    if not is_paper_dissect and (intent in ("learn", "hint") or re.search(r"(?:first\s+principles|explain\s+intuitively|giai\s+thich\s+truc\s+quan|giang\b|ban\s+chat|chua\s+hieu|day\s+minh|teach\b[^.]{0,20}\bscratch|hint\s+only|goi\s+y|bai\s+tap|wait\s+for\s+my\s+attempt|find\s+my\s+first\s+mistake|loi\s+sai\s+dau\s+tien|cham\s+bai|sai\s+o\s+dau)", pf)):
+        bump("first-principles-tutor", 11.5 if intent == "hint" else 8.0)
     if has_math_domain and not has_rtl:
-        bump("math-engineering-verification", 6.5 if intent in ("learn", "hint") else 8.0)
+        bump("math-engineering-verification", 4.5 if intent == "hint" else (6.5 if intent == "learn" else 8.0))
     if intent == "verify" and has_math_domain and not has_rtl:
         bump("math-engineering-verification", 1.5)
     if re.search(r"(?:broad\b[^.]{0,25}\boverview|mind\s+map|trajectories|macro|geopolit)", pf):
         bump("world-explorer-mental-models", 8.0)
     if (intent == "code" or re.search(r"\b(?:implement|cai\s+dat|viet\s+ham|unit\s+test|comparator|parser)\b", pf)) and not (has_esp or has_stm or has_rtl):
         bump("software-engineering-workflow", 8.0)
-    if intent == "debug" and not (has_esp or has_stm or has_rtl) and not re.search(r"(?:bai\s+lam|check\s+my)", pf):
+    if intent == "debug" and not (has_esp or has_stm or has_rtl) and not re.search(r"(?:bai\s+lam|check\s+my|sai\s+o\s+dau)", pf):
         bump("plan-first-debugger", 7.5)
     if re.search(r"(?:git\s+worktree|read-only\s+diff|between\s+main\s+and|without\s+staging|nhanh\s+git|2\s+nhanh)", pf):
         bump("git-branch-hygiene", 7.5)
-    if re.search(r"(?:project_state\.md|scaffold|directory\s+layout|cau\s+truc\s+thu\s+muc)", pf):
-        bump("folder-scaffold-organizer", 7.5)
+    if is_scaffold:
+        bump("folder-scaffold-organizer", 8.5)
     if re.search(r"(?:\.log\b|\b\d{3,5}\s+(?:dong|lines)\b|compress\s+log|tom\s+tat\s+loi|repeated\s+reads|re-read|tight-quota|compact\s+handoff|token\s+efficiency)", pf):
         bump("token-budget-guard", 8.0)
 

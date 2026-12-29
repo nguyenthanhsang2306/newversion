@@ -31,6 +31,46 @@ _UNIT_NUM_RE = re.compile(
     r"\b\d+(?:\.\d+)?\s*(?:uA|mA|A|mV|V|GHz|MHz|kHz|Hz|kOhm|MOhm|Ohm|ms|us|ns|s|dB|%|k\u03a9|k\u2126|\u00b5A|\u03bcA|\u00b5s|\u03bcs)\b",
     re.I,
 )
+_TIMING_VIOLATION_RE = re.compile(
+    r"(?:timing\s+constraints?\s+(?:are\s+)?not\s+met|timing\s+(?:violation|failure|error|not\s+met)|"
+    r"(?:setup|hold)\s+(?:time\s+)?violation|unconstrained\s+(?:clocks?|paths?)|"
+    r"\b(?:wns|tns|whs|ths|slack)\b[^\n]{0,20}-\d+(?:\.\d+)?)",
+    re.I,
+)
+_LINKER_BUILD_RE = re.compile(
+    r"(?:(?:^|\b)(?:ld|collect2|lld|link)(?:\.exe)?\s*:|cannot\s+find\s+-l\S+|"
+    r"undefined\s+(?:reference|symbol)|unresolved\s+external|multiple\s+definition|"
+    r"region\s+['\"`]?\w+['\"`]?\s+overflowed|make(?:\[\d+\])?:\s*\*\*\*|ninja:\s*build\s+stopped)",
+    re.I,
+)
+_RUNTIME_FAULT_RE = re.compile(
+    r"\b(?:brownout|watchdog|task_wdt|wdt\s+(?:reset|timeout|trigger\w*)|guru\s+meditation|"
+    r"hardfault|busfault|memmanage|usagefault|stack\s+overflow|heap\s+corrupt\w*|"
+    r"out\s+of\s+memory|kernel\s+panic|core\s+dump\w*|backtrace)\b",
+    re.I,
+)
+_HAZARD_WARN_RE = re.compile(
+    r"(?:\b(?:danger|hazard|caution|critical\s+warning|safety_override|unsafe|overcurrent|"
+    r"overvoltage|overtemperature|short\s+circuit|thermal\s+shutdown|disconnect\s+power|"
+    r"do\s+not\s+connect|high\s+voltage|test_fail)\b|"
+    r"c\u1ea3nh\s+b\u00e1o|canh\s+bao|nguy\s+hi\u1ec3m|nguy\s+hiem|qu\u00e1\s+d\u00f2ng|qua\s+dong|"
+    r"qu\u00e1\s+\u00e1p|qua\s+ap|qu\u00e1\s+nhi\u1ec7t|qua\s+nhiet|ng\u1eaft\s+ngu\u1ed3n|ngat\s+nguon|"
+    r"ch\u1eadp\s+m\u1ea1ch|chap\s+mach|nghi\u00eam\s+c\u1ea5m|l\u1ed7i\s+nghi\u00eam\s+tr\u1ecdng)",
+    re.I,
+)
+
+
+def _is_tier1_diagnostic(ln: str) -> bool:
+    return bool(
+        _red.EXIT_RE.search(ln)
+        or _red.ERROR_RE.search(ln)
+        or _red.WARNING_RE.search(ln)
+        or _red.TRACE_START_RE.search(ln)
+        or _TIMING_VIOLATION_RE.search(ln)
+        or _LINKER_BUILD_RE.search(ln)
+        or _RUNTIME_FAULT_RE.search(ln)
+        or _HAZARD_WARN_RE.search(ln)
+    )
 
 
 def plan_context_mode(
@@ -191,7 +231,7 @@ def _validate_heading_cache_entry(
 
 def _has_critical_content(text: str) -> bool:
     for ln in text.splitlines():
-        if _red.ERROR_RE.search(ln) or _red.WARNING_RE.search(ln) or _red.EXIT_RE.search(ln) or "SAFETY" in ln.upper():
+        if _is_tier1_diagnostic(ln) or "SAFETY" in ln.upper():
             return True
     return bool(_FORMULA_OR_SIG_RE.search(text) or _UNIT_NUM_RE.search(text))
 
@@ -305,7 +345,7 @@ def read_headings_selective(
             any_truncated = True
             crit_pos = [
                 i for i, l in enumerate(sec_lines)
-                if _red.ERROR_RE.search(l) or _red.WARNING_RE.search(l) or _red.EXIT_RE.search(l)
+                if _is_tier1_diagnostic(l)
                 or "SAFETY" in l.upper() or _FORMULA_OR_SIG_RE.search(l) or _UNIT_NUM_RE.search(l)
             ]
             kept_set = {0} if rem >= 1 else set()
@@ -402,11 +442,12 @@ def extract_failure_first_summary(
     redaction_mode: str = "strict",
     path_mode: str = _red.DEFAULT_PATH_MODE,
 ) -> dict[str, Any]:
-    """Failure-first extractor reusing full-stream strict redaction and RC2/RC3 critical detection over the ENTIRE file."""
+    """Failure-first extractor reusing full-stream strict redaction and diagnostic detection over the ENTIRE file."""
     rmode = _red._validate_redaction_mode(redaction_mode)
     safe_p = _check_safe_path(log_path, must_exist=True)
     raw_bytes = safe_p.read_bytes()
     raw_text = raw_bytes.decode("utf-8", errors="replace")
+    norm_raw_bytes = len(raw_text.replace("\r\n", "\n").replace("\r", "\n").encode("utf-8"))
 
     # Run full-stream RC3 redaction BEFORE line classification/slicing (closes multiline secrets R2-P1-23)!
     red_text, red_count = _red._ctx_hook("redact_secrets", _red.redact_secrets)(raw_text, redaction_mode=rmode)
@@ -416,45 +457,72 @@ def extract_failure_first_summary(
     tier1: list[tuple[int, str]] = []
     tier2: list[tuple[int, str]] = []
     for idx, ln in enumerate(lines):
-        if _red.EXIT_RE.search(ln) or _red.ERROR_RE.search(ln) or _red.TRACE_START_RE.search(ln) or "SAFETY_OVERRIDE" in ln:
+        if _is_tier1_diagnostic(ln):
             tier1.append((idx + 1, ln))
         elif idx in prot_set or _FORMULA_OR_SIG_RE.search(ln) or _UNIT_NUM_RE.search(ln):
             tier2.append((idx + 1, ln))
 
     all_critical = sorted({ln_no: txt for ln_no, txt in (tier1 + tier2)}.items())
-    # Allocate budget strictly failure-first: errors/exits NEVER starved by early assignment noise!
     budget = max(1, max_lines)
     chosen_map: dict[int, str] = {}
-    for ln_no, txt in tier1:
-        if len(chosen_map) >= budget:
-            break
-        chosen_map[ln_no] = txt
-    for ln_no, txt in tier2:
-        if len(chosen_map) >= budget:
-            break
-        if ln_no not in chosen_map:
+    if len(lines) <= budget:
+        for idx, ln in enumerate(lines):
+            chosen_map[idx + 1] = ln
+    else:
+        # Allocate budget strictly failure-first: errors/exits/warnings NEVER starved by early noise!
+        for ln_no, txt in tier1:
+            if len(chosen_map) >= budget:
+                break
             chosen_map[ln_no] = txt
+        for ln_no, txt in tier2:
+            if len(chosen_map) >= budget:
+                break
+            if ln_no not in chosen_map:
+                chosen_map[ln_no] = txt
+        if not chosen_map and lines:
+            tail_start = max(1, len(lines) - min(15, budget) + 1)
+            for i in range(tail_start, len(lines) + 1):
+                chosen_map[i] = lines[i - 1]
 
-    critical = [f"L{ln_no}: {chosen_map[ln_no]}" for ln_no in sorted(chosen_map)]
-    if not critical and lines:
-        tail_start = max(1, len(lines) - min(15, budget) + 1)
-        critical = [f"L{i}: {lines[i - 1]}" for i in range(tail_start, len(lines) + 1)]
+    kept_line_nos = sorted(chosen_map)
+    critical = [f"L{ln_no}: {chosen_map[ln_no]}" for ln_no in kept_line_nos]
 
-    omitted_crit = max(0, len(all_critical) - len(chosen_map)) if all_critical else 0
-    ev_status = "INSUFFICIENT_EVIDENCE" if omitted_crit > 0 else "COMPLETE"
+    omitted_lines = max(0, len(lines) - len(kept_line_nos))
+    omitted_crit = sum(1 for ln_no, _ in all_critical if ln_no not in chosen_map)
+    truncated = omitted_lines > 0
+    if omitted_crit > 0:
+        ev_status = "INSUFFICIENT_EVIDENCE"
+    elif truncated:
+        ev_status = "TRUNCATED_PARTIAL"
+    else:
+        ev_status = "COMPLETE"
+
+    disp_path = _red._sanitize_display_path(safe_p, path_mode=path_mode, redaction_mode=rmode)
+    if truncated:
+        critical.append(f"[OMITTED {omitted_lines} lines ({omitted_crit} critical) — inspect full source: {disp_path}]")
+
     raw_byte_len = len(raw_bytes)
     comp_txt = "\n".join(critical)
     comp_bytes = len(comp_txt.encode("utf-8"))
     return {
         "schema_version": "1.1.0",
-        "file": _red._sanitize_display_path(safe_p, path_mode=path_mode, redaction_mode=rmode),
+        "file": disp_path,
         "raw_lines": len(lines),
-        "kept_lines": len(critical),
+        "kept_lines": len(kept_line_nos),
+        "omitted_lines": omitted_lines,
+        "truncated": truncated,
         "total_critical_lines": len(all_critical),
         "omitted_critical_count": omitted_crit,
         "evidence_status": ev_status,
+        "source_pointer": {
+            "file": disp_path,
+            "raw_lines": len(lines),
+            "kept_line_numbers": kept_line_nos,
+            "read_full_source_required": truncated,
+        },
         "redaction_count": red_count,
         "raw_bytes": raw_byte_len,
+        "normalized_raw_bytes": norm_raw_bytes,
         "compact_bytes": comp_bytes,
         "byte_reduction_pct": round(100.0 * (1.0 - comp_bytes / max(1, raw_byte_len)), 2),
         "content": comp_txt,

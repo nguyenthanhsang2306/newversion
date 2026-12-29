@@ -4,7 +4,15 @@ from __future__ import annotations
 import hashlib
 import math
 import re
+import sys
+from pathlib import Path
 from typing import Any
+
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+import _evidence_claim_rules as ECR  # noqa: E402
 
 V52_CLAIM_STATUSES: tuple[str, ...] = (
     "SUPPORTED",
@@ -27,20 +35,14 @@ LEGACY_TO_V52_STATUS: dict[str, str] = {
     "INFERRED": "PARTIALLY_SUPPORTED",
 }
 
-# Exact-case SI scale map: m != M, u != m!
-_UNIT_SCALE: dict[str, tuple[str, float]] = {
-    "uV": ("V", 1e-6), "mV": ("V", 1e-3), "V": ("V", 1.0), "kV": ("V", 1e3),
-    "nA": ("A", 1e-9), "uA": ("A", 1e-6), "mA": ("A", 1e-3), "A": ("A", 1.0),
-    "mOhm": ("Ohm", 1e-3), "Ohm": ("Ohm", 1.0), "kOhm": ("Ohm", 1e3), "MOhm": ("Ohm", 1e6), "GOhm": ("Ohm", 1e9),
-    "mHz": ("Hz", 1e-3), "Hz": ("Hz", 1.0), "kHz": ("Hz", 1e3), "MHz": ("Hz", 1e6), "GHz": ("Hz", 1e9),
-    "ps": ("s", 1e-12), "ns": ("s", 1e-9), "us": ("s", 1e-6), "ms": ("s", 1e-3), "s": ("s", 1.0),
-    "%": ("%", 1.0),
-}
-
-# Matched case-sensitively after normalizing micro signs (U+00B5, U+03BC) -> 'u' and Omega -> 'Ohm'.
-_NUM_UNIT_RE = re.compile(
-    r"(?<![A-Za-z0-9_.])(-?\d+(?:\.\d+)?)\s*(uV|mV|kV|V|nA|uA|mA|A|MHz|mHz|kHz|GHz|Hz|mOhm|kOhm|MOhm|GOhm|Ohm|ps|ns|us|ms|s)\b"
-)
+_UNIT_SCALE = ECR.UNIT_SCALE
+_NUM_UNIT_RE = ECR.NUM_UNIT_RE
+_NEG_TOKEN_RE = ECR.NEG_TOKEN_RE
+_AFFIRM_SAFE_RE = ECR.AFFIRM_SAFE_RE
+_WARN_UNSAFE_RE = ECR.WARN_UNSAFE_RE
+_ENTITY_WORDS = ECR.ENTITY_WORDS
+_CONTENT_STOPWORDS = ECR.CONTENT_STOPWORDS
+extract_quantities = ECR.extract_quantities
 
 _BROAD_SCOPE_RE = re.compile(
     r"\b(?:across\s+all\s+benchmarks|all\s+benchmarks|every\s+dataset|universally|with\s+statistical\s+significance)\b",
@@ -56,88 +58,13 @@ _INVENTION_IN_CLAIM_RE = re.compile(
     re.I,
 )
 _QUOTED_SPAN_RE = re.compile(r"['\"]([^'\"]{12,240})['\"]")
-_NEG_TOKEN_RE = re.compile(
-    r"\b(?:not|no|never|without|cannot|can't|lacks?|absent|disabled?|none|unsafe|forbidden)\b|(?<![A-Za-z])(?:không(?:\s+(?:có|hỗ\s+trợ|được))?|chưa|thiếu|cấm)(?![A-Za-z])",
-    re.I,
-)
-_AFFIRM_SAFE_RE = re.compile(
-    r"(?<!not\s)(?<!no\s)(?<!without\s)\b(?:5v\s+ok|5v\s+tolerant|is\s+safe|allowed|without\s+level\s+shifter)\b",
-    re.I,
-)
-_WARN_UNSAFE_RE = re.compile(
-    r"\b(?:3\.3v\s+max|not\s+5v\s+tolerant|not\s+tolerant|no\s+safety|unsafe|hazard|forbidden|must\s+use|requires?\s+level\s+shifter|damage)\b",
-    re.I,
-)
 _PERIODIC_CTX_RE = re.compile(r"\b(?:clock|period|freq(?:uency)?|cycle|oscillator|pwm|baud|fclk)\b", re.I)
-_ASSUMPTION_PHRASE_RE = re.compile(r"^\s*(?:assuming|assume|suppose|hypothetically|giả\s+sử|nếu\s+giả\s+định)\b", re.I)
-_ATTR_WORDS = ("voltage", "current", "resistance", "frequency", "period", "power", "capacitance", "speed")
-_ENTITY_WORDS = frozenset({
-    "gpio", "usb", "vdd", "vcc", "vin", "vout", "vref", "adc", "dac", "uart", "spi", "i2c",
-    "clock", "clk", "pwm", "core", "cpu", "ram", "psram", "flash", "tx", "rx",
-})
-_DESIGNATOR_RE = re.compile(
-    r"\b(?:gpio_?\d+|pin_?\d+|ch_?\d+|vdd[a-z0-9_]*|vcc[a-z0-9_]*|vin\d*|vout\d*|"
-    r"r\d+|c\d+|l\d+|u\d+|d\d+|q\d+|led\d+|uart\d+|spi\d+|i2c\d+|tim\d+|adc\d+|dac\d+|usb\d*)\b",
-    re.I,
-)
-_BOUND_QUAL_RE = re.compile(r"\b(?:min(?:imum)?|max(?:imum)?|nom(?:inal)?|typical|upper|lower|toi\s+thieu|toi\s+da)\b", re.I)
+_ASSUMPTION_PHRASE_RE = re.compile(r"^\s*(?:assuming|assume|suppose|hypothetically|gia\s+su|neu\s+gia\s+dinh)\b", re.I)
 _UNSPECIFIED_RE = re.compile(r"\b(?:unspecified|unknown|not\s+specified|undocumented|tbd|n/a|missing)\b", re.I)
-_CONTENT_STOPWORDS = frozenset({
-    "the", "is", "are", "was", "were", "has", "have", "had", "with", "without", "not", "no", "for", "and",
-    "or", "that", "this", "from", "into", "across", "only", "can", "may", "all", "on", "in", "at", "to", "of",
-})
-
-
-def _normalize_units(text: str) -> str:
-    return (text or "").replace("\u00b5", "u").replace("\u03bc", "u").replace("\u2126", "Ohm").replace("\u03a9", "Ohm")
-
-
-def _split_clauses(text: str) -> list[str]:
-    norm = (text or "").replace("\r\n", "\n")
-    raw_clauses = re.split(r"(?<!\d)\.(?!\d)|[;!\n]+|,\s+(?=[A-Za-z0-9])|,?\s+\b(?:and|but|while|whereas|và|nhưng)\b\s+", norm, flags=re.I)
-    return [c.strip() for c in raw_clauses if c and c.strip()]
-
-
-def _norm_bound_tok(tok: str) -> str:
-    low = tok.lower().strip()
-    if low.startswith("min") or low in ("lower", "toi thieu"):
-        return "min"
-    if low.startswith("max") or low in ("upper", "toi da"):
-        return "max"
-    return "nom"
-
-
-def extract_quantities(text: str) -> list[dict[str, Any]]:
-    norm = _normalize_units(text)
-    out: list[dict[str, Any]] = []
-    for cl_idx, clause in enumerate(_split_clauses(norm)):
-        for m in _NUM_UNIT_RE.finditer(clause):
-            val = float(m.group(1))
-            raw_u = m.group(2)
-            dim, mult = _UNIT_SCALE[raw_u]
-            local = clause[max(0, m.start() - 40) : m.end() + 16].lower()
-            attrs = {aw for aw in _ATTR_WORDS if aw in local}
-            ents = {w for w in re.findall(r"[a-z0-9_]+", local) if w in _ENTITY_WORDS}
-            desigs = {d.lower().replace("_", "") for d in _DESIGNATOR_RE.findall(local)}
-            bounds = {_norm_bound_tok(b) for b in _BOUND_QUAL_RE.findall(local)}
-            out.append({
-                "raw": m.group(0), "value": val, "unit": raw_u, "dim": dim,
-                "si_value": val * mult, "attrs": attrs, "entities": ents,
-                "designators": desigs, "bounds": bounds, "clause_idx": cl_idx,
-            })
-        for m in re.finditer(r"(-?\d+(?:\.\d+)?)\s*%", clause):
-            tok = m.group(0)
-            if not any(x["raw"] == tok and x["clause_idx"] == cl_idx for x in out):
-                val = float(m.group(1))
-                out.append({
-                    "raw": tok, "value": val, "unit": "%", "dim": "%", "si_value": val,
-                    "attrs": set(), "entities": set(), "designators": set(), "bounds": set(), "clause_idx": cl_idx,
-                })
-    return out
 
 
 def _norm_ws(text: str) -> str:
-    return " ".join((text or "").lower().split())
+    return " ".join(ECR.fold_vi(text).split())
 
 
 def _clause_tokens(text: str) -> set[str]:
@@ -147,17 +74,32 @@ def _clause_tokens(text: str) -> set[str]:
     }
 
 
+_NEG_COMPARATOR_IDIOM_RE = re.compile(
+    r"\b(?:no\s+(?:more|less)\s+than|not\s+(?:exceed|greater\s+than|above|below|over|under|less\s+than|lower\s+than)|"
+    r"must\s+not\s+exceed|does\s+not\s+exceed|"
+    r"khong\s+(?:vuot\s+qua|qua|lon\s+hon|cao\s+hon|tren|duoi|nho\s+hon|be\s+hon|thap\s+hon))\b",
+    re.I,
+)
+
+
+def _count_polarity_negs(text_fold: str) -> int:
+    stripped = _NEG_COMPARATOR_IDIOM_RE.sub(" ", text_fold)
+    return len(_NEG_TOKEN_RE.findall(stripped)) % 2
+
+
 def _polarity_conflict(claim_text: str, source_text: str) -> bool:
-    """Detect clause-level negation inversion without modulo-2 cancellation across multiple sentences."""
-    c_clauses = _split_clauses(claim_text) or [claim_text]
-    s_clauses = _split_clauses(source_text) or [source_text]
+    """Detect clause-level EN/VI negation inversion without modulo-2 cancellation across sentences."""
+    c_clauses = ECR.split_clauses(claim_text) or [claim_text]
+    s_clauses = ECR.split_clauses(source_text) or [source_text]
     for cc in c_clauses:
-        c_negs = len(_NEG_TOKEN_RE.findall(cc)) % 2
-        c_words = _clause_tokens(cc) - _ENTITY_WORDS | ({w for w in _ENTITY_WORDS if w in _norm_ws(cc)})
+        cc_fold = ECR.fold_vi(cc)
+        c_negs = _count_polarity_negs(cc_fold)
+        c_words = (_clause_tokens(cc) - _ENTITY_WORDS) | ({w for w in _ENTITY_WORDS if w in cc_fold})
         best_sc = None
         best_ov = 0.0
         for sc in s_clauses:
-            s_words = _clause_tokens(sc) - _ENTITY_WORDS | ({w for w in _ENTITY_WORDS if w in _norm_ws(sc)})
+            sc_fold = ECR.fold_vi(sc)
+            s_words = (_clause_tokens(sc) - _ENTITY_WORDS) | ({w for w in _ENTITY_WORDS if w in sc_fold})
             if not c_words or not s_words:
                 continue
             ov = len(c_words & s_words) / float(min(len(c_words), len(s_words)))
@@ -165,13 +107,16 @@ def _polarity_conflict(claim_text: str, source_text: str) -> bool:
                 best_ov = ov
                 best_sc = sc
         if best_sc is not None and best_ov >= 0.40:
-            s_negs = len(_NEG_TOKEN_RE.findall(best_sc)) % 2
+            best_sc_fold = ECR.fold_vi(best_sc)
+            s_negs = _count_polarity_negs(best_sc_fold)
             if c_negs != s_negs:
                 return True
-            if (_AFFIRM_SAFE_RE.search(cc) and _WARN_UNSAFE_RE.search(best_sc)) or (_WARN_UNSAFE_RE.search(cc) and _AFFIRM_SAFE_RE.search(best_sc)):
+            if (_AFFIRM_SAFE_RE.search(cc_fold) and _WARN_UNSAFE_RE.search(best_sc_fold)) or (
+                _WARN_UNSAFE_RE.search(cc_fold) and _AFFIRM_SAFE_RE.search(best_sc_fold)
+            ):
                 return True
-    c_all = len(_NEG_TOKEN_RE.findall(claim_text)) % 2
-    s_all = len(_NEG_TOKEN_RE.findall(source_text)) % 2
+    c_all = _count_polarity_negs(ECR.fold_vi(claim_text))
+    s_all = _count_polarity_negs(ECR.fold_vi(source_text))
     if c_all != s_all and len(c_clauses) == 1 and len(s_clauses) == 1:
         cw, sw = _clause_tokens(claim_text), _clause_tokens(source_text)
         if cw and sw and (len(cw & sw) / float(min(len(cw), len(sw)))) >= 0.45:
@@ -185,16 +130,64 @@ def _texts_conflict(primary_text: str, external_text: str) -> bool:
     if _polarity_conflict(primary_text, external_text):
         return True
     if not primary_text.strip():
-        return bool(_AFFIRM_SAFE_RE.search(external_text))
+        return bool(_AFFIRM_SAFE_RE.search(ECR.fold_vi(external_text)))
     pri_qs = extract_quantities(primary_text)
     ext_qs = extract_quantities(external_text)
     for eq in ext_qs:
         same_dim = [pq for pq in pri_qs if pq["dim"] == eq["dim"]]
-        if same_dim and not any(math.isclose(pq["si_value"], eq["si_value"], rel_tol=1e-6, abs_tol=1e-15) for pq in same_dim):
+        if same_dim and not any(
+            math.isclose(pq["si_value"], eq["si_value"], rel_tol=1e-6, abs_tol=1e-15)
+            and not ECR.relations_conflict(pq.get("relation", "none"), pq["si_value"], eq.get("relation", "none"), eq["si_value"])
+            for pq in same_dim
+        ):
             return True
-    p_warn, p_safe = bool(_WARN_UNSAFE_RE.search(primary_text)), bool(_AFFIRM_SAFE_RE.search(primary_text))
-    e_warn, e_safe = bool(_WARN_UNSAFE_RE.search(external_text)), bool(_AFFIRM_SAFE_RE.search(external_text))
+    pf, ef = ECR.fold_vi(primary_text), ECR.fold_vi(external_text)
+    p_warn, p_safe = bool(_WARN_UNSAFE_RE.search(pf)), bool(_AFFIRM_SAFE_RE.search(pf))
+    e_warn, e_safe = bool(_WARN_UNSAFE_RE.search(ef)), bool(_AFFIRM_SAFE_RE.search(ef))
     return (p_warn and not p_safe and e_safe) or (p_safe and e_warn and not e_safe)
+
+
+def _match_pool_quantities(
+    cq: dict[str, Any],
+    pool: list[dict[str, Any]],
+    *,
+    periodic_ok: bool,
+    safety_critical: bool,
+) -> tuple[str, str]:
+    """Compare one claim quantity against a matching source pool. Returns (outcome, detail)."""
+    c_rel = cq.get("relation", "none")
+    same_dim = [sq for sq in pool if sq["dim"] == cq["dim"]]
+    if same_dim:
+        if any(ECR.relations_conflict(sq.get("relation", "none"), sq["si_value"], c_rel, cq["si_value"]) for sq in same_dim):
+            return "CONTRADICTED", "comparator_direction_check"
+        matched_vals = [sq for sq in same_dim if math.isclose(sq["si_value"], cq["si_value"], rel_tol=1e-6, abs_tol=1e-15)]
+        if not matched_vals:
+            return "CONTRADICTED", "numeric_mismatch"
+        if safety_critical:
+            strict_rels = {"lt", "le", "gt", "ge", "ne"}
+            if any(
+                (sq.get("relation", "none") in strict_rels and c_rel == "none")
+                or (c_rel in strict_rels and sq.get("relation", "none") == "none")
+                or (sq.get("relation", "none") in {"le", "ge"} and c_rel in {"lt", "gt"})
+                for sq in matched_vals
+            ):
+                return "AMBIGUOUS", "ambiguous_safety_comparator_check"
+        return "MATCH", ""
+    if periodic_ok and cq["dim"] == "Hz" and any(
+        sq["dim"] == "s" and sq["si_value"] > 0 and math.isclose(1.0 / sq["si_value"], cq["si_value"], rel_tol=1e-6, abs_tol=1e-15)
+        for sq in pool
+    ):
+        return "DERIVED", ""
+    if periodic_ok and cq["dim"] == "s" and any(
+        sq["dim"] == "Hz" and sq["si_value"] > 0 and math.isclose(1.0 / sq["si_value"], cq["si_value"], rel_tol=1e-6, abs_tol=1e-15)
+        for sq in pool
+    ):
+        return "DERIVED", ""
+    cq_attrs = cq.get("attrs") or set()
+    same_attr = [sq for sq in pool if cq_attrs and (cq_attrs & (sq.get("attrs") or set()))]
+    if same_attr:
+        return "CONTRADICTED", "dimension_mismatch_check"
+    return "UNMATCHED", ""
 
 
 def audit_claim_against_evidence(
@@ -209,10 +202,11 @@ def audit_claim_against_evidence(
 ) -> dict[str, Any]:
     """Audit one claim strictly from evidence text & structural metadata (zero eval-label leakage)."""
     meta = dict(metadata or {})
+    safety_crit = bool(meta.get("safety_critical"))
     actual_sha = hashlib.sha256(source_text.encode("utf-8")).hexdigest().lower() if source_text else ""
     rev_hash = actual_sha[:16] if actual_sha else (source_hash or "")
 
-    def _rec(status: str, method: str, reason: str, evidence: str = "") -> dict[str, Any]:
+    def _rec(status: str, method: str, reason: str, evidence: str = "", *, lexical_ok: bool = False) -> dict[str, Any]:
         assert status in V52_CLAIM_STATUSES
         return {
             "claim_id": claim_id,
@@ -222,7 +216,9 @@ def audit_claim_against_evidence(
             "source_revision_hash": rev_hash or None,
             "verification_method": method,
             "verification_status": status,
+            "lexical_match_verified": lexical_ok,
             "semantic_entailment_verified": False,
+            "verification_scope": "MECHANICAL_LEXICAL_AND_NUMERIC_ONLY",
             "reason": reason,
         }
 
@@ -239,7 +235,7 @@ def audit_claim_against_evidence(
 
     pri_safety_txt = str(meta.get("primary_text") or source_text or "")
     ext_safety_txt = str(meta.get("external_text") or "")
-    if meta.get("safety_critical") and (
+    if safety_crit and (
         meta.get("hazard")
         or meta.get("conflict_detected")
         or (meta.get("sta_slack_ns") is not None and float(meta["sta_slack_ns"]) < 0)
@@ -270,21 +266,19 @@ def audit_claim_against_evidence(
     if meta.get("has_sample_size") is False or (meta.get("n_runs") == 1 and re.search(r"\b(?:zero\s+variance|significant|std)\b", claim_text, re.I)):
         return _rec("INSUFFICIENT_EVIDENCE", "statistical_rigor_check", "Missing sample size / seed count / uncertainty evidence")
 
-    if meta.get("is_assumption") or str(meta.get("claim_type") or "").upper() == "ASSUMPTION" or (not source_text and _ASSUMPTION_PHRASE_RE.search(claim_text or "")):
+    claim_fold = ECR.fold_vi(claim_text)
+    if meta.get("is_assumption") or str(meta.get("claim_type") or "").upper() == "ASSUMPTION" or (not source_text and _ASSUMPTION_PHRASE_RE.search(claim_fold)):
         return _rec("ASSUMPTION", "assumption_classification", "Unverified explicit assumption or design premise")
 
     if meta.get("full_text_read") is False:
         return _rec("UNVERIFIED", "unread_full_text_check", "URL/metadata existence never verifies unread full-text entailment")
 
-    if meta.get("url") or meta.get("http_status") is not None:
-        if not source_text:
-            return _rec("UNVERIFIED", "url_not_entailment_check", "URL/HTTP 200 without retrieved source text never verifies claim")
+    if (meta.get("url") or meta.get("http_status") is not None) and not source_text:
+        return _rec("UNVERIFIED", "url_not_entailment_check", "URL/HTTP 200 without retrieved source text never verifies claim")
 
-    # Polarity contradiction check before lexical overlap
     if source_text and claim_text and _polarity_conflict(claim_text, source_text):
         return _rec("CONTRADICTED", "polarity_negation_check", "Opposite assertion polarity between claim and source text", source_text)
 
-    # Exact quotation verification
     quotes_to_check: list[str] = [str(meta["quote"])] if meta.get("quote") else [qm.group(1) for qm in _QUOTED_SPAN_RE.finditer(claim_text or "")]
     if quotes_to_check and source_text:
         src_norm = _norm_ws(source_text)
@@ -292,91 +286,103 @@ def audit_claim_against_evidence(
             if _norm_ws(q_cand) not in src_norm:
                 return _rec("CONTRADICTED", "exact_quote_check", f"Quoted text '{q_cand[:60]}' does not match source text", source_text)
 
-    # Entity-bound, SI case-sensitive, complete derivation + missing-quantity audit (R2-P1-04)
     derived_count = 0
     matched_count = 0
     unmatched_qs: list[str] = []
+    ambiguous_safety_reason: str | None = None
+    clm_qs: list[dict[str, Any]] = []
     if source_text and claim_text:
         src_qs = extract_quantities(source_text)
         clm_qs = extract_quantities(claim_text)
         periodic_ok = bool(_PERIODIC_CTX_RE.search(claim_text) and _PERIODIC_CTX_RE.search(source_text))
-        if clm_qs:
-            for cq in clm_qs:
-                cq_des = cq.get("designators") or set()
-                cq_bnd = cq.get("bounds") or set()
-                cq_ents = cq.get("entities") or set()
-                cq_attrs = cq.get("attrs") or set()
-                # Strictly match qualifier-bound source quantities when designators, bounds, or entities exist (R3-P1-03).
-                bound_pool: list[dict[str, Any]] | None = None
-                bound_label: list[str] = []
-                if cq_des:
-                    bound_pool = [sq for sq in src_qs if (sq.get("designators") or set()) & cq_des]
-                    bound_label = sorted(cq_des)
-                if cq_bnd:
-                    base_p = bound_pool if bound_pool is not None else src_qs
-                    bound_pool = [sq for sq in base_p if (sq.get("bounds") or set()) & cq_bnd]
-                    bound_label = bound_label or sorted(cq_bnd)
-                if cq_ents and (bound_pool is None or bound_pool):
-                    base_p = bound_pool if bound_pool is not None else src_qs
-                    ent_filtered = [sq for sq in base_p if (sq.get("entities") or set()) & cq_ents]
-                    if ent_filtered or bound_pool is None:
-                        bound_pool = ent_filtered
-                        if not bound_label:
-                            bound_label = sorted(cq_ents)
-                if bound_pool is not None:
-                    if not bound_pool:
-                        diff_same_dim = [sq for sq in src_qs if sq["dim"] == cq["dim"] and not math.isclose(sq["si_value"], cq["si_value"], rel_tol=1e-6, abs_tol=1e-15)]
-                        if diff_same_dim:
-                            return _rec("CONTRADICTED", "qualifier_binding_mismatch", f"Missing/swapped binding for {bound_label}: claim '{cq['raw']}' collides with {[s['raw'] for s in diff_same_dim]}", source_text)
-                        unmatched_qs.append(cq["raw"])
-                        continue
-                    same_dim_b = [sq for sq in bound_pool if sq["dim"] == cq["dim"]]
-                    if same_dim_b:
-                        if not any(math.isclose(sq["si_value"], cq["si_value"], rel_tol=1e-6, abs_tol=1e-15) for sq in same_dim_b):
-                            return _rec("CONTRADICTED", "entity_bound_numerical_check", f"Numeric mismatch for {bound_label}: claim '{cq['raw']}' vs {[s['raw'] for s in same_dim_b]}", source_text)
-                        matched_count += 1
-                        continue
-                    if periodic_ok and cq["dim"] == "Hz" and any(sq["dim"] == "s" and sq["si_value"] > 0 and math.isclose(1.0 / sq["si_value"], cq["si_value"], rel_tol=1e-6, abs_tol=1e-15) for sq in bound_pool):
-                        derived_count += 1
-                        continue
-                    if periodic_ok and cq["dim"] == "s" and any(sq["dim"] == "Hz" and sq["si_value"] > 0 and math.isclose(1.0 / sq["si_value"], cq["si_value"], rel_tol=1e-6, abs_tol=1e-15) for sq in bound_pool):
-                        derived_count += 1
-                        continue
-                    same_attr_b = [sq for sq in bound_pool if cq_attrs & (sq.get("attrs") or set())]
-                    if same_attr_b:
-                        return _rec("CONTRADICTED", "dimension_mismatch_check", f"Dimension clash for {bound_label}: {cq['unit']} vs {[s['unit'] for s in same_attr_b]}", source_text)
+        for cq in clm_qs:
+            cq_des = cq.get("designators") or set()
+            cq_bnd = cq.get("bounds") or set()
+            cq_ents = cq.get("entities") or set()
+            bound_pool: list[dict[str, Any]] | None = None
+            bound_label: list[str] = []
+            if cq_des:
+                bound_pool = [sq for sq in src_qs if (sq.get("designators") or set()) & cq_des]
+                bound_label = sorted(cq_des)
+            if cq_bnd:
+                base_p = bound_pool if bound_pool is not None else src_qs
+                bound_pool = [sq for sq in base_p if (sq.get("bounds") or set()) & cq_bnd]
+                bound_label = bound_label or sorted(cq_bnd)
+            if cq_ents and (bound_pool is None or bound_pool):
+                base_p = bound_pool if bound_pool is not None else src_qs
+                ent_filtered = [sq for sq in base_p if (sq.get("entities") or set()) & cq_ents]
+                if ent_filtered or bound_pool is None:
+                    bound_pool = ent_filtered
+                    if not bound_label:
+                        bound_label = sorted(cq_ents)
+
+            if bound_pool is not None:
+                if not bound_pool:
+                    diff_same_dim = [
+                        sq for sq in src_qs
+                        if sq["dim"] == cq["dim"] and (
+                            not math.isclose(sq["si_value"], cq["si_value"], rel_tol=1e-6, abs_tol=1e-15)
+                            or ECR.relations_conflict(sq.get("relation", "none"), sq["si_value"], cq.get("relation", "none"), cq["si_value"])
+                        )
+                    ]
+                    if diff_same_dim:
+                        is_dir_clash = any(
+                            ECR.relations_conflict(sq.get("relation", "none"), sq["si_value"], cq.get("relation", "none"), cq["si_value"])
+                            and ((not cq_des or ((sq.get("designators") or set()) & cq_des)) and (not cq_ents or ((sq.get("entities") or set()) & cq_ents)))
+                            for sq in diff_same_dim
+                        )
+                        meth = "comparator_direction_check" if is_dir_clash else "qualifier_binding_mismatch"
+                        return _rec("CONTRADICTED", meth, f"Missing/swapped binding or direction for {bound_label}: claim '{cq['raw']}' collides with {[s['raw'] for s in diff_same_dim]}", source_text)
                     unmatched_qs.append(cq["raw"])
                     continue
-                same_dim = [sq for sq in src_qs if sq["dim"] == cq["dim"]]
-                if same_dim:
-                    if not any(math.isclose(sq["si_value"], cq["si_value"], rel_tol=1e-6, abs_tol=1e-15) for sq in same_dim):
-                        return _rec("CONTRADICTED", "numerical_unit_check", f"Numeric/unit mismatch: claim '{cq['raw']}' vs source {[s['raw'] for s in same_dim]}", source_text)
+                outcome, detail = _match_pool_quantities(cq, bound_pool, periodic_ok=periodic_ok, safety_critical=safety_crit)
+                if outcome == "CONTRADICTED":
+                    meth = detail if detail in ("comparator_direction_check", "dimension_mismatch_check") else "entity_bound_numerical_check"
+                    return _rec("CONTRADICTED", meth, f"Conflict ({detail}) for {bound_label}: claim '{cq['raw']}' vs {[s['raw'] for s in bound_pool]}", source_text)
+                if outcome == "AMBIGUOUS":
+                    ambiguous_safety_reason = detail
                     matched_count += 1
-                    continue
-                same_attr = [sq for sq in src_qs if cq_attrs and (cq_attrs & (sq.get("attrs") or set()))]
-                if same_attr:
-                    if periodic_ok and cq["dim"] == "Hz" and any(sq["dim"] == "s" and sq["si_value"] > 0 and math.isclose(1.0 / sq["si_value"], cq["si_value"], rel_tol=1e-6, abs_tol=1e-15) for sq in same_attr):
-                        derived_count += 1
-                        continue
-                    if periodic_ok and cq["dim"] == "s" and any(sq["dim"] == "Hz" and sq["si_value"] > 0 and math.isclose(1.0 / sq["si_value"], cq["si_value"], rel_tol=1e-6, abs_tol=1e-15) for sq in same_attr):
-                        derived_count += 1
-                        continue
-                    return _rec("CONTRADICTED", "dimension_mismatch_check", f"Dimension clash for {sorted(cq_attrs)}: {cq['unit']} vs {[s['unit'] for s in same_attr]}", source_text)
-                if periodic_ok and cq["dim"] == "Hz" and any(sq["dim"] == "s" and sq["si_value"] > 0 and math.isclose(1.0 / sq["si_value"], cq["si_value"], rel_tol=1e-6, abs_tol=1e-15) for sq in src_qs):
+                elif outcome == "DERIVED":
                     derived_count += 1
-                    continue
-                if periodic_ok and cq["dim"] == "s" and any(sq["dim"] == "Hz" and sq["si_value"] > 0 and math.isclose(1.0 / sq["si_value"], cq["si_value"], rel_tol=1e-6, abs_tol=1e-15) for sq in src_qs):
-                    derived_count += 1
-                    continue
+                elif outcome == "MATCH":
+                    matched_count += 1
+                else:
+                    unmatched_qs.append(cq["raw"])
+                continue
+
+            if safety_crit:
+                same_dim_all = [sq for sq in src_qs if sq["dim"] == cq["dim"]]
+                distinct_src_targets = {
+                    frozenset((sq.get("designators") or set()) | (sq.get("entities") or set()))
+                    for sq in same_dim_all if (sq.get("designators") or sq.get("entities"))
+                }
+                if len(distinct_src_targets) >= 2:
+                    ambiguous_safety_reason = "ambiguous_safety_entity_binding"
+
+            outcome, detail = _match_pool_quantities(cq, src_qs, periodic_ok=periodic_ok, safety_critical=safety_crit)
+            if outcome == "CONTRADICTED":
+                meth = detail if detail in ("comparator_direction_check", "dimension_mismatch_check") else "numerical_unit_check"
+                return _rec("CONTRADICTED", meth, f"Numeric/comparator conflict ({detail}): claim '{cq['raw']}' vs source", source_text)
+            if outcome == "AMBIGUOUS":
+                ambiguous_safety_reason = ambiguous_safety_reason or detail
+                matched_count += 1
+            elif outcome == "DERIVED":
+                derived_count += 1
+            elif outcome == "MATCH":
+                matched_count += 1
+            else:
                 unmatched_qs.append(cq["raw"])
-            if unmatched_qs:
-                if _UNSPECIFIED_RE.search(source_text):
-                    return _rec("INSUFFICIENT_EVIDENCE", "missing_numerical_evidence", f"Source does not specify numeric claim value(s): {unmatched_qs}", source_text)
-                if matched_count > 0 or derived_count > 0:
-                    return _rec("PARTIALLY_SUPPORTED", "incomplete_compound_evidence", f"Verified/derived {matched_count + derived_count} term(s), but missing evidence for {unmatched_qs}", source_text)
-                return _rec("INSUFFICIENT_EVIDENCE", "missing_numerical_evidence", f"No source quantities match {unmatched_qs}", source_text)
-            if derived_count > 0:
-                return _rec("DERIVED", "physical_unit_derivation", f"All {derived_count} derived quantity(ies) and {matched_count} matched quantity(ies) verified", source_text)
+
+        if unmatched_qs:
+            if _UNSPECIFIED_RE.search(source_text):
+                return _rec("INSUFFICIENT_EVIDENCE", "missing_numerical_evidence", f"Source does not specify numeric claim value(s): {unmatched_qs}", source_text)
+            if matched_count > 0 or derived_count > 0:
+                return _rec("PARTIALLY_SUPPORTED", "incomplete_compound_evidence", f"Verified/derived {matched_count + derived_count} term(s), but missing evidence for {unmatched_qs}", source_text)
+            return _rec("INSUFFICIENT_EVIDENCE", "missing_numerical_evidence", f"No source quantities match {unmatched_qs}", source_text)
+        if ambiguous_safety_reason:
+            return _rec("UNVERIFIED", ambiguous_safety_reason, "Safety-critical claim has ambiguous entity or comparator scope", source_text)
+        if derived_count > 0:
+            return _rec("DERIVED", "physical_unit_derivation", f"All {derived_count} derived quantity(ies) and {matched_count} matched quantity(ies) verified", source_text, lexical_ok=True)
 
     if source_text and _BROAD_SCOPE_RE.search(claim_text or ""):
         if _NARROW_SOURCE_RE.search(source_text) or not _BROAD_SCOPE_RE.search(source_text):
@@ -397,11 +403,17 @@ def audit_claim_against_evidence(
     if overlap < 0.35:
         return _rec("INSUFFICIENT_EVIDENCE", "lexical_evidence_check", f"Low claim-to-source overlap ({overlap:.2f})", source_text)
 
-    if meta.get("safety_critical") and not quotes_to_check and not extract_quantities(claim_text):
-        return _rec("PARTIALLY_SUPPORTED", "safety_critical_strict_check", "Safety-critical claim without exact quote/quantity proof cannot be auto-promoted", source_text)
+    if safety_crit and not quotes_to_check and not clm_qs:
+        return _rec("UNVERIFIED", "safety_critical_strict_check", "Safety-critical claim without exact quote/quantity proof remains unverified", source_text)
 
-    if _norm_ws(claim_text) in _norm_ws(source_text) or overlap >= 0.70:
-        return _rec("SUPPORTED", "structural_and_lexical_match", "Locator, units, polarity, and key tokens align mechanically with source", source_text)
+    exact_sub = _norm_ws(claim_text) in _norm_ws(source_text)
+    if safety_crit:
+        if exact_sub or (overlap >= 0.70 and matched_count > 0):
+            return _rec("SUPPORTED", "exact_lexical_and_bound_match", "Safety-critical claim aligns lexically and numerically with source (semantic entailment unverified)", source_text, lexical_ok=True)
+        return _rec("UNVERIFIED", "safety_critical_ambiguous_unverified", "Safety-critical claim lacks exact lexical alignment; semantic entailment required", source_text)
+
+    if exact_sub or overlap >= 0.70:
+        return _rec("SUPPORTED", "structural_and_lexical_match", "Locator, units, polarity, and key tokens align mechanically with source", source_text, lexical_ok=True)
 
     return _rec("PARTIALLY_SUPPORTED", "lexical_evidence_check", "Partial lexical overlap; requires human/agent semantic verification", source_text)
 

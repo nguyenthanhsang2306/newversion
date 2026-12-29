@@ -1,5 +1,17 @@
 # Changelog
 
+## `V5.2.0` — Audit Closure (`2026-12-29`, nhánh `fix/v5.2.0-audit-closure` từ `80be2b3d`, nền `V5.1.1-Hardened` `d9561faa`)
+
+- **An toàn hậu kiểm toán độc lập trên `80be2b3d`:**
+  - `P1-03` (`skills/domain-skill-builder/scripts/{_evidence_claim_rules.py,_evidence_claim_audit.py}`): Bổ sung chuẩn hóa tiếng Việt có dấu, tách định danh chân/kênh/`respectively`/`lần lượt`, đối chiếu chiều so sánh (`<=` vs `>`, `below` vs `above`) & phủ định Việt–Anh, tách `lexical_match_verified` khỏi `semantic_entailment_verified=False`, giữ `UNVERIFIED` cho claim an toàn mơ hồ.
+  - `P1-04` (`skills/embedded-bringup/scripts/hardware_evidence.py`): Phân tách chuỗi shell đa lệnh, gỡ vỏ wrapper (`env`, `sudo`, `bash -c`, `python -m`), chặn `--target flash-board`, `--upload=true`, `-tupload`, và không gắn `SAFE_OFFLINE_ONLY` cho biến thể upload/target tùy biến (`HARDWARE_NOT_TESTED`).
+  - `P1-05` & Router (`tools/{_router_rules.py,skill_router.py}`): Phân biệt phủ định `"đừng"` có dấu khỏi `"dùng"` trong `mutation_is_guarded_before`, tách vế phủ định trước dấu phẩy, giới hạn khớp slug định dạng `pdf`/`docx`/`pptx`/`xlsx`, nâng độ chính xác định tuyến `dev` lên `100.0%` (`34/34`), `exposed_holdout_v1` `73.33%` (`11/15`, false activation `0.0%` `0/12`) và `confirmation_holdout_v2` `92.31%` (`12/13`).
+  - `P1-13` (`skills/token-budget-guard/scripts/_ctx_adaptive.py`): Bảo toàn timing violation/WNS âm/linker/brownout/cảnh báo Việt–Anh ở mọi vị trí (LF & CRLF), công bố `omitted_lines`/`omitted_critical_count`/`source_pointer`, không gắn `COMPLETE` khi cắt cụt.
+  - `P2-02` (`skills/math-engineering-verification/scripts/verify_math.py`): Cân bằng hàng lũy thừa 2 (`frexp`/`ldexp`) giải chính xác `x*I` từ `1e-200` tới `1e200` với `cond_est=1.0`, trả `SINGULAR`/`NUMERICAL_LIMIT` rõ ràng.
+- **Đo lường & bộ chấm (`tools/grade_live_pilot.py`, `tools/{_v52_bench_academic.py,_v52_bench_academic_dyn.py,_v52_bench_retrieval.py,_v52_bench_grader.py,run_v52_benchmark.py}`, `tests/test_v52_closure_audit.py`):**
+  - Đóng gói bộ chấm kết luận `grade_live_pilot.py` chống `6/6` phản ví dụ ngụy tạo, bỏ comment RTL, đánh dấu `REVIEW_REQUIRED` khi tự mâu thuẫn (`36` lượt gốc: `A 33.33%`, `B 100.0%`, `C 100.0%`).
+  - Thay công thức cứng academic bằng phân tích AST & 2 phương pháp số (Simpson + Gauss-Legendre 4 điểm), sửa định tuyến `V52-DOC-002` / `TOK-008` / `RND-029`, chuẩn hóa cảnh báo `V52-RET-008` / `CNF-028`, bỏ hằng `has_crit=True`, chuẩn hóa byte LF == CRLF (`214 B` giữ đủ critical & thông điệp cắt cụt, V5.2 `99.71%` dev / `99.89%` cnf_v2), và tách `6` dòng đổi do bộ chấm với `5` dòng đổi do sửa công cụ trên `230` ca (`169 pass / 8 fail / 53 missing`, `0 losses`).
+
 ## `V5.2.0` — Effectiveness & Verification Post-R3 Candidate (`2026-12-29`, nâng cấp trên nền `V5.1.1-Hardened` `d9561faa`)
 
 - **Giữ nguyên danh mục & tương thích ngược:** Bảo toàn **34 skills** (`27` `MIT-Custom` + `7` `Apache-2.0` giữ nguyên byte-for-byte), **25 canonical presets**, **14 aliases**, **11 legacy presets**, `AGENTS.md` (`1,524 B`), và `50/50 x 3` Office common parity (`tools/office_common/`).
