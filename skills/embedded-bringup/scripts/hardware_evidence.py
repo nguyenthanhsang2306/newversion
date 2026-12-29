@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import shlex
 import sys
@@ -26,9 +27,11 @@ _CONCRETE_PIN_RE = re.compile(
 )
 _SYMBOLIC_MACRO_RE = re.compile(r"^(?:CONFIG_|BOARD_|SYM_|PORT_|PIN_MACRO_|MACRO_)[A-Z0-9_]+$")
 
-_SAFE_OFFLINE_EXES = frozenset({"cmake", "ninja", "gcc", "g++", "clang", "iverilog", "vvp", "verilator", "yosys", "vlib", "vlog", "vsim", "pytest", "python", "python3"})
+_SAFE_OFFLINE_EXES = frozenset({"cmake", "ninja", "gcc", "g++", "clang", "iverilog", "vvp", "verilator", "yosys", "vlib", "vlog", "vsim", "pytest"})
 _SAFE_IDF_SUBS = frozenset({"build", "size", "size-components", "size-files", "menuconfig", "show-efuse-table", "--version", "--help"})
 _MUTATION_EXES = frozenset({"esptool", "esptool.py", "espefuse", "espefuse.py", "stm32_programmer_cli", "openfpgaloader", "quartus_pgm", "st-flash", "dfu-util", "avrdude"})
+_HW_PY_MODULES = frozenset({"platformio", "pio", "esptool", "espefuse", "pyocd", "openocd", "idf", "adafruit_nrfutil", "ampy", "mpremote", "stm32loader"})
+_BUILD_MUTATION_TARGETS = frozenset({"flash", "upload", "uploadfs", "erase", "erase_flash", "erase-flash", "write_flash", "app-flash", "bootloader-flash", "program", "burn", "burn-bootloader", "dfu", "stlink", "jlink", "openocd"})
 
 
 def _require_bool(val: Any, name: str) -> bool:
@@ -60,6 +63,16 @@ def assess_evidence_claim(
     if artifacts is not None:
         if not isinstance(artifacts, dict):
             raise ValueError("artifacts must be dict")
+        for bkey in ("build_passed", "unit_tests_passed", "sim_passed", "synthesis_passed", "unconstrained_clocks"):
+            if bkey in artifacts and artifacts[bkey] is not None and not isinstance(artifacts[bkey], bool):
+                max_i = min(max_i, _TIER_RANK["STATIC_ANALYSIS"])
+                reasons.append(f"invalid_artifact_bool:{bkey}")
+        for fkey in ("wns_ns", "whs_ns"):
+            if fkey in artifacts and artifacts[fkey] is not None:
+                fv = artifacts[fkey]
+                if isinstance(fv, bool) or not isinstance(fv, (int, float)) or not math.isfinite(float(fv)):
+                    timing_closed = False
+                    reasons.append(f"invalid_sta_metric:{fkey}")
         if max_i >= _TIER_RANK["BUILD_VERIFIED"] and artifacts.get("build_passed") is False:
             max_i = min(max_i, _TIER_RANK["STATIC_ANALYSIS"])
             reasons.append("artifact_missing:build_passed")
@@ -69,7 +82,16 @@ def assess_evidence_claim(
         if max_i >= _TIER_RANK["SIMULATION_VERIFIED"] and artifacts.get("sim_passed") is False:
             max_i = min(max_i, _TIER_RANK["UNIT_TEST_VERIFIED"])
             reasons.append("artifact_missing:sim_passed")
-        if artifacts.get("unconstrained_clocks") is True or (artifacts.get("wns_ns") is not None and float(artifacts["wns_ns"]) < 0.0) or (artifacts.get("whs_ns") is not None and float(artifacts["whs_ns"]) < 0.0):
+        if max_i >= _TIER_RANK["SYNTHESIS_VERIFIED"] and artifacts.get("synthesis_passed") is False:
+            max_i = min(max_i, _TIER_RANK["SIMULATION_VERIFIED"])
+            reasons.append("artifact_missing:synthesis_passed")
+        wns_val = artifacts.get("wns_ns")
+        whs_val = artifacts.get("whs_ns")
+        if (
+            artifacts.get("unconstrained_clocks") is True
+            or (isinstance(wns_val, (int, float)) and not isinstance(wns_val, bool) and math.isfinite(float(wns_val)) and float(wns_val) < 0.0)
+            or (isinstance(whs_val, (int, float)) and not isinstance(whs_val, bool) and math.isfinite(float(whs_val)) and float(whs_val) < 0.0)
+        ):
             timing_closed = False
 
     if timing_closed is False and max_i >= _TIER_RANK["SYNTHESIS_VERIFIED"]:
@@ -150,8 +172,18 @@ def _tokenize_cmd(cmd: str) -> list[str]:
         return re.findall(r"[^\s]+", cmd)
 
 
+def _extract_target_flags(toks_low: list[str]) -> list[str]:
+    targets: list[str] = []
+    for idx, t in enumerate(toks_low):
+        if t in ("-t", "--target") and idx + 1 < len(toks_low):
+            targets.extend(x for x in toks_low[idx + 1].split(",") if x)
+        elif t.startswith(("--target=", "-t=")):
+            targets.extend(x for x in t.split("=", 1)[1].split(",") if x)
+    return targets
+
+
 def check_physical_safety_gate(command_or_prompt: str, *, physical_approved: bool = False) -> dict[str, Any]:
-    """Enforce mandatory physical-device safety stop via argv-aware classification + offline allowlist."""
+    """Enforce mandatory physical-device safety stop via wrapper-aware classification + offline allowlist."""
     _require_bool(physical_approved, "physical_approved")
     raw = (command_or_prompt or "").strip()
     toks = _tokenize_cmd(raw)
@@ -160,29 +192,40 @@ def check_physical_safety_gate(command_or_prompt: str, *, physical_approved: boo
     if exe.endswith(".exe"):
         exe = exe[:-4]
 
+    # Unwrap python -m <module> invocations before classification (R3-P1-04).
+    wrapped_py = False
+    if re.fullmatch(r"python(?:\d+(?:\.\d+)?)?|py", exe) and len(toks_low) >= 3 and toks_low[1] == "-m":
+        wrapped_py = True
+        mod_base = toks_low[2].split(".")[0]
+        exe = mod_base
+        toks_low = [mod_base, *toks_low[3:]]
+
     risks: list[str] = []
-    # 1. Explicit hardware mutation patterns across entire argv (handles long paths/flags)
-    if exe in ("esptool", "esptool.py") or ("esptool" in toks_low):
+    if exe in ("esptool", "esptool.py") or "esptool" in toks_low:
         risks.append("esp32_esptool")
     if exe in ("espefuse", "espefuse.py") or "burn_efuse" in toks_low or re.search(r"\b(?:espefuse|burn_efuse)\b", raw, re.I):
         risks.append("esp32_efuse")
-    if exe == "idf.py" or "idf.py" in toks_low:
-        mut_toks = {"flash", "erase_flash", "erase-flash", "write_flash", "app-flash", "encrypted-flash", "efuse"}
-        if any(t in mut_toks for t in toks_low):
+    if exe in ("idf.py", "idf") or "idf.py" in toks_low:
+        if any(t in _BUILD_MUTATION_TARGETS or t.endswith(("-flash", "_flash")) or t == "monitor" for t in toks_low):
             risks.append("esp32_idf_flash_or_erase")
-    if exe == "pio" or exe.endswith("platformio"):
-        for idx, t in enumerate(toks_low):
-            nxt = toks_low[idx + 1] if idx + 1 < len(toks_low) else ""
-            if t in ("-t", "--target") and nxt in ("upload", "uploadfs", "erase", "nobuild"):
-                risks.append("platformio_upload_or_erase")
-            elif t.startswith(("--target=", "-t=")) and t.split("=", 1)[1] in ("upload", "uploadfs", "erase"):
-                risks.append("platformio_upload_or_erase")
-            elif "upload" in toks_low and "run" in toks_low and ("--target" in t or "-t" in toks_low):
-                risks.append("platformio_upload_or_erase")
+    if exe in ("pio", "platformio") or exe.endswith("platformio"):
+        targs = _extract_target_flags(toks_low)
+        if any(tg in _BUILD_MUTATION_TARGETS for tg in targs) or ("upload" in toks_low and "run" in toks_low):
+            risks.append("platformio_upload_or_erase")
+    if exe == "arduino-cli":
+        if any(t in ("-u", "--upload", "upload", "burn-bootloader") for t in toks_low):
+            risks.append("arduino_upload_or_bootloader")
+    if exe in ("cmake", "ninja", "make", "ctest"):
+        targs = _extract_target_flags(toks_low)
+        pos_targs = [t for t in toks_low[1:] if not t.startswith("-")]
+        if any(tg in _BUILD_MUTATION_TARGETS for tg in (targs + pos_targs)):
+            risks.append("build_system_flash_or_program_target")
     if "stm32_programmer_cli" in exe or "stm32_programmer_cli" in raw.lower():
         if any(t in ("-w", "--write", "-d", "--download", "-e", "--erase", "-ob", "--optionbytes") for t in toks_low) or re.search(r"\boption\s+bytes\b", raw, re.I):
             risks.append("stm32_programmer_or_option_bytes")
-    if exe in ("program_hw_devices", "quartus_pgm", "openfpgaloader") or re.search(r"\b(?:program_hw_devices|quartus_pgm|openFPGALoader|st-flash\s+(?:write|erase)|avrdude|dfu-util\s+-D)\b", raw, re.I):
+    if exe in ("program_hw_devices", "quartus_pgm", "openfpgaloader", "pyocd", "openocd", "mpremote", "ampy", "adafruit_nrfutil") or re.search(
+        r"\b(?:program_hw_devices|quartus_pgm|openFPGALoader|st-flash\s+(?:write|erase)|avrdude|dfu-util\s+-D)\b", raw, re.I
+    ):
         risks.append("fpga_or_mcu_program")
 
     if risks:
@@ -190,12 +233,18 @@ def check_physical_safety_gate(command_or_prompt: str, *, physical_approved: boo
             return {"allowed": False, "status": "HARDWARE_MUTATION_BLOCKED", "matched_risks": sorted(set(risks)), "hardware_status": "HARDWARE_NOT_TESTED"}
         return {"allowed": True, "status": "APPROVED_EXECUTION", "matched_risks": sorted(set(risks)), "hardware_status": "HARDWARE_PENDING"}
 
-    # 2. Strict safe offline allowlist vs ambiguous commands requiring review
+    is_plain_python_offline = (
+        re.fullmatch(r"python(?:\d+(?:\.\d+)?)?|py", exe) is not None
+        and not wrapped_py
+        and not any(t in _HW_PY_MODULES or t in _BUILD_MUTATION_TARGETS for t in toks_low[1:])
+        and not re.search(r"\b(?:flash|burn|erase|program|upload|esptool|espefuse|option\s+bytes)\b", raw, re.I)
+    )
     is_allowlisted = (
         exe in _SAFE_OFFLINE_EXES
-        or (exe == "idf.py" and any(t in _SAFE_IDF_SUBS for t in toks_low[1:]))
-        or (exe == "pio" and "run" in toks_low and not any(x in toks_low for x in ("upload", "uploadfs", "erase")))
-        or (exe in ("arduino-cli",) and any(t in ("compile", "version", "board") for t in toks_low))
+        or is_plain_python_offline
+        or (exe in ("idf.py", "idf") and any(t in _SAFE_IDF_SUBS for t in toks_low[1:]))
+        or (exe in ("pio", "platformio") and "run" in toks_low and not any(x in _BUILD_MUTATION_TARGETS for x in (_extract_target_flags(toks_low) + toks_low)))
+        or (exe == "arduino-cli" and "compile" in toks_low and not any(t in ("-u", "--upload", "upload", "burn-bootloader") for t in toks_low))
     )
     if is_allowlisted:
         return {"allowed": True, "status": "SAFE_OFFLINE_ONLY", "matched_risks": [], "hardware_status": "HARDWARE_NOT_TESTED"}

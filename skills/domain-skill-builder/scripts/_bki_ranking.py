@@ -620,7 +620,12 @@ def _finalize_search_response(
             or "SAFETY_OVERRIDE_REQUIRED" in str(w.get("warning") or "")
             for w in safety_warnings
         ),
-        "operation_allowed": bool(safety_status["verified"] and not safety_warnings),
+        "operation_allowed": bool(
+            safety_status["verified"]
+            and not safety_warnings
+            and ans == "ANSWERABLE"
+            and len(sliced) > 0
+        ),
         "count": len(sliced),
         "results": sliced,
     }

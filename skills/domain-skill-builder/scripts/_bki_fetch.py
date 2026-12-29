@@ -135,6 +135,9 @@ def fetch_chunk(
                 row = conn.execute("SELECT * FROM chunks WHERE chunk_id = ?", (chunk_id,)).fetchone()
                 if (not has_idx) or idx_hash_matched_sqlite:
                     if row is None:
+                        pre_drifts = _bqe.detect_kb_artifact_drift(kb_dir, indexed_kb_artifacts)
+                        if pre_drifts:
+                            raise ValueError(f"INDEX_REBUILD_REQUIRED: KB markdown/claims changed or snapshot missing ({', '.join(pre_drifts[:4])}); run 'build'")
                         return {"status": "NOT_FOUND", "index_generation_id": actual_gen, "chunk_id": chunk_id}
                     target_chunk = _sqlite_row_to_chunk(row)
                 else:
@@ -167,6 +170,9 @@ def fetch_chunk(
                 target_chunk = c
                 break
         if target_chunk is None:
+            pre_drifts = _bqe.detect_kb_artifact_drift(kb_dir, indexed_kb_artifacts)
+            if pre_drifts:
+                raise ValueError(f"INDEX_REBUILD_REQUIRED: KB markdown/claims changed or snapshot missing ({', '.join(pre_drifts[:4])}); run 'build'")
             return {"status": "NOT_FOUND", "index_generation_id": actual_gen, "chunk_id": chunk_id}
 
     if db_row_check is not None and target_chunk.get("content_sha256") and db_row_check["content_sha256"]:

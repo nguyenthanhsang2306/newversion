@@ -123,6 +123,10 @@ def _heading_entry_digest(
     env_hash: str,
     total_sections: int,
     sections: list[dict[str, Any]],
+    *,
+    truncated: bool,
+    omitted_critical_count: int,
+    evidence_status: str,
 ) -> str:
     return hashlib.sha256(
         json.dumps(
@@ -133,6 +137,9 @@ def _heading_entry_digest(
                 "src": src_sha,
                 "env": env_hash,
                 "tot": total_sections,
+                "trunc": truncated,
+                "omit": omitted_critical_count,
+                "ev": evidence_status,
                 "sec": sections,
             },
             sort_keys=True,
@@ -153,7 +160,17 @@ def _validate_heading_cache_entry(
         return None
     tot = ent.get("total_sections")
     secs = ent.get("sections")
+    trunc = ent.get("truncated")
+    omit = ent.get("omitted_critical_count")
+    ev_st = ent.get("evidence_status")
     if type(tot) is not int or tot < 0 or not isinstance(secs, list):
+        return None
+    if not isinstance(trunc, bool) or type(omit) is not int or omit < 0:
+        return None
+    if ev_st not in ("COMPLETE", "INSUFFICIENT_EVIDENCE"):
+        return None
+    expected_ev = "INSUFFICIENT_EVIDENCE" if omit > 0 else "COMPLETE"
+    if ev_st != expected_ev:
         return None
     for s in secs:
         if not isinstance(s, dict):
@@ -164,7 +181,10 @@ def _validate_heading_cache_entry(
             return None
         if not isinstance(s["heading"], str) or not isinstance(s["content"], str) or not isinstance(s["truncated"], bool):
             return None
-    if ent.get("entry_sha256") != _heading_entry_digest(cache_key, src_sha, env_hash, tot, secs):
+    if ent.get("entry_sha256") != _heading_entry_digest(
+        cache_key, src_sha, env_hash, tot, secs,
+        truncated=trunc, omitted_critical_count=omit, evidence_status=ev_st,
+    ):
         return None
     return ent
 
@@ -354,7 +374,10 @@ def read_headings_selective(
             "truncated": any_truncated,
             "omitted_critical_count": omitted_critical,
             "evidence_status": ev_status,
-            "entry_sha256": _heading_entry_digest(cache_key, src_sha, env_hash, len(sections), chosen),
+            "entry_sha256": _heading_entry_digest(
+                cache_key, src_sha, env_hash, len(sections), chosen,
+                truncated=any_truncated, omitted_critical_count=omitted_critical, evidence_status=ev_status,
+            ),
             "sections": chosen,
         }
         payload = (json.dumps({"schema_version": "2.0.0", "cache_kind": _HEADING_CACHE_KIND, "entries": existing}, indent=2, ensure_ascii=False) + "\n").encode("utf-8")

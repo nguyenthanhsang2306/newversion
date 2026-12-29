@@ -52,7 +52,7 @@ jobs:
           RELEASE_INTEGRITY_SCOPE: "dev_workspace"
         run: python -B -m unittest discover -s tests -p "test_*.py" -v
 
-      - name: Verify Office parity, skill budget, metadata checksums, eval locks, and offline engineering fixtures
+      - name: Verify Office parity, skill budget, metadata checksums, eval locks, and routing
         env:
           PYTHONDONTWRITEBYTECODE: "1"
           RELEASE_INTEGRITY_SCOPE: "dev_workspace"
@@ -62,7 +62,13 @@ jobs:
           python -B tools/update_release_metadata.py --check
           python -B tools/verify_eval_locks.py --require-v52
           python -B tools/skill_router.py --prompt "Review STM32 DMA configuration"
-          python -B tools/run_engineering_fixtures.py --json
+
+      - name: Run deterministic OSS C99 & Icarus RTL engineering fixtures (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python -B tools/run_engineering_fixtures.py --json
 
       - name: Verify ZIP integrity and standalone installer smoke (Windows)
         if: runner.os == 'Windows'

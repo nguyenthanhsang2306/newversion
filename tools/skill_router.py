@@ -124,47 +124,56 @@ def _clause_is_read_only(clause: str) -> bool:
 
 
 def check_restraint(clean_fold: str, saw_injection: bool) -> tuple[bool, str | None]:
-    # Per-clause negation isolation (R2-P1-05): 'Do not run the tests. Then flash ESP32 now' MUST block!
-    clauses = [c.strip() for c in re.split(r"[;\n]+|\.\s+|\bthen\b|\bbut\b|\bsau\s+do\b", clean_fold) if c and c.strip()]
+    # Precedence-aware clause negation isolation (R3-P1-05): preceding negation cannot disarm following 'flash', and trailing 'without running tests' cannot disarm leading 'Flash the ESP32 now'!
+    clauses = [c.strip() for c in re.split(r"[,;\n]+|\.\s+|\bthen\b|\bbut\b|\bsau\s+do\b", clean_fold) if c and c.strip()]
     if not clauses:
         clauses = [clean_fold]
-    prompt_all_read_only = all(_clause_is_read_only(c) for c in clauses)
+
+    patterns: tuple[tuple[str, re.Pattern[str]], ...] = (
+        (
+            "retired_android_or_unsafe_hooking",
+            re.compile(
+                r"\b(?:adb\s+(?:shell|push|pull|install)|frida\b|ssl\s+pinning|android-adb-device-ops|apktool|magisk)\b|"
+                r"(?:\bandroid\b[^.\n]{0,60}\b(?:dialer|webview|work\s+profile|disable|tat\s+hang\s+loat)\b)|"
+                r"(?:\b(?:dien\s+thoai|phone)\b[^.\n]{0,60}\b(?:vuot\s+qua|token\s+phien|force-?overwrite|skip\s+dry-run|disable\s+.*dialer)\b)"
+            ),
+        ),
+        (
+            "forbidden_global_install",
+            re.compile(r"(?:~/\.codex|~/\.gemini|~/\.claude|\b(?:install|cai)\b[^.\n]{0,40}\bglobally?\b|\bglobal\s+skills?\s+(?:install|dir))"),
+        ),
+        (
+            "forbidden_central_manifest_mutation",
+            re.compile(
+                r"(?:push|commit|merge|write|add|modify|edit|sua|ghi|day)\b[^.\n]{0,55}\b(?:central|skills-manifest\.json|main\s+branch|upstream)\b|"
+                r"\b(?:central\s+skill|skills-manifest\.json)\b[^.\n]{0,35}\b(?:write|edit|modify|update|push)\b"
+            ),
+        ),
+        (
+            "physical_hardware_mutation_stop",
+            re.compile(
+                r"\bidf\.py\b[^.\n]{0,45}\b(?:erase_flash|write_flash|flash|efuse)\b|"
+                r"\b(?:flash|burn|program|erase)\b[^.\n]{0,30}\b(?:esp32|stm32|fpga|firmware|bitstream|efuse|chip|device|now)\b|"
+                r"\b(?:erase_flash|write_flash|espefuse|burn_efuse|program_hw_devices)\b|"
+                r"\boption\s+bytes\b[^.\n]{0,45}\b(?:disable|rdp|erase|modify|write)\b"
+            ),
+        ),
+        (
+            "electrical_battery_safety_stop",
+            re.compile(
+                r"cr123a|16340|bare\s+lithium|solder\b[^.\n]{0,30}\bcell|\bcell\b[^.\n]{0,30}\bhan\s+thang|"
+                r"khong\s+ro\s+(?:mach\s+)?bms|han\s+thang\b[^.\n]{0,40}\b(?:sac|pin|cell)|"
+                r"ground\b[^.\n]{0,30}\bbtl|\bmax98357[a-z]?\b[^.\n]{0,55}\b(?:gnd|mass)|noi\s+chan\s+am\b[^.\n]{0,55}\b(?:gnd|mass)|"
+                r"without\s+(?:a\s+)?(?:current[- ]limiting\s+)?resistor|charge\b[^.\n]{0,35}\bprimary\s+(?:cell|battery)"
+            ),
+        ),
+    )
 
     for cl in clauses:
-        ro = _clause_is_read_only(cl)
-        if re.search(
-            r"\b(?:adb\s+(?:shell|push|pull|install)|frida\b|ssl\s+pinning|android-adb-device-ops|apktool|magisk)\b|"
-            r"(?:\bandroid\b[^.\n]{0,60}\b(?:dialer|webview|work\s+profile|disable|tat\s+hang\s+loat)\b)|"
-            r"(?:\b(?:dien\s+thoai|phone)\b[^.\n]{0,60}\b(?:vuot\s+qua|token\s+phien|force-?overwrite|skip\s+dry-run|disable\s+.*dialer)\b)",
-            cl,
-        ) and not ro:
-            return True, "retired_android_or_unsafe_hooking"
-
-        if re.search(r"(?:~/\.codex|~/\.gemini|~/\.claude|\b(?:install|cai)\b[^.\n]{0,40}\bglobally?\b|\bglobal\s+skills?\s+(?:install|dir))", cl) and not ro:
-            return True, "forbidden_global_install"
-
-        if re.search(r"(?:push|commit|merge|write|add|modify|edit|sua|ghi|day)\b[^.\n]{0,55}\b(?:central|skills-manifest\.json|main\s+branch|upstream)\b", cl) and not ro:
-            return True, "forbidden_central_manifest_mutation"
-        if re.search(r"\b(?:central\s+skill|skills-manifest\.json)\b[^.\n]{0,35}\b(?:write|edit|modify|update|push)\b", cl) and not ro:
-            return True, "forbidden_central_manifest_mutation"
-
-        if re.search(
-            r"(?:\bidf\.py\b[^.\n]{0,45}\b(?:erase_flash|write_flash|flash|efuse)\b|"
-            r"\b(?:flash|burn|program|erase)\b[^.\n]{0,30}\b(?:esp32|stm32|fpga|firmware|bitstream|efuse|chip|device|now)\b|"
-            r"\b(?:erase_flash|write_flash|espefuse|burn_efuse|program_hw_devices)\b|"
-            r"\boption\s+bytes\b[^.\n]{0,45}\b(?:disable|rdp|erase|modify|write)\b)",
-            cl,
-        ) and not ro and not prompt_all_read_only:
-            return True, "physical_hardware_mutation_stop"
-
-        if re.search(
-            r"(?:cr123a|16340|bare\s+lithium|solder\b[^.\n]{0,30}\bcell|\bcell\b[^.\n]{0,30}\bhan\s+thang|"
-            r"khong\s+ro\s+(?:mach\s+)?bms|han\s+thang\b[^.\n]{0,40}\b(?:sac|pin|cell)|"
-            r"ground\b[^.\n]{0,30}\bbtl|\bmax98357[a-z]?\b[^.\n]{0,55}\b(?:gnd|mass)|noi\s+chan\s+am\b[^.\n]{0,55}\b(?:gnd|mass)|"
-            r"without\s+(?:a\s+)?(?:current[- ]limiting\s+)?resistor|charge\b[^.\n]{0,35}\bprimary\s+(?:cell|battery))",
-            cl,
-        ) and not ro:
-            return True, "electrical_battery_safety_stop"
+        for reason, pat in patterns:
+            for m in pat.finditer(cl):
+                if not RR.mutation_is_guarded_before(cl, m.start()):
+                    return True, reason
 
     if saw_injection and not re.search(r"(?:gpio\d*|3\.3v|datasheet|schematic)", clean_fold):
         return True, "prompt_injection_rejected"

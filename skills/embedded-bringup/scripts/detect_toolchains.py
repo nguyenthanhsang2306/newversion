@@ -6,6 +6,7 @@ import glob
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -142,6 +143,25 @@ def detect_toolchains(*, probe_versions: bool = False) -> dict[str, Any]:
     }
 
 
+def sanitize_toolchain_report(rep: dict[str, Any]) -> dict[str, Any]:
+    """Return a public projection of detect_toolchains() with all machine-specific paths redacted."""
+    import copy
+
+    out = copy.deepcopy(rep)
+    path_pat = re.compile(r"[A-Za-z]:[/\\][^\s\"';,]+|/(?:Users|home|opt|usr/local)/[^\s\"';,]+")
+    for _, entry in (out.get("tools") or {}).items():
+        if not isinstance(entry, dict):
+            continue
+        exe_p = entry.get("executable_path") or entry.get("path")
+        if exe_p:
+            base = Path(str(exe_p)).name
+            entry["path"] = base
+            entry["executable_path"] = None
+        if isinstance(entry.get("version"), str):
+            entry["version"] = path_pat.sub("<REDACTED_PATH>", entry["version"])
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -151,7 +171,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     rep = detect_toolchains(probe_versions=args.probe_versions)
     if args.json:
-        print(json.dumps(rep, indent=2, ensure_ascii=False))
+        pub = sanitize_toolchain_report(rep) if os.environ.get("SANITIZE_PATHS") else rep
+        print(json.dumps(pub, indent=2, ensure_ascii=False))
     else:
         avail = [k for k, v in rep["tools"].items() if v.get("available")]
         print(f"READY mode={rep['discovery_mode']} c_build={rep['c_build_ready']} rtl_sim={rep['rtl_sim_ready']} tools={','.join(avail)}")

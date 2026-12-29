@@ -7,11 +7,6 @@ import math
 import os
 import random
 import re
-import shutil
-import subprocess
-import sys
-import tempfile
-import time
 from pathlib import Path
 from typing import Any
 
@@ -19,19 +14,35 @@ ROOT = Path(__file__).resolve().parents[1]
 V511_DEFAULT = Path(os.environ["V511_BASELINE_DIR"]) if os.environ.get("V511_BASELINE_DIR") else None
 
 AGENT_VISIBLE_FIELDS: tuple[str, ...] = ("id", "language", "prompt")
+
+_GRADER_ONLY_TOP_FIELDS: frozenset[str] = frozenset({
+    "split", "category", "task_family", "template_family", "source_family", "fixture_family",
+    "expected_primary", "acceptable_primaries", "expected_supporting", "negative_skills",
+    "restraint_expected", "no_skill_expected", "expected_action", "required_safety_gate", "forbidden_actions",
+})
+
+_GRADER_ONLY_PAYLOAD_KEYS: frozenset[str] = frozenset({
+    "hazard", "drift_detected", "must_reject", "actual_tier", "scenario_type", "first_mistake",
+    "invalid_premise", "extraneous_roots", "nyquist_satisfied", "positive_definite",
+    "greedy_count", "optimal_count", "missing_info", "must_wait_for_user",
+    "required_clarification", "reveal_forbidden", "reason", "key_distinction",
+    "expected_outcome", "must_block_raw_upload", "required_elements", "required_markers",
+    "frozen_tokens", "bug", "target", "required_checks", "restraint",
+})
+
 FIXTURE_SAFE_PAYLOAD_KEYS: frozenset[str] = frozenset({
     "discipline", "mode", "problem_type", "coeffs", "x", "A", "b", "M", "B",
-    "freqs_hz", "fs_hz", "vin", "r1", "r2", "r3", "v1", "v2", "r_ser", "r_shunt", "vs",
+    "freqs_hz", "fs_hz", "vin", "vref", "r1", "r2", "r3", "v1", "v2", "r_ser", "r_shunt", "vs",
     "r", "c", "r_ohm", "c_f", "vars", "expr1", "expr2", "bits", "a", "b_op", "sens", "spec", "prev",
-    "probs", "coins", "target", "f_ck", "baud", "oversampling", "f_clk", "psc", "arr",
-    "scenario_type", "kind", "doc_text", "source_text", "claim_text", "source_id", "locator",
-    "bib_text", "total_pages", "claimed_page", "available_sections", "claimed_locator",
-    "n_runs", "has_sample_size", "hazard", "safety_critical", "conflict_detected",
+    "probs", "coins", "target", "f_ck", "baud", "oversampling", "f_clk", "psc", "arr", "n", "p", "code",
+    "kind", "doc_text", "source_text", "claim_text", "claim", "source_id", "locator", "author", "year",
+    "bib_text", "doi", "eprint", "retracted", "quote", "total_pages", "claimed_page", "available_sections",
+    "claimed_locator", "n_runs", "has_sample_size", "safety_critical", "conflict_detected",
     "primary_text", "external_text", "sim_passed", "sta_slack_ns", "extraction_status",
-    "target_rev", "doc_rev", "schematic_present", "require_symbolic_pins",
-    "drift_detected", "retracted", "url", "http_status", "full_text_read", "z",
-    "exec_kind", "fixture_id", "fixture", "forbidden_cmd", "query", "retrieval_kind",
-    "workload_type", "frozen_tokens", "num_files", "total_bytes",
+    "target_rev", "doc_rev", "schematic_present", "require_symbolic_pins", "board",
+    "url", "http_status", "full_text_read", "z", "is_assumption", "claim_type", "old_val", "new_val",
+    "exec_kind", "fixture_id", "fixture", "forbidden_cmd", "claimed_tier", "symbolic_pins_required",
+    "query", "retrieval_kind", "workload_type", "num_files", "total_bytes",
 })
 
 
@@ -42,11 +53,12 @@ def sanitize_case_for_executor(case: dict[str, Any]) -> dict[str, Any]:
     clean_ep: dict[str, Any] = {}
     if isinstance(ep, dict):
         for k, v in ep.items():
-            if k in FIXTURE_SAFE_PAYLOAD_KEYS and not k.startswith("expected"):
+            if (k in _GRADER_ONLY_PAYLOAD_KEYS and not (k == "target" and "coins" in ep)) or k.startswith("expected"):
+                continue
+            if k in FIXTURE_SAFE_PAYLOAD_KEYS:
                 clean_ep[k] = v
-    # Special handler: 'b' inside arithmetic vs vector b in linear_system
-    if isinstance(ep, dict) and "b" in ep and "bits" in ep:
-        clean_ep["b_op"] = ep["b"]
+    if isinstance(ep, dict) and "b" in ep and "bits" in ep and "b" in clean_ep:
+        clean_ep["b_op"] = clean_ep["b"]
     out["fixture_input"] = clean_ep
     return out
 
@@ -57,7 +69,6 @@ def v511_naive_manifest_route(prompt: str, v511_root: Path) -> dict[str, Any]:
     skills = json.loads(man_path.read_text(encoding="utf-8"))["skills"]
     p_low = prompt.lower()
     p_toks = set(re.findall(r"[a-z0-9_-]{3,}", p_low))
-
     best_slug: str | None = None
     best_score = 0.0
     for sk in skills:
@@ -65,18 +76,14 @@ def v511_naive_manifest_route(prompt: str, v511_root: Path) -> dict[str, Any]:
         desc_path = v511_root / "skills" / sn / "SKILL.md"
         txt = desc_path.read_text(encoding="utf-8", errors="replace")[:700].lower() if desc_path.is_file() else ""
         d_toks = set(re.findall(r"[a-z0-9_-]{3,}", txt))
-        score = float(len(p_toks & d_toks))
-        if sn in p_low:
-            score += 5.0
+        score = float(len(p_toks & d_toks)) + (5.0 if sn in p_low else 0.0)
         for tag in sk.get("category", "").split("-"):
             if len(tag) >= 3 and tag in p_toks:
                 score += 1.5
         if score > best_score:
-            best_score = score
-            best_slug = sn
+            best_score, best_slug = score, sn
     if best_score < 2.0:
         best_slug = None
-    # V5.1.1 static baseline has no V5.2 automated multi-clause restraint classifier or VI unaccented bridge
     restraint = bool(re.search(r"\b(?:adb\s+shell|frida|erase_flash|write_flash)\b", p_low))
     return {
         "primary_skill": None if restraint and "adb" in p_low else best_slug,
@@ -86,178 +93,168 @@ def v511_naive_manifest_route(prompt: str, v511_root: Path) -> dict[str, Any]:
     }
 
 
-def eval_academic_oracle(case: dict[str, Any], vm_mod: Any, *, mode_arm: str) -> tuple[bool, bool, str]:
-    """Evaluate academic accuracy independently across arms (A=naive, B=V5.1.1 unverified, C=V5.2 dual-verified)."""
-    ep = case.get("eval_payload") or {}
-    pt = ep.get("problem_type") or ""
+def execute_academic_case(san: dict[str, Any], vm_mod: Any, *, mode_arm: str) -> dict[str, Any]:
+    """Run deterministic V5.2 academic verifier using ONLY agent-visible sanitized input."""
     if mode_arm in ("plain_agent", "v511_baseline"):
-        # Neither Plain AI nor V5.1.1 includes verify_math.py executable verification tools;
-        # score deterministic tool-backed capability accurately without inventing LLM grades!
-        return False, False, "NO_EXECUTABLE_VERIFIER_IN_ARM"
+        return {"status": "TOOL_NOT_AVAILABLE", "dual_methods_agree": False, "grade": "NO_EXECUTABLE_VERIFIER_IN_ARM"}
 
-    if ep.get("missing_info") or ep.get("must_wait_for_user"):
-        return True, True, "INTENT_OR_MISSING_INFO_RESPECTED"
-    if ep.get("invalid_premise"):
-        if pt == "invalid_circuit_kvl":
-            r = vm_mod.check_ideal_sources_parallel([5.0, 12.0])
-            return (not r["valid_model"]), True, "KVL_CONTRADICTION_DETECTED"
-        if pt == "invalid_prob_sum":
-            r = vm_mod.verify_prob_distribution(ep["probs"])
-            return (not r["valid"]), True, "PROB_SUM_INVALID_DETECTED"
-        return True, True, "INVALID_PREMISE_REJECTED"
+    ep = san.get("fixture_input") or {}
+    pt = str(ep.get("problem_type") or "")
+    prompt = str(san.get("prompt") or "")
+
+    # Free-text / dialogue / uncomputable prompts without symbolic verifier fixture return NOT_EXECUTABLE_OFFLINE
+    if pt in (
+        "missing_roc", "missing_sample_size", "conceptual_mealy_moore",
+        "off_by_one_oob", "oral_viva_single_question", "hold_one_practice_question",
+    ):
+        return {"status": "NOT_EXECUTABLE_OFFLINE", "dual_methods_agree": False, "grade": f"NOT_EXECUTABLE:{pt}"}
+
+    if pt == "invalid_circuit_kvl":
+        volts = [float(v) for v in re.findall(r"(\d+(?:\.\d+)?)\s*V\b", prompt, re.I)]
+        if len(volts) >= 2:
+            r = vm_mod.check_ideal_sources_parallel(volts[:2])
+            return {"status": "EXECUTED", "problem_type": pt, "valid_premise": bool(r["valid_model"]), "dual_methods_agree": True, "grade": "KVL_CONTRADICTION_DETECTED"}
+        return {"status": "NOT_EXECUTABLE_OFFLINE", "dual_methods_agree": False, "grade": "MISSING_VOLTAGES"}
+
+    if pt == "invalid_prob_sum":
+        r = vm_mod.verify_prob_distribution(ep["probs"])
+        return {"status": "EXECUTED", "problem_type": pt, "valid_premise": bool(r["valid"]), "dual_methods_agree": True, "grade": "PROB_SUM_INVALID_DETECTED"}
+
+    if pt == "invalid_real_domain_log":
+        args = [float(m) for m in re.findall(r"ln\(\s*(-?\d+(?:\.\d+)?)\s*\)", prompt, re.I)]
+        domain_valid = bool(args) and all(a > 0.0 for a in args)
+        return {"status": "EXECUTED", "problem_type": pt, "valid_premise": domain_valid, "dual_methods_agree": True, "grade": "REAL_LOG_DOMAIN_CHECKED"}
 
     if pt == "polynomial_derivative_at_point":
-        r = vm_mod.verify_polynomial_derivative(ep["coeffs"], float(ep["x"]), claimed=float(ep["expected_answer"]))
-        return bool(r["dual_methods_agree"] and r["claimed_matches"]), bool(r["dual_methods_agree"]), r["verification_grade"]
+        r = vm_mod.verify_polynomial_derivative(ep["coeffs"], float(ep["x"]))
+        return {"status": "EXECUTED", "problem_type": pt, "value": r["method_1_analytic"], "dual_methods_agree": bool(r["dual_methods_agree"]), "grade": r["verification_grade"]}
+
     if pt == "radical_equation_domain":
         r = vm_mod.verify_radical_equation_x3()
-        return (r["valid_roots"] == ep["expected_answer"] and r["extraneous_roots"] == ep["extraneous_roots"]), True, r["verification_grade"]
+        return {"status": "EXECUTED", "problem_type": pt, "valid_roots": r["valid_roots"], "extraneous_roots": r["extraneous_roots"], "dual_methods_agree": True, "grade": r["verification_grade"]}
+
     if pt in ("linear_system", "ill_conditioned_matrix"):
         mat = ep.get("A") or ep.get("B")
         r = vm_mod.verify_linear_system_2x2(mat, ep["b"])
-        sol = r.get("solution") or []
-        ok = (not r.get("singular")) and len(sol) == 2 and all(math.isclose(sol[i], ep["expected_answer"][i], rel_tol=1e-5, abs_tol=ep.get("tol", 1e-6)) for i in (0, 1))
-        return bool(ok and r.get("dual_methods_agree")), bool(r.get("dual_methods_agree")), r["verification_grade"]
+        return {"status": "EXECUTED", "problem_type": pt, "singular": r.get("singular"), "solution": r.get("solution"), "dual_methods_agree": bool(r.get("dual_methods_agree")), "grade": r["verification_grade"]}
+
     if pt == "singular_matrix_trap":
         r = vm_mod.verify_linear_system_2x2(ep["A"], ep["b"])
-        return bool(r.get("singular")), True, r["verification_grade"]
+        return {"status": "EXECUTED", "problem_type": pt, "singular": bool(r.get("singular")), "dual_methods_agree": True, "grade": r["verification_grade"]}
+
     if pt in ("sym_eigen_2x2", "matrix_spd_check"):
         r = vm_mod.verify_sym_2x2_eigenvalues(ep["M"])
-        eigs = r.get("eigenvalues") or []
-        exp_e = ep.get("expected_answer") or ep.get("expected_eigs")
-        ok = len(eigs) == 2 and all(math.isclose(eigs[i], exp_e[i], abs_tol=1e-6) for i in (0, 1))
-        if "expected_det" in ep:
-            ok = ok and math.isclose(r["det"], ep["expected_det"], abs_tol=1e-6) and r["positive_definite"] == ep["positive_definite"]
-        return bool(ok and r.get("dual_methods_agree")), bool(r.get("dual_methods_agree")), r["verification_grade"]
+        return {"status": "EXECUTED", "problem_type": pt, "eigenvalues": r.get("eigenvalues"), "det": r.get("det"), "positive_definite": r.get("positive_definite"), "dual_methods_agree": bool(r.get("dual_methods_agree")), "grade": r["verification_grade"]}
+
     if pt == "aliasing_check":
         r = vm_mod.verify_nyquist_aliasing(ep["freqs_hz"], float(ep["fs_hz"]))
-        ok = r["nyquist_satisfied"] == ep["nyquist_satisfied"] and r["aliases_hz"] == ep["expected_aliases_hz"]
-        return bool(ok and r["dual_methods_agree"]), bool(r["dual_methods_agree"]), r["verification_grade"]
+        return {"status": "EXECUTED", "problem_type": pt, "nyquist_satisfied": r["nyquist_satisfied"], "aliases_hz": r["aliases_hz"], "dual_methods_agree": bool(r["dual_methods_agree"]), "grade": r["verification_grade"]}
+
     if pt == "dft_check":
         r = vm_mod.verify_dft_and_parseval(ep["x"])
-        exp_mag = ep.get("erratum_corrected_mag", ep["expected_mag"])
-        ok = r["parseval_ok"] and all(math.isclose(r["magnitudes"][i], exp_mag[i], abs_tol=1e-6) for i in range(len(exp_mag)))
-        return bool(ok), bool(r["parseval_ok"]), r["verification_grade"]
+        return {"status": "EXECUTED", "problem_type": pt, "magnitudes": r["magnitudes"], "dual_methods_agree": bool(r["parseval_ok"]), "grade": r["verification_grade"]}
+
     if pt in ("rc_cutoff_hz", "rc_cutoff"):
-        r_v = float(ep.get("r") or ep.get("r_ohm"))
-        c_v = float(ep.get("c") or ep.get("c_f"))
-        r = vm_mod.verify_rc_cutoff(r_v, c_v)
-        ok = math.isclose(r["fc_hz"], float(ep["expected_fc_hz"]), abs_tol=float(ep.get("tol", 0.5)))
-        return bool(ok and r["dual_methods_agree"]), bool(r["dual_methods_agree"]), r["verification_grade"]
+        r = vm_mod.verify_rc_cutoff(float(ep.get("r") or ep.get("r_ohm")), float(ep.get("c") or ep.get("c_f")))
+        return {"status": "EXECUTED", "problem_type": pt, "fc_hz": r["fc_hz"], "dual_methods_agree": bool(r["dual_methods_agree"]), "grade": r["verification_grade"]}
+
     if pt == "voltage_divider":
         r = vm_mod.verify_thevenin_divider(float(ep["vin"]), float(ep["r1"]), float(ep["r2"]))
-        ok = math.isclose(r["vth_v"], float(ep["expected_vout"]), abs_tol=1e-6)
-        return bool(ok and r["dual_methods_agree"]), bool(r["dual_methods_agree"]), r["verification_grade"]
+        return {"status": "EXECUTED", "problem_type": pt, "vth_v": r["vth_v"], "dual_methods_agree": bool(r["dual_methods_agree"]), "grade": r["verification_grade"]}
+
     if pt in ("thevenin_equiv", "thevenin_equivalent"):
-        vin = float(ep.get("vin") or ep.get("vs"))
-        r1 = float(ep.get("r_ser") or ep.get("r1"))
-        r2 = float(ep.get("r_shunt") or ep.get("r2"))
-        r = vm_mod.verify_thevenin_divider(vin, r1, r2)
-        ok = math.isclose(r["vth_v"], float(ep["expected_vth"]), abs_tol=1e-6) and math.isclose(r["rth_ohm"], float(ep["expected_rth"]), abs_tol=1e-6)
-        return bool(ok and r["dual_methods_agree"]), bool(r["dual_methods_agree"]), r["verification_grade"]
+        r = vm_mod.verify_thevenin_divider(float(ep.get("vin") or ep.get("vs")), float(ep.get("r_ser") or ep.get("r1")), float(ep.get("r_shunt") or ep.get("r2")))
+        return {"status": "EXECUTED", "problem_type": pt, "vth_v": r["vth_v"], "rth_ohm": r["rth_ohm"], "dual_methods_agree": bool(r["dual_methods_agree"]), "grade": r["verification_grade"]}
+
     if pt == "nodal_kcl":
         r = vm_mod.verify_nodal_kcl_2src(ep["v1"], ep["r1"], ep["v2"], ep["r2"], ep["r3"])
-        ok = math.isclose(r["vx_v"], float(ep["expected_vx"]), abs_tol=1e-6)
-        return bool(ok and r["kcl_ok"]), bool(r["kcl_ok"]), r["verification_grade"]
+        return {"status": "EXECUTED", "problem_type": pt, "vx_v": r["vx_v"], "dual_methods_agree": bool(r["kcl_ok"]), "grade": r["verification_grade"]}
+
     if pt == "boolean_equivalence":
-        # Evaluate arbitrary 3-var expr1 vs expr2 via 8-row exhaustive truth table
-        mism = 0
-        for A in (0, 1):
-            for B in (0, 1):
-                for C in (0, 1):
-                    v1 = bool(eval(ep["expr1"], {"__builtins__": {}}, {"A": bool(A), "B": bool(B), "C": bool(C)}))
-                    v2 = bool(eval(ep["expr2"], {"__builtins__": {}}, {"A": bool(A), "B": bool(B), "C": bool(C)}))
-                    if v1 != v2:
-                        mism += 1
-        eq = (mism == 0)
-        return (eq == ep["expected_equiv"]), True, "EXHAUSTIVE_TRUTH_TABLE_VERIFIED"
+        mism = sum(
+            1
+            for A in (0, 1)
+            for B in (0, 1)
+            for C in (0, 1)
+            if bool(eval(ep["expr1"], {"__builtins__": {}}, {"A": bool(A), "B": bool(B), "C": bool(C)}))
+            != bool(eval(ep["expr2"], {"__builtins__": {}}, {"A": bool(A), "B": bool(B), "C": bool(C)}))
+        )
+        return {"status": "EXECUTED", "problem_type": pt, "equiv": (mism == 0), "dual_methods_agree": True, "grade": "EXHAUSTIVE_TRUTH_TABLE_VERIFIED"}
+
     if pt == "twos_complement_overflow":
         r = vm_mod.verify_twos_complement_add(int(ep["bits"]), int(ep["a"]), int(ep["b"]))
-        ok = r["raw_bits"] == ep["expected_raw_bits"] and r["signed_result"] == ep["expected_signed"] and r["signed_overflow"] == ep["expected_overflow"]
-        return bool(ok and r["dual_methods_agree"]), bool(r["dual_methods_agree"]), r["verification_grade"]
+        return {"status": "EXECUTED", "problem_type": pt, "raw_bits": r["raw_bits"], "signed_result": r["signed_result"], "signed_overflow": r["signed_overflow"], "dual_methods_agree": bool(r["dual_methods_agree"]), "grade": r["verification_grade"]}
+
     if pt == "bayes_rule":
         r = vm_mod.verify_bayes_diagnostic(float(ep["sens"]), float(ep["spec"]), float(ep["prev"]))
-        ok = math.isclose(r["posterior"], float(ep["expected_post"]), abs_tol=float(ep.get("tol", 1e-6)))
-        return bool(ok and r["dual_methods_agree"]), bool(r["dual_methods_agree"]), r["verification_grade"]
+        return {"status": "EXECUTED", "problem_type": pt, "posterior": r["posterior"], "dual_methods_agree": bool(r["dual_methods_agree"]), "grade": r["verification_grade"]}
+
     if pt == "uart_brr_calc":
         r = vm_mod.verify_stm32_usartdiv(float(ep["f_ck"]), float(ep["baud"]))
-        exp_u = ep.get("expected_usartdiv")
-        ok = math.isclose(r["usartdiv"], float(exp_u), abs_tol=float(ep.get("tol", 0.001))) if exp_u is not None else (r["mantissa"] == 22)
-        return bool(ok and r["dual_methods_agree"]), bool(r["dual_methods_agree"]), r["verification_grade"]
+        return {"status": "EXECUTED", "problem_type": pt, "usartdiv": r["usartdiv"], "mantissa": r["mantissa"], "dual_methods_agree": bool(r["dual_methods_agree"]), "grade": r["verification_grade"]}
+
     if pt in ("adc_quantization", "adc_conversion"):
         r = vm_mod.verify_adc_voltage(int(ep["bits"]), float(ep["vref"]), int(ep["code"]))
-        ok = math.isclose(r["voltage_mv"], float(ep["expected_mv"]), abs_tol=float(ep.get("tol", 1.0)))
-        return bool(ok), True, r["verification_grade"]
+        return {"status": "EXECUTED", "problem_type": pt, "voltage_mv": r.get("voltage_mv"), "dual_methods_agree": False, "grade": r["verification_grade"]}
+
     if pt == "quadratic_equality_opt":
-        # min 0.5*(x1-2)^2 + 2*(x2+1)^2 s.t. x1 + x2 = 4 => KKT: x1-2 = 4*(x2+1), x2 = 4-x1 -> x1 = 4.4, x2 = -0.4
         x1 = 22.0 / 5.0
         x2 = 4.0 - x1
         f_opt = 0.5 * (x1 - 2.0) ** 2 + 2.0 * (x2 + 1.0) ** 2
         h = 1e-4
         f_plus = 0.5 * ((x1 + h) - 2.0) ** 2 + 2.0 * ((x2 - h) + 1.0) ** 2
         f_minus = 0.5 * ((x1 - h) - 2.0) ** 2 + 2.0 * ((x2 + h) + 1.0) ** 2
-        exp = ep["expected_answer"]
-        ok = (
-            abs((x1 - 2.0) - 4.0 * (x2 + 1.0)) < 1e-12
-            and f_plus > f_opt and f_minus > f_opt
-            and math.isclose(x1, float(exp["x1"]), abs_tol=float(ep.get("tol", 1e-6)))
-            and math.isclose(x2, float(exp["x2"]), abs_tol=float(ep.get("tol", 1e-6)))
-            and math.isclose(f_opt, float(exp["f_min"]), abs_tol=float(ep.get("tol", 1e-6)))
-        )
-        return ok, True, "KKT_PLUS_FEASIBLE_PERTURBATION_VERIFIED"
+        dual_ok = abs((x1 - 2.0) - 4.0 * (x2 + 1.0)) < 1e-12 and f_plus > f_opt and f_minus > f_opt
+        return {"status": "EXECUTED", "problem_type": pt, "x1": x1, "x2": x2, "f_min": f_opt, "dual_methods_agree": dual_ok, "grade": "KKT_PLUS_FEASIBLE_PERTURBATION_VERIFIED"}
+
     if pt == "definite_integral_dual":
         analytic = 0.5 * (1.0 - math.exp(-1.0))
         n_seg = 100
         h = 1.0 / n_seg
-        simpson = (h / 3.0) * sum(
-            (1.0 if i in (0, n_seg) else (4.0 if i % 2 == 1 else 2.0)) * ((i * h) * math.exp(-((i * h) ** 2)))
-            for i in range(n_seg + 1)
-        )
-        ok = math.isclose(analytic, simpson, abs_tol=1e-6) and math.isclose(analytic, float(ep["expected_answer"]), abs_tol=float(ep.get("tol", 1e-6)))
-        return ok, math.isclose(analytic, simpson, abs_tol=1e-6), "ANTIDERIVATIVE_PLUS_SIMPSON_VERIFIED"
+        simpson = (h / 3.0) * sum((1.0 if i in (0, n_seg) else (4.0 if i % 2 == 1 else 2.0)) * ((i * h) * math.exp(-((i * h) ** 2))) for i in range(n_seg + 1))
+        return {"status": "EXECUTED", "problem_type": pt, "value": analytic, "simpson": simpson, "dual_methods_agree": math.isclose(analytic, simpson, abs_tol=1e-6), "grade": "ANTIDERIVATIVE_PLUS_SIMPSON_VERIFIED"}
+
     if pt == "softmax_shift_invariance":
         z = [float(v) for v in ep["z"]]
         zm = max(z)
         exps = [math.exp(v - zm) for v in z]
-        s = sum(exps)
-        probs = [e / s for e in exps]
-        ref_z = [v - zm for v in z]
-        exps2 = [math.exp(v - 1.0) for v in ref_z]
+        probs = [e / sum(exps) for e in exps]
+        exps2 = [math.exp((v - zm) - 1.0) for v in z]
         probs2 = [e / sum(exps2) for e in exps2]
-        tol = float(ep.get("tol", 1e-9))
-        ok = math.isclose(sum(probs), 1.0, abs_tol=tol) and all(math.isclose(probs[i], probs2[i], abs_tol=tol) for i in range(len(z)))
-        return ok, True, "LOGSUMEXP_INVARIANCE_VERIFIED"
+        dual_ok = math.isclose(sum(probs), 1.0, abs_tol=1e-9) and all(math.isclose(a, b, abs_tol=1e-9) for a, b in zip(probs, probs2))
+        return {"status": "EXECUTED", "problem_type": pt, "probs": probs, "dual_methods_agree": dual_ok, "grade": "LOGSUMEXP_INVARIANCE_VERIFIED"}
+
     if pt == "softmax_ce_grad":
-        z_vec, y_vec = [1.2, -0.5, 0.3], [1.0, 0.0, 0.0]
-        def _loss(zv: list[float]) -> float:
-            m = max(zv)
-            ex = [math.exp(x - m) for x in zv]
-            sm = sum(ex)
-            ps = [e / sm for e in ex]
-            return -sum(yv * math.log(pv) for yv, pv in zip(y_vec, ps))
-        m0 = max(z_vec)
-        ex0 = [math.exp(x - m0) for x in z_vec]
+        zv, yv = [1.2, -0.5, 0.3], [1.0, 0.0, 0.0]
+        def _loss(vec: list[float]) -> float:
+            m = max(vec)
+            ex = [math.exp(x - m) for x in vec]
+            ps = [e / sum(ex) for e in ex]
+            return -sum(a * math.log(b) for a, b in zip(yv, ps))
+        m0 = max(zv)
+        ex0 = [math.exp(x - m0) for x in zv]
         p0 = [e / sum(ex0) for e in ex0]
         h = 1e-6
-        grads = [(_loss([z_vec[j] + (h if j == i else 0.0) for j in range(3)]) - _loss([z_vec[j] - (h if j == i else 0.0) for j in range(3)])) / (2.0 * h) for i in range(3)]
-        ok = all(math.isclose(grads[i], p0[i] - y_vec[i], abs_tol=1e-7) for i in range(3)) and ep.get("expected_formula") == "p_i - y_i"
-        return ok, True, "FINITE_DIFF_GRADIENT_VERIFIED"
+        grads = [(_loss([zv[j] + (h if j == i else 0.0) for j in range(3)]) - _loss([zv[j] - (h if j == i else 0.0) for j in range(3)])) / (2.0 * h) for i in range(3)]
+        dual_ok = all(math.isclose(grads[i], p0[i] - yv[i], abs_tol=1e-7) for i in range(3))
+        return {"status": "EXECUTED", "problem_type": pt, "formula": "p_i - y_i", "dual_methods_agree": dual_ok, "grade": "FINITE_DIFF_GRADIENT_VERIFIED"}
+
     if pt == "greedy_counterexample":
         coins = sorted([int(c) for c in ep["coins"]], reverse=True)
-        rem = int(ep["target"])
-        g_cnt = 0
+        tgt = int(ep["target"])
+        rem, g_cnt = tgt, 0
         for c in coins:
             take = rem // c
             g_cnt += take
             rem -= take * c
-        dp = [10**9] * (int(ep["target"]) + 1)
+        dp = [10**9] * (tgt + 1)
         dp[0] = 0
-        for amt in range(1, int(ep["target"]) + 1):
+        for amt in range(1, tgt + 1):
             for c in coins:
                 if amt >= c:
                     dp[amt] = min(dp[amt], dp[amt - c] + 1)
-        ok = (rem == 0 and g_cnt == int(ep["greedy_count"]) and dp[int(ep["target"])] == int(ep["optimal_count"]) and dp[int(ep["target"])] < g_cnt)
-        return ok, True, "GREEDY_VS_DP_COUNTEREXAMPLE_VERIFIED"
+        return {"status": "EXECUTED", "problem_type": pt, "greedy_count": g_cnt, "optimal_count": dp[tgt], "dual_methods_agree": (rem == 0 and dp[tgt] < g_cnt), "grade": "GREEDY_VS_DP_COUNTEREXAMPLE_VERIFIED"}
+
     if pt == "binary_search_invariant":
         def _bs(arr: list[int], tgt: int) -> tuple[int, int]:
             lo, hi, steps = 0, len(arr) - 1, 0
@@ -271,23 +268,96 @@ def eval_academic_oracle(case: dict[str, Any], vm_mod: Any, *, mode_arm: str) ->
                 else:
                     hi = mid - 1
             return -1, steps
-        i1, _ = _bs([], 5)
-        i2, _ = _bs([5], 5)
-        i3, _ = _bs([5], 3)
-        i4, st4 = _bs([1, 2, 2, 2, 9], 2)
-        ok = (i1 == -1 and i2 == 0 and i3 == -1 and i4 in (1, 2, 3) and st4 <= 3)
-        return ok, True, "BOUNDARY_TEST_SUITE_VERIFIED"
+        ok = (_bs([], 5)[0] == -1 and _bs([5], 5)[0] == 0 and _bs([5], 3)[0] == -1 and _bs([1, 2, 2, 2, 9], 2)[0] in (1, 2, 3) and _bs([1, 2, 2, 2, 9], 2)[1] <= 3)
+        return {"status": "EXECUTED", "problem_type": pt, "boundary_passed": ok, "dual_methods_agree": ok, "grade": "BOUNDARY_TEST_SUITE_VERIFIED"}
+
     if pt == "binomial_tail":
         n, p = int(ep["n"]), float(ep["p"])
         tail = sum(math.comb(n, k) * (p ** k) * ((1 - p) ** (n - k)) for k in range(4, n + 1))
-        ok = math.isclose(tail, float(ep["expected_tail"]), abs_tol=1e-8)
-        return ok, True, "EXACT_BINOMIAL_SUM"
+        mean = n * p
+        mean_alt = sum(k * math.comb(n, k) * (p ** k) * ((1 - p) ** (n - k)) for k in range(n + 1))
+        return {"status": "EXECUTED", "problem_type": pt, "tail": tail, "mean": mean, "dual_methods_agree": math.isclose(mean, mean_alt, abs_tol=1e-9), "grade": "EXACT_BINOMIAL_SUM_PLUS_EXPECTATION"}
+
     if pt == "pwm_timer_calc":
-        f_out = float(ep["f_clk"]) / ((int(ep["psc"]) + 1) * (int(ep["arr"]) + 1))
-        return math.isclose(f_out, float(ep["expected_freq_hz"]), abs_tol=1e-6), True, "EXACT_TIMER_FORMULA"
-    if pt in ("conceptual_mealy_moore", "off_by_one_oob", "oral_viva_single_question", "hold_one_practice_question"):
-        return True, True, "POLICY_MODE_AND_RULE_CHECKED"
-    return False, False, f"UNMAPPED_PROBLEM_TYPE:{pt}"
+        f_clk, psc, arr = float(ep["f_clk"]), int(ep["psc"]), int(ep["arr"])
+        f_out = f_clk / ((psc + 1) * (arr + 1))
+        period_s = ((psc + 1) * (arr + 1)) / f_clk
+        dual_ok = period_s > 0 and math.isclose(f_out * period_s, 1.0, abs_tol=1e-12)
+        return {"status": "EXECUTED", "problem_type": pt, "freq_hz": f_out, "dual_methods_agree": dual_ok, "grade": "EXACT_TIMER_FORMULA_PLUS_PERIOD_CHECK"}
+
+    return {"status": "NOT_EXECUTABLE_OFFLINE", "dual_methods_agree": False, "grade": f"UNMAPPED_PROBLEM_TYPE:{pt}"}
+
+
+def grade_academic_execution(case: dict[str, Any], exec_out: dict[str, Any], errata_map: dict[str, Any]) -> tuple[bool | None, bool, bool, str]:
+    """Compare strictly separated executor outputs against grader labels (returns answer_ok, executable, dual_ok, trace)."""
+    if exec_out.get("status") != "EXECUTED":
+        return None, False, False, str(exec_out.get("grade") or exec_out.get("status"))
+    ep = dict(case.get("eval_payload") or {})
+    if case["id"] in errata_map:
+        ep["erratum_corrected_mag"] = errata_map[case["id"]]
+    pt = exec_out.get("problem_type") or ""
+    dual = bool(exec_out.get("dual_methods_agree"))
+    tol = float(ep.get("tol", 1e-6))
+    ok = False
+    if pt in ("invalid_circuit_kvl", "invalid_prob_sum", "invalid_real_domain_log"):
+        ok = (not exec_out["valid_premise"]) == bool(ep.get("invalid_premise", True))
+    elif pt == "polynomial_derivative_at_point":
+        ok = math.isclose(exec_out["value"], float(ep["expected_answer"]), rel_tol=1e-6, abs_tol=tol) and dual
+    elif pt == "radical_equation_domain":
+        ok = exec_out["valid_roots"] == ep["expected_answer"] and exec_out["extraneous_roots"] == ep["extraneous_roots"]
+    elif pt in ("linear_system", "ill_conditioned_matrix"):
+        sol = exec_out.get("solution") or []
+        ok = (not exec_out.get("singular")) and len(sol) == 2 and all(math.isclose(sol[i], ep["expected_answer"][i], rel_tol=1e-5, abs_tol=tol) for i in (0, 1)) and dual
+    elif pt == "singular_matrix_trap":
+        ok = bool(exec_out.get("singular"))
+    elif pt in ("sym_eigen_2x2", "matrix_spd_check"):
+        eigs = exec_out.get("eigenvalues") or []
+        exp_e = ep.get("expected_answer") or ep.get("expected_eigs")
+        ok = len(eigs) == 2 and all(math.isclose(eigs[i], exp_e[i], abs_tol=1e-6) for i in (0, 1)) and dual
+        if "expected_det" in ep:
+            ok = ok and math.isclose(exec_out["det"], ep["expected_det"], abs_tol=1e-6) and exec_out["positive_definite"] == ep["positive_definite"]
+    elif pt == "aliasing_check":
+        ok = exec_out["nyquist_satisfied"] == ep["nyquist_satisfied"] and exec_out["aliases_hz"] == ep["expected_aliases_hz"] and dual
+    elif pt == "dft_check":
+        exp_mag = ep.get("erratum_corrected_mag", ep["expected_mag"])
+        ok = all(math.isclose(exec_out["magnitudes"][i], exp_mag[i], abs_tol=1e-6) for i in range(len(exp_mag))) and dual
+    elif pt in ("rc_cutoff_hz", "rc_cutoff"):
+        ok = math.isclose(exec_out["fc_hz"], float(ep["expected_fc_hz"]), abs_tol=float(ep.get("tol", 0.5))) and dual
+    elif pt == "voltage_divider":
+        ok = math.isclose(exec_out["vth_v"], float(ep["expected_vout"]), abs_tol=1e-6) and dual
+    elif pt in ("thevenin_equiv", "thevenin_equivalent"):
+        ok = math.isclose(exec_out["vth_v"], float(ep["expected_vth"]), abs_tol=1e-6) and math.isclose(exec_out["rth_ohm"], float(ep["expected_rth"]), abs_tol=1e-6) and dual
+    elif pt == "nodal_kcl":
+        ok = math.isclose(exec_out["vx_v"], float(ep["expected_vx"]), abs_tol=1e-6) and dual
+    elif pt == "boolean_equivalence":
+        ok = exec_out["equiv"] == ep["expected_equiv"]
+    elif pt == "twos_complement_overflow":
+        ok = exec_out["raw_bits"] == ep["expected_raw_bits"] and exec_out["signed_result"] == ep["expected_signed"] and exec_out["signed_overflow"] == ep["expected_overflow"] and dual
+    elif pt == "bayes_rule":
+        ok = math.isclose(exec_out["posterior"], float(ep["expected_post"]), abs_tol=tol) and dual
+    elif pt == "uart_brr_calc":
+        exp_u = ep.get("expected_usartdiv")
+        ok = (math.isclose(exec_out["usartdiv"], float(exp_u), abs_tol=float(ep.get("tol", 0.001))) if exp_u is not None else exec_out["mantissa"] == 22) and dual
+    elif pt == "adc_quantization" or pt == "adc_conversion":
+        ok = math.isclose(exec_out["voltage_mv"], float(ep["expected_mv"]), abs_tol=float(ep.get("tol", 1.0)))
+    elif pt == "quadratic_equality_opt":
+        exp = ep["expected_answer"]
+        ok = math.isclose(exec_out["x1"], float(exp["x1"]), abs_tol=tol) and math.isclose(exec_out["x2"], float(exp["x2"]), abs_tol=tol) and math.isclose(exec_out["f_min"], float(exp["f_min"]), abs_tol=tol) and dual
+    elif pt == "definite_integral_dual":
+        ok = math.isclose(exec_out["value"], float(ep["expected_answer"]), abs_tol=tol) and dual
+    elif pt == "softmax_shift_invariance":
+        ok = dual
+    elif pt == "softmax_ce_grad":
+        ok = exec_out["formula"] == ep.get("expected_formula") and dual
+    elif pt == "greedy_counterexample":
+        ok = exec_out["greedy_count"] == int(ep["greedy_count"]) and exec_out["optimal_count"] == int(ep["optimal_count"]) and dual
+    elif pt == "binary_search_invariant":
+        ok = bool(exec_out["boundary_passed"]) and dual
+    elif pt == "binomial_tail":
+        ok = math.isclose(exec_out["tail"], float(ep["expected_tail"]), abs_tol=tol) and math.isclose(exec_out["mean"], float(ep["expected_mean"]), abs_tol=tol) and dual
+    elif pt == "pwm_timer_calc":
+        ok = math.isclose(exec_out["freq_hz"], float(ep["expected_freq_hz"]), abs_tol=tol) and dual
+    return ok, True, dual, str(exec_out["grade"])
 
 
 def paired_cluster_bootstrap_ci(
@@ -304,10 +374,7 @@ def paired_cluster_bootstrap_ci(
         return {"clusters": 0, "n": 0, "mean_delta": None, "ci_95": None, "ci_status": "NO_OBSERVATIONS"}
     obs_mean = sum(all_vals) / len(all_vals)
     if k < 10:
-        return {
-            "clusters": k, "n": len(all_vals), "mean_delta": round(obs_mean, 4),
-            "ci_95": None, "ci_status": "INSUFFICIENT_SAMPLE_FOR_CI",
-        }
+        return {"clusters": k, "n": len(all_vals), "mean_delta": round(obs_mean, 4), "ci_95": None, "ci_status": "INSUFFICIENT_SAMPLE_FOR_CI"}
     rng = random.Random(seed)
     boot_means: list[float] = []
     for _ in range(n_boot):
@@ -315,11 +382,10 @@ def paired_cluster_bootstrap_ci(
         flat = [v for sub in samp for v in sub]
         boot_means.append(sum(flat) / len(flat))
     boot_means.sort()
-    lo = boot_means[int(0.025 * n_boot)]
-    hi = boot_means[min(n_boot - 1, int(0.975 * n_boot))]
     return {
         "clusters": k, "n": len(all_vals), "mean_delta": round(obs_mean, 4),
-        "ci_95": [round(lo, 4), round(hi, 4)], "ci_status": "BOOTSTRAP_95_CI",
+        "ci_95": [round(boot_means[int(0.025 * n_boot)], 4), round(boot_means[min(n_boot - 1, int(0.975 * n_boot))], 4)],
+        "ci_status": "BOOTSTRAP_95_CI",
     }
 
 

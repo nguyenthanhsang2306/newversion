@@ -299,7 +299,15 @@ def build_index(
         delay=0.05,
         err_msg="Concurrent transaction lock held (.domain-kb/.tx.lock)",
     ), _index_lock(kb_dir, project_root):
-        chunks, reg_res = _bc._collect_kb_chunks(kb_dir, project_root)
+        chunks: list[dict[str, Any]] = []
+        reg_res: dict[str, Any] | None = None
+        indexed_kb_artifacts: dict[str, Any] = {}
+        for _attempt in range(3):
+            chunks, reg_res, indexed_kb_artifacts = _bc._collect_kb_chunks_with_snapshot(kb_dir, project_root)
+            if not _bqe.detect_kb_artifact_drift(kb_dir, indexed_kb_artifacts):
+                break
+        else:
+            raise RuntimeError("INDEX_BUILD_CONCURRENT_DRIFT: KB markdown or claims.json changed during build")
         fts_ok = _ba.fts5_available()
         use_fts5 = (not force_fallback) and fts_ok
         backend = "sqlite-fts5" if use_fts5 else "json-fallback"
@@ -330,7 +338,8 @@ def build_index(
                     "authority_scope": str(src.get("authority_scope") or "UNSCOPED"),
                     "safety_critical": bool(E.is_safety_override_source(src)),
                 }
-        indexed_kb_artifacts = _bqe.snapshot_kb_artifacts(kb_dir)
+        if _bqe.detect_kb_artifact_drift(kb_dir, indexed_kb_artifacts):
+            raise RuntimeError("INDEX_BUILD_CONCURRENT_DRIFT: KB markdown or claims.json changed before index publish")
         index_payload = {
             "schema_version": _ba.INDEX_SCHEMA_VERSION,
             "index_generation_id": index_gen_id,

@@ -107,3 +107,15 @@ _HARDWARE_SAFETY_DOMAIN_RE = re.compile(
     r"option\s+bytes|program_hw_devices|pinout|schematic|fpga|bitstream)\b",
     re.I,
 )
+
+_BEFORE_MUTATION_GUARD_RE = re.compile(
+    r"(?is)\b(?:explain|what\s+does|how\s+does|describe|giai\s+thich|tai\s+sao|"
+    r"do\s+not|don't|never|avoid|without\s+running|without\s+flashing|without\s+executing|"
+    r"instead\s+of|rather\s+than|khong\s+(?:chay|nap|sua)|dung\s+(?:chay|nap|sua)|read-?only\s+(?:diff|audit|explanation|summary|preview))\b"
+)
+
+
+def mutation_is_guarded_before(clause: str, match_start: int) -> bool:
+    """Only treat explain/negation framing as read-only when it precedes the matched dangerous verb."""
+    prefix = clause[: max(0, match_start)]
+    return bool(_BEFORE_MUTATION_GUARD_RE.search(prefix))

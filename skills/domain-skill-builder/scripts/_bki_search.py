@@ -336,7 +336,7 @@ def search_index(
                             seen_ids.add(row["chunk_id"])
                             sc = round(float(row["score"]), 4)
                             candidates.append(_brk._row_to_candidate(row, q, match_mode="fts5_bm25_or", lexical_score=sc))
-                    if expanded_words and len(_bls._filter_candidates_by_scope(candidates, scope, reg_res=reg_res, check_live=strict_scope)) < limit:
+                    if expanded_words:
                         exp_terms = list(dict.fromkeys(match_words + expanded_words))
                         fts_exp = _brk._escape_fts5_terms(exp_terms, use_or=True)
                         if fts_exp:
@@ -369,24 +369,13 @@ def search_index(
             meta_rows = conn.execute(
                 f"SELECT chunk_id, rel_path, section_title, chunk_type, is_metadata_only, evidence_posture, body, epistemic_tags, source_ids, content_sha256{extra_cols} FROM chunks WHERE {where_meta} ORDER BY chunk_id ASC"
             ).fetchall()
-            meta_chunks = [_brk._row_to_candidate(r, q, match_mode="meta", lexical_score=0.0) for r in meta_rows]
-            seen_meta_cids = {mc["chunk_id"] for mc in meta_chunks}
-            if reg_res is not None and reg_res.get("valid", False):
-                live_conf_sids = sorted(
-                    sid for sid, s in reg_res["sources_by_id"].items() if _ba._is_source_safety_or_conflict(s)
-                )
-                for i in range(0, len(live_conf_sids), 200):
-                    batch = live_conf_sids[i : i + 200]
-                    like_clauses = " OR ".join("source_ids LIKE ? ESCAPE '\\'" for _ in batch)
-                    like_params = [_ba._escape_like_pattern(sid) for sid in batch]
-                    live_rows = conn.execute(
-                        f"SELECT chunk_id, rel_path, section_title, chunk_type, is_metadata_only, evidence_posture, body, epistemic_tags, source_ids, content_sha256{extra_cols} FROM chunks WHERE {like_clauses} ORDER BY chunk_id ASC",
-                        like_params,
-                    ).fetchall()
-                    for lr in live_rows:
-                        if lr["chunk_id"] not in seen_meta_cids:
-                            seen_meta_cids.add(lr["chunk_id"])
-                            meta_chunks.append(_brk._row_to_candidate(lr, q, match_mode="meta", lexical_score=0.0))
+            meta_chunks = _bqe.collect_sqlite_meta_chunks(conn, meta_rows, extra_cols, reg_res, _brk._row_to_candidate, q)
+            if used_cache_hit and _bqe.recover_cached_safety_candidates(
+                candidates, meta_chunks, q_fold=q_fold, match_words=match_words,
+                expanded_words=expanded_words, phrase_terms=phrase_terms,
+                special_tokens=special_tokens, enable_query_expansion=enable_query_expansion,
+            ):
+                used_cache_hit = False
             res_out = _brk._finalize_search_response(
                 candidates=candidates,
                 all_chunks=meta_chunks,
@@ -511,7 +500,7 @@ def search_index(
                 hits = sum(hay_tokens.count(w) for w in match_words) + (matched_distinct * 3)
                 candidates.append(_brk._row_to_candidate(c, q, match_mode="json_keyword_or", lexical_score=round(-float(hits), 4)))
 
-    if not used_cache_hit and expanded_words and not special_tokens and len(_bls._filter_candidates_by_scope(candidates, scope, reg_res=reg_res, check_live=strict_scope)) < limit:
+    if not used_cache_hit and expanded_words and not special_tokens:
         existing_cids = {c["chunk_id"] for c in candidates}
         exp_set = set(expanded_words)
         orig_set = set(match_words)
@@ -525,6 +514,13 @@ def search_index(
             p_hits = sum(1 for w in phrase_terms if w in hay_token_set)
             if _bqe.passes_expanded_quorum(orig_hits, syn_hits, len(orig_set), len(expanded_words), phrase_syn_hits=p_hits):
                 candidates.append(_brk._row_to_candidate(c, q, match_mode="json_expanded_or", lexical_score=round(-0.35 * (orig_hits + 0.5 * syn_hits), 4)))
+
+    if used_cache_hit and _bqe.recover_json_cached_safety(
+        candidates, all_chunks, reg_res, _brk._row_to_candidate, q,
+        q_fold=q_fold, match_words=match_words, expanded_words=expanded_words,
+        phrase_terms=phrase_terms, special_tokens=special_tokens, enable_query_expansion=enable_query_expansion,
+    ):
+        used_cache_hit = False
 
     res_out = _brk._finalize_search_response(
         candidates=candidates,

@@ -167,9 +167,12 @@ class TestCodexR2RemediationGates(unittest.TestCase):
         self.assertEqual(SR.classify_live_routing_observability([{"activated_skills": []}]), "ROUTING_UNOBSERVABLE")
 
     def test_r2_g07_g08_learner_profile_privacy_and_academic_domains(self) -> None:
-        # R2-P1-09..11: nested project inside current Git worktree MUST be blocked if unexcluded; no canary leak
-        nested = Path(tempfile.mkdtemp(dir=str(ROOT / "tests")))
-        try:
+        # R2-P1-09..11: isolated temp Git repo nested subdir MUST be blocked if unexcluded (standalone-portable, R3-P2-06)
+        with tempfile.TemporaryDirectory() as git_td:
+            repo = Path(git_td)
+            subprocess.run(["git", "-C", str(repo), "init"], capture_output=True, check=True)
+            nested = repo / "subproj"
+            nested.mkdir()
             with self.assertRaisesRegex(RuntimeError, "GIT_PRIVACY_BLOCKED"):
                 LP.init_profile(nested, allow_unexcluded=False)
             LP.init_profile(nested, allow_unexcluded=True)
@@ -190,14 +193,14 @@ class TestCodexR2RemediationGates(unittest.TestCase):
             for bad_path in ("C:" + "\\Users\\Demo\\notes", "/" + "Users/demo/notes", "token=dummy_secret"):
                 with self.assertRaises(ValueError):
                     LP._assert_no_pii_or_secrets(bad_path)
-            # CLI init-opt-in alias & preferences
             rc = LP.main(["init-opt-in", "--project-root", str(nested), "--force", "--allow-unexcluded"])
             self.assertEqual(rc, 0)
+            rc_pref = LP.main(["preferences", "--project-root", str(nested), "--preferred-language", "vi", "--allow-unexcluded"])
+            self.assertEqual(rc_pref, 0)
+            # Clean subdir return keeps existing post-block flow identical
+            LP.reset_profile(nested, allow_unexcluded=True)
             rc_p = LP.main(["preferences", "--project-root", str(nested), "--preferred-language", "en", "--allow-unexcluded"])
             self.assertEqual(rc_p, 0)
-        finally:
-            import shutil
-            shutil.rmtree(nested, ignore_errors=True)
 
         # R2-P1-12..14: math conditioning, undefined Bayes, negative passive, ADC bounds, OVER8
         lin_small = VM.verify_linear_system_2x2([[1e-7, 0.0], [0.0, 1e-7]], [1e-7, 2e-7])

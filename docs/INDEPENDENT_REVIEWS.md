@@ -6,8 +6,9 @@ Tài liệu này là trang chỉ mục tổng hợp kết quả kiểm chứng v
 
 ## 0. Đánh giá & Kiểm chứng `V5.2.0` (Round 1–3 Codex CLI `gpt-6.3-astra`)
 
-- **Codex CLI Round 1 & Round 2 (`gpt-6.3-astra`, `xhigh`, `read-only`):** Rà soát thiết kế benchmark, routing, claim audit, toán kỹ thuật, toolchain/RTL safety, cache invalidation và redaction; toàn bộ finding ở Round 1 (`24/24`) và Round 2 (`36/36`: `2 P0`, `27 P1`, `6 P2`, `1 P3`) đã được vá và khóa regression trong `tests/test_v52_r1_remediation.py` (`R1-G01..G15`) và `tests/test_v52_r2_remediation.py` (`R2-G01..G16`).
-- **Codex CLI Round 3 (`FINAL AUDIT`):** Thực hiện sau khi đóng gói ứng viên phát hành `V5.2.0` trước khi bàn giao gói kiểm toán ChatGPT.
+- **Codex CLI Round 1 (`73526041`, `NO-GO`: `1 P0, 14 P1, 9 P2`) & Round 2 (`25585190`, `NO-GO`: `2 P0, 27 P1, 6 P2, 1 P3 = 36` findings):** Rà soát thiết kế benchmark, routing, claim audit, toán kỹ thuật, toolchain/RTL safety, cache invalidation và redaction; các bản vá được khóa regression trong `tests/test_v52_r1_remediation.py` (`R1-G01..G15`) và `tests/test_v52_r2_remediation.py` (`R2-G01..G16`), ngoại trừ một số mục bị Codex R3 mở lại ở dưới.
+- **Codex CLI Round 3 (`FINAL AUDIT` trên commit `4c114437ab85bf282ff9af88a55705f47a2d9541`):** Phán quyết **`NO-GO`** (`3 P0, 13 P1, 7 P2, 1 P3 = 24` findings — mở lại `R2-P0-01` cùng các lỗ hổng về di trú chỉ mục KB V5.1.1 thiếu `indexed_kb_artifacts`, snapshot nguyên tử khi build KB, cache subset thiếu candidate, `operation_allowed` ở 0-hit, claim entity swap, cổng lệnh vật lý `python -m` / `arduino-cli --upload`, negation theo dấu phẩy, ancestor `.git`/UNC ở `learner_profile`, rò rỉ nhãn ở benchmark v1, quy gán sai fixture/metric/ablation và văn bản khẳng định vượt bằng chứng).
+- **Trạng thái hậu Round 3 (tối đa 3 vòng Codex, không mở Round 4):** Toàn bộ `24/24` findings của Round 3 đã được Antigravity vá tại commit ứng viên mới, khóa thêm trong `tests/test_v52_r3_remediation.py` và `tests/test_v52_benchmark_harness.py` (label invariance 230 ca), làm lại harness benchmark v2.0.0 và bộ chấm pilot, và đánh dấu **`FIXED_PENDING_INDEPENDENT_RECHECK`** chờ ChatGPT kiểm toán độc lập gói `V520-ChatGPT-Independent-Review.zip` trước khi quyết định thăng cấp. Không tự nhận `GO` khi các bản vá hậu R3 chưa được kiểm toán viên độc lập xác nhận.
 
 ---
 

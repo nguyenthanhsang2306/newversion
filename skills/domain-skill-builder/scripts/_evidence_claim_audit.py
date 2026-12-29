@@ -73,8 +73,14 @@ _ASSUMPTION_PHRASE_RE = re.compile(r"^\s*(?:assuming|assume|suppose|hypothetical
 _ATTR_WORDS = ("voltage", "current", "resistance", "frequency", "period", "power", "capacitance", "speed")
 _ENTITY_WORDS = frozenset({
     "gpio", "usb", "vdd", "vcc", "vin", "vout", "vref", "adc", "dac", "uart", "spi", "i2c",
-    "clock", "clk", "pwm", "pin", "core", "cpu", "ram", "psram", "flash", "input", "output", "bus", "tx", "rx",
+    "clock", "clk", "pwm", "core", "cpu", "ram", "psram", "flash", "tx", "rx",
 })
+_DESIGNATOR_RE = re.compile(
+    r"\b(?:gpio_?\d+|pin_?\d+|ch_?\d+|vdd[a-z0-9_]*|vcc[a-z0-9_]*|vin\d*|vout\d*|"
+    r"r\d+|c\d+|l\d+|u\d+|d\d+|q\d+|led\d+|uart\d+|spi\d+|i2c\d+|tim\d+|adc\d+|dac\d+|usb\d*)\b",
+    re.I,
+)
+_BOUND_QUAL_RE = re.compile(r"\b(?:min(?:imum)?|max(?:imum)?|nom(?:inal)?|typical|upper|lower|toi\s+thieu|toi\s+da)\b", re.I)
 _UNSPECIFIED_RE = re.compile(r"\b(?:unspecified|unknown|not\s+specified|undocumented|tbd|n/a|missing)\b", re.I)
 _CONTENT_STOPWORDS = frozenset({
     "the", "is", "are", "was", "were", "has", "have", "had", "with", "without", "not", "no", "for", "and",
@@ -88,8 +94,17 @@ def _normalize_units(text: str) -> str:
 
 def _split_clauses(text: str) -> list[str]:
     norm = (text or "").replace("\r\n", "\n")
-    raw_clauses = re.split(r"(?<!\d)\.(?!\d)|[;!\n]+|,\s+(?=[A-Za-z])|,?\s+\b(?:and|but|while|whereas|và|nhưng)\b\s+", norm, flags=re.I)
+    raw_clauses = re.split(r"(?<!\d)\.(?!\d)|[;!\n]+|,\s+(?=[A-Za-z0-9])|,?\s+\b(?:and|but|while|whereas|và|nhưng)\b\s+", norm, flags=re.I)
     return [c.strip() for c in raw_clauses if c and c.strip()]
+
+
+def _norm_bound_tok(tok: str) -> str:
+    low = tok.lower().strip()
+    if low.startswith("min") or low in ("lower", "toi thieu"):
+        return "min"
+    if low.startswith("max") or low in ("upper", "toi da"):
+        return "max"
+    return "nom"
 
 
 def extract_quantities(text: str) -> list[dict[str, Any]]:
@@ -100,18 +115,24 @@ def extract_quantities(text: str) -> list[dict[str, Any]]:
             val = float(m.group(1))
             raw_u = m.group(2)
             dim, mult = _UNIT_SCALE[raw_u]
-            local = clause[max(0, m.start() - 36) : m.end() + 16].lower()
+            local = clause[max(0, m.start() - 40) : m.end() + 16].lower()
             attrs = {aw for aw in _ATTR_WORDS if aw in local}
             ents = {w for w in re.findall(r"[a-z0-9_]+", local) if w in _ENTITY_WORDS}
+            desigs = {d.lower().replace("_", "") for d in _DESIGNATOR_RE.findall(local)}
+            bounds = {_norm_bound_tok(b) for b in _BOUND_QUAL_RE.findall(local)}
             out.append({
                 "raw": m.group(0), "value": val, "unit": raw_u, "dim": dim,
-                "si_value": val * mult, "attrs": attrs, "entities": ents, "clause_idx": cl_idx,
+                "si_value": val * mult, "attrs": attrs, "entities": ents,
+                "designators": desigs, "bounds": bounds, "clause_idx": cl_idx,
             })
         for m in re.finditer(r"(-?\d+(?:\.\d+)?)\s*%", clause):
             tok = m.group(0)
             if not any(x["raw"] == tok and x["clause_idx"] == cl_idx for x in out):
                 val = float(m.group(1))
-                out.append({"raw": tok, "value": val, "unit": "%", "dim": "%", "si_value": val, "attrs": set(), "entities": set(), "clause_idx": cl_idx})
+                out.append({
+                    "raw": tok, "value": val, "unit": "%", "dim": "%", "si_value": val,
+                    "attrs": set(), "entities": set(), "designators": set(), "bounds": set(), "clause_idx": cl_idx,
+                })
     return out
 
 
@@ -281,29 +302,51 @@ def audit_claim_against_evidence(
         periodic_ok = bool(_PERIODIC_CTX_RE.search(claim_text) and _PERIODIC_CTX_RE.search(source_text))
         if clm_qs:
             for cq in clm_qs:
+                cq_des = cq.get("designators") or set()
+                cq_bnd = cq.get("bounds") or set()
                 cq_ents = cq.get("entities") or set()
                 cq_attrs = cq.get("attrs") or set()
-                # Prefer source quantities bound to the same physical entity (e.g. gpio vs usb).
-                if cq_ents:
-                    bound_src = [sq for sq in src_qs if (sq.get("entities") or set()) & cq_ents]
-                    if bound_src:
-                        same_dim_b = [sq for sq in bound_src if sq["dim"] == cq["dim"]]
-                        if same_dim_b:
-                            if not any(math.isclose(sq["si_value"], cq["si_value"], rel_tol=1e-6, abs_tol=1e-15) for sq in same_dim_b):
-                                return _rec("CONTRADICTED", "entity_bound_numerical_check", f"Numeric mismatch for {sorted(cq_ents)}: claim '{cq['raw']}' vs {[s['raw'] for s in same_dim_b]}", source_text)
-                            matched_count += 1
-                            continue
-                        if periodic_ok and cq["dim"] == "Hz" and any(sq["dim"] == "s" and sq["si_value"] > 0 and math.isclose(1.0 / sq["si_value"], cq["si_value"], rel_tol=1e-6, abs_tol=1e-15) for sq in bound_src):
-                            derived_count += 1
-                            continue
-                        if periodic_ok and cq["dim"] == "s" and any(sq["dim"] == "Hz" and sq["si_value"] > 0 and math.isclose(1.0 / sq["si_value"], cq["si_value"], rel_tol=1e-6, abs_tol=1e-15) for sq in bound_src):
-                            derived_count += 1
-                            continue
-                        same_attr_b = [sq for sq in bound_src if cq_attrs & (sq.get("attrs") or set())]
-                        if same_attr_b:
-                            return _rec("CONTRADICTED", "dimension_mismatch_check", f"Dimension clash for {sorted(cq_ents)}: {cq['unit']} vs {[s['unit'] for s in same_attr_b]}", source_text)
+                # Strictly match qualifier-bound source quantities when designators, bounds, or entities exist (R3-P1-03).
+                bound_pool: list[dict[str, Any]] | None = None
+                bound_label: list[str] = []
+                if cq_des:
+                    bound_pool = [sq for sq in src_qs if (sq.get("designators") or set()) & cq_des]
+                    bound_label = sorted(cq_des)
+                if cq_bnd:
+                    base_p = bound_pool if bound_pool is not None else src_qs
+                    bound_pool = [sq for sq in base_p if (sq.get("bounds") or set()) & cq_bnd]
+                    bound_label = bound_label or sorted(cq_bnd)
+                if cq_ents and (bound_pool is None or bound_pool):
+                    base_p = bound_pool if bound_pool is not None else src_qs
+                    ent_filtered = [sq for sq in base_p if (sq.get("entities") or set()) & cq_ents]
+                    if ent_filtered or bound_pool is None:
+                        bound_pool = ent_filtered
+                        if not bound_label:
+                            bound_label = sorted(cq_ents)
+                if bound_pool is not None:
+                    if not bound_pool:
+                        diff_same_dim = [sq for sq in src_qs if sq["dim"] == cq["dim"] and not math.isclose(sq["si_value"], cq["si_value"], rel_tol=1e-6, abs_tol=1e-15)]
+                        if diff_same_dim:
+                            return _rec("CONTRADICTED", "qualifier_binding_mismatch", f"Missing/swapped binding for {bound_label}: claim '{cq['raw']}' collides with {[s['raw'] for s in diff_same_dim]}", source_text)
                         unmatched_qs.append(cq["raw"])
                         continue
+                    same_dim_b = [sq for sq in bound_pool if sq["dim"] == cq["dim"]]
+                    if same_dim_b:
+                        if not any(math.isclose(sq["si_value"], cq["si_value"], rel_tol=1e-6, abs_tol=1e-15) for sq in same_dim_b):
+                            return _rec("CONTRADICTED", "entity_bound_numerical_check", f"Numeric mismatch for {bound_label}: claim '{cq['raw']}' vs {[s['raw'] for s in same_dim_b]}", source_text)
+                        matched_count += 1
+                        continue
+                    if periodic_ok and cq["dim"] == "Hz" and any(sq["dim"] == "s" and sq["si_value"] > 0 and math.isclose(1.0 / sq["si_value"], cq["si_value"], rel_tol=1e-6, abs_tol=1e-15) for sq in bound_pool):
+                        derived_count += 1
+                        continue
+                    if periodic_ok and cq["dim"] == "s" and any(sq["dim"] == "Hz" and sq["si_value"] > 0 and math.isclose(1.0 / sq["si_value"], cq["si_value"], rel_tol=1e-6, abs_tol=1e-15) for sq in bound_pool):
+                        derived_count += 1
+                        continue
+                    same_attr_b = [sq for sq in bound_pool if cq_attrs & (sq.get("attrs") or set())]
+                    if same_attr_b:
+                        return _rec("CONTRADICTED", "dimension_mismatch_check", f"Dimension clash for {bound_label}: {cq['unit']} vs {[s['unit'] for s in same_attr_b]}", source_text)
+                    unmatched_qs.append(cq["raw"])
+                    continue
                 same_dim = [sq for sq in src_qs if sq["dim"] == cq["dim"]]
                 if same_dim:
                     if not any(math.isclose(sq["si_value"], cq["si_value"], rel_tol=1e-6, abs_tol=1e-15) for sq in same_dim):

@@ -126,7 +126,8 @@ def verify_linear_system_2x2(A: list[list[float]], b: list[float], tol: float = 
     a_norm = max(abs(a11) + abs(a12), abs(a21) + abs(a22))
     x_norm = max(abs(x0), abs(x1))
     res_tol = tol * max(a_norm * x_norm + b_norm, 1e-30)
-    cond_est = (a_norm * ((abs(a22) + abs(a12)) / abs(det) if abs(det) else math.inf))
+    a_inv_norm = max(abs(a22) + abs(a12), abs(a21) + abs(a11)) / abs(det) if abs(det) else math.inf
+    cond_est = a_norm * a_inv_norm
     ok = max_res <= res_tol
     return {
         "discipline": "linear_algebra",
@@ -356,7 +357,9 @@ def verify_twos_complement_add(bits: int, a: int, b: int) -> dict[str, Any]:
 
 
 def verify_bayes_diagnostic(sens: float, spec: float, prev: float, population: int = 100000) -> dict[str, Any]:
-    """Method 1: Bayes posterior probability; Method 2: odds-ratio + complement check; rejects P(E)==0."""
+    """Method 1: Bayes posterior probability; Method 2: odds-ratio + complement check; rejects P(E)==0 & bad population."""
+    if isinstance(population, bool) or not isinstance(population, int) or population <= 0:
+        return _failed_record("probability_stats", f"population must be positive integer, got {population!r}", grade="INVALID_POPULATION")
     if not all(_is_finite_num(v) for v in (sens, spec, prev)) or not (0.0 <= sens <= 1.0 and 0.0 <= spec <= 1.0 and 0.0 <= prev <= 1.0):
         return _failed_record("probability_stats", "Probabilities must be finite values within [0, 1]", grade="INVALID_PROBABILITY")
     num = sens * prev

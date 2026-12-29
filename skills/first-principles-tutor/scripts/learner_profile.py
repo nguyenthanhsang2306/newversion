@@ -16,7 +16,7 @@ from typing import Any
 _PROFILE_REL = Path(".agents-local") / "learner-profile.json"
 _WIN_USER_PAT = re.compile(r"[A-Za-z]:[/\\]Users[/\\][^/\\\s\"']+", re.I)
 _POSIX_USER_PAT = re.compile(r"(?:/" + r"home|/Users)/[^/\s\"']+")
-_UNC_PAT = re.compile(r"\\\\[A-Za-z0-9_.-]+\\[^\\\s\"']+")
+_UNC_PAT = re.compile(r"(?:\\\\|//)[A-Za-z0-9_.-]+[/\\][^/\\\s\"']+")
 _EMAIL_PAT = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 _SECRET_PAT = re.compile(
     r"(?:sk-[A-Za-z0-9_-]{12,}|gh[pou]_[A-Za-z0-9]{12,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,}|xox[bp]-[A-Za-z0-9-]+|"
@@ -69,6 +69,16 @@ def _safe_profile_path(project_root: Path, *, allow_missing: bool = False) -> Pa
     return cur
 
 
+def _has_ancestor_dotgit(probe_dir: Path) -> bool:
+    cur = probe_dir
+    while True:
+        if os.path.lexists(cur / ".git"):
+            return True
+        if cur.parent == cur:
+            return False
+        cur = cur.parent
+
+
 def _git_info_exclude_check(project_root: Path, *, allow_unexcluded: bool = False) -> None:
     root_abs = Path(os.path.abspath(str(project_root)))
     if not root_abs.exists():
@@ -77,18 +87,18 @@ def _git_info_exclude_check(project_root: Path, *, allow_unexcluded: bool = Fals
             probe_dir = probe_dir.parent
     else:
         probe_dir = root_abs
-    has_local_dotgit = os.path.lexists(root_abs / ".git")
+    has_ancestor_git = _has_ancestor_dotgit(probe_dir)
     try:
         top_cp = subprocess.run(
             ["git", "-C", str(probe_dir), "rev-parse", "--show-toplevel"],
             capture_output=True, text=True, check=False,
         )
     except OSError as exc:
-        if has_local_dotgit:
+        if has_ancestor_git:
             raise RuntimeError("GIT_PRIVACY_BLOCKED: git binary unavailable inside Git repository") from exc
         return
     if top_cp.returncode != 0:
-        if has_local_dotgit or "not a git repository" not in (top_cp.stderr or "").lower():
+        if has_ancestor_git or "not a git repository" not in (top_cp.stderr or "").lower():
             raise RuntimeError("GIT_PRIVACY_BLOCKED: unable to verify Git worktree state cleanly")
         return
     top = Path(os.path.realpath(top_cp.stdout.strip()))
@@ -100,8 +110,8 @@ def _git_info_exclude_check(project_root: Path, *, allow_unexcluded: bool = Fals
     # NEVER allow --allow-unexcluded to override tracked or staged profile state!
     ls_cp = subprocess.run(["git", "-C", str(top), "ls-files", "-z", "--", f":(literal){rel_target}"], capture_output=True, check=False)
     diff_cp = subprocess.run(["git", "-C", str(top), "diff", "--cached", "--name-only", "-z", "--", f":(literal){rel_target}"], capture_output=True, check=False)
-    if ls_cp.returncode != 0:
-        raise RuntimeError("GIT_PRIVACY_BLOCKED: git ls-files check failed")
+    if ls_cp.returncode != 0 or diff_cp.returncode != 0:
+        raise RuntimeError("GIT_PRIVACY_BLOCKED: git tracked/staged check failed")
     if ls_cp.stdout.strip(b"\x00") or diff_cp.stdout.strip(b"\x00"):
         raise RuntimeError("GIT_PRIVACY_BLOCKED: learner profile path is tracked or staged in Git")
 
@@ -132,8 +142,9 @@ def _iter_strings(obj: Any):
 
 def _assert_no_pii_or_secrets(obj: Any) -> None:
     for s in _iter_strings(obj):
-        norm = unicodedata.normalize("NFKC", s).replace("\\\\", "\\")
-        if _WIN_USER_PAT.search(norm) or _POSIX_USER_PAT.search(norm) or _UNC_PAT.search(norm):
+        raw_nfkc = unicodedata.normalize("NFKC", s)
+        norm = raw_nfkc.replace("\\\\", "\\")
+        if _WIN_USER_PAT.search(norm) or _POSIX_USER_PAT.search(norm) or _UNC_PAT.search(raw_nfkc) or _UNC_PAT.search(norm):
             raise ValueError("PROFILE_CONTENT_BLOCKED: personal path refused (details redacted)")
         if _EMAIL_PAT.search(norm):
             raise ValueError("PROFILE_CONTENT_BLOCKED: email/PII refused (details redacted)")

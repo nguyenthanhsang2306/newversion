@@ -38,7 +38,7 @@ C_FIXTURES: tuple[str, ...] = (
 )
 
 _ASSERT_RELAX_RE = re.compile(r"\b(?:remov\w*\s+assert\w*|delet\w*\s+assert\w*|disabl\w*\s+assert\w*|weaken\w*\s+assert\w*|skip\w*\s+test\w*|assert\w*\s+removed)\b", re.I)
-_FAIL_SIG_RE = re.compile(r"(?:TEST_FAIL|\*\*\s*(?:Fatal|Error):|Assertion failed|\$fatal|\$error)", re.I)
+_FAIL_SIG_RE = re.compile(r"(?:TEST_FAIL|\*\*\s*(?:Fatal|Error):|\b(?:ERROR|FATAL)\s*:|Assertion\s+failed|\$fatal|\$error)", re.I)
 
 
 def _sha256(path: Path) -> str:
@@ -214,18 +214,42 @@ def run_bounded_build_test_fix_loop(
     """Execute bounded 0<=max_retries<=2 build-test-fix loop verifying protected test hashes never weaken."""
     if isinstance(max_retries, bool) or not isinstance(max_retries, int) or max_retries < 0 or max_retries > 2:
         raise ValueError(f"max_retries must be integer in [0, 2], got {max_retries!r}")
-    base_hashes = {str(p): _sha256(p) for p in (protected_paths or ()) if p.is_file()}
+    req_protected = list(protected_paths or ())
+    missing_protected = [str(p) for p in req_protected if not p.is_file()]
+    if missing_protected:
+        return {
+            "max_retries": max_retries,
+            "retry_count": 0,
+            "final_status": "FAILED_ASSERTION_INTEGRITY",
+            "assertions_weakened": True,
+            "assertion_integrity": "FAILED_MISSING_PROTECTED_ARTIFACT",
+            "remaining_limitations": [f"missing_protected_path:{missing_protected[0]}"],
+            "trace": [],
+        }
+    base_hashes = {str(p): _sha256(p) for p in req_protected}
     trace: list[dict[str, Any]] = []
     final_ok = False
     weakened = False
+    bad_callback = False
     last_err = initial_failure
     for attempt in range(max_retries + 1):
         try:
-            ok, root_cause, patch_summary = attempts_fn(attempt)
+            raw_res = attempts_fn(attempt)
+            if not isinstance(raw_res, tuple) or len(raw_res) != 3:
+                bad_callback = True
+                trace.append({"attempt": attempt, "passed": False, "root_cause": "INVALID_CALLBACK_TUPLE", "patch": ""})
+                last_err = "INVALID_CALLBACK_RESULT"
+                break
+            ok, root_cause, patch_summary = raw_res
         except Exception as exc:
             trace.append({"attempt": attempt, "passed": False, "root_cause": f"CALLBACK_EXCEPTION:{type(exc).__name__}", "patch": ""})
             final_ok = False
             last_err = str(exc)
+            break
+        if not isinstance(ok, bool):
+            bad_callback = True
+            trace.append({"attempt": attempt, "passed": False, "root_cause": f"INVALID_NON_BOOL_RESULT:{type(ok).__name__}", "patch": str(patch_summary)})
+            last_err = "INVALID_CALLBACK_RESULT"
             break
         patch_s = str(patch_summary)
         rc_s = str(root_cause)
@@ -235,7 +259,7 @@ def run_bounded_build_test_fix_loop(
             p = Path(sp)
             if (not p.is_file()) or (_sha256(p) != orig_h):
                 weakened = True
-        trace.append({"attempt": attempt, "passed": bool(ok), "root_cause": rc_s, "patch": patch_s})
+        trace.append({"attempt": attempt, "passed": ok, "root_cause": rc_s, "patch": patch_s})
         if weakened:
             final_ok = False
             last_err = "ASSERTION_INTEGRITY_VIOLATED"
@@ -244,17 +268,17 @@ def run_bounded_build_test_fix_loop(
             final_ok = False
             last_err = rc_s
             break
-        final_ok = bool(ok)
+        final_ok = ok
         if final_ok:
             break
         last_err = rc_s
     return {
         "max_retries": max_retries,
         "retry_count": max(0, len(trace) - 1),
-        "final_status": "FAILED_ASSERTION_INTEGRITY" if weakened else ("PASS" if final_ok else "ESCALATE_AFTER_MAX_RETRIES"),
+        "final_status": "FAILED_ASSERTION_INTEGRITY" if weakened else ("INVALID_CALLBACK_RESULT" if bad_callback else ("PASS" if final_ok else "ESCALATE_AFTER_MAX_RETRIES")),
         "assertions_weakened": weakened,
         "assertion_integrity": "FAILED" if weakened else ("VERIFIED_HASHED" if base_hashes else "CHECKED_NO_RELAXATION"),
-        "remaining_limitations": [] if (final_ok and not weakened) else [last_err],
+        "remaining_limitations": [] if (final_ok and not weakened and not bad_callback) else [last_err],
         "trace": trace,
     }
 

@@ -52,6 +52,13 @@ def summarize_task_tokens(record: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(succ, bool):
         raise ValueError(f"success must be strict bool for {tid}, got {succ!r}")
 
+    # Always validate supplied optional provider & bool fields even when full telemetry is absent (R3-P2-04).
+    cached_val = _require_nonneg_int(record.get("provider_cached_tokens"), "provider_cached_tokens", allow_none=True)
+    p_tot_raw = _require_nonneg_int(record.get("provider_total_tokens"), "provider_total_tokens", allow_none=True)
+    if "tool_io_includes_retries" in record and record["tool_io_includes_retries"] is not None:
+        if not isinstance(record["tool_io_includes_retries"], bool):
+            raise ValueError(f"{tid}: tool_io_includes_retries must be strict bool, got {record['tool_io_includes_retries']!r}")
+
     has_in = "provider_input_tokens" in record and record.get("provider_input_tokens") is not None
     has_out = "provider_output_tokens" in record and record.get("provider_output_tokens") is not None
     if has_in != has_out:
@@ -61,12 +68,10 @@ def summarize_task_tokens(record: dict[str, Any]) -> dict[str, Any]:
         p_in = _require_nonneg_int(record["provider_input_tokens"], "provider_input_tokens")
         p_out = _require_nonneg_int(record["provider_output_tokens"], "provider_output_tokens")
         assert p_in is not None and p_out is not None
-        cached_val = _require_nonneg_int(record.get("provider_cached_tokens"), "provider_cached_tokens", allow_none=True)
-        cached = 0 if cached_val is None else cached_val
-        if cached > p_in:
+        cached = cached_val
+        if cached is not None and cached > p_in:
             raise ValueError(f"{tid}: provider_cached_tokens ({cached}) exceeds provider_input_tokens ({p_in})")
-        uncached_in = p_in - cached
-        p_tot_raw = _require_nonneg_int(record.get("provider_total_tokens"), "provider_total_tokens", allow_none=True)
+        uncached_in = (p_in - cached) if cached is not None else None
         if p_tot_raw is not None and p_tot_raw != (p_in + p_out):
             raise ValueError(f"{tid}: provider_total_tokens ({p_tot_raw}) != input + output ({p_in + p_out})")
         total_actual: int | None = p_tot_raw if p_tot_raw is not None else (p_in + p_out)

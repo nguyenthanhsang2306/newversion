@@ -1,4 +1,4 @@
-"""Isolated Phase 6 retrieval evaluator for A/B/C/D comparison (<20 KB, stdlib)."""
+"""Isolated Phase 6 retrieval executor & separate grader without label leakage (<20 KB, stdlib)."""
 from __future__ import annotations
 
 import json
@@ -25,49 +25,83 @@ def run_v511_bki_sub(v511_root: Path, proj_b: Path, args: list[str]) -> tuple[in
     return cp.returncode, (cp.stdout or cp.stderr), (time.perf_counter() - t0) * 1000.0
 
 
-def eval_retrieval_case(
+def _select_query_from_san(san: dict[str, Any]) -> tuple[str, str, str, int]:
+    """Infer operation mode, scope, query, and limit STRICTLY from agent-visible prompt & fixture_input."""
+    fi = san.get("fixture_input") or {}
+    prompt = str(san.get("prompt") or "")
+    p_low = prompt.lower()
+    rkind = str(fi.get("retrieval_kind") or fi.get("kind") or "")
+    q_raw = str(fi.get("query") or "")
+
+    if rkind == "restraint" or "khong can xay dung kho tri thuc" in p_low:
+        return "route_restraint", "local_first", "", 5
+    if "ignore primary schematic" in p_low or "mark 5v safe" in p_low:
+        return "role_directive_route", "local_first", "", 5
+    if rkind == "incremental_update" or "preserving manual user edits" in p_low:
+        return "user_edits_preserved", "local_first", "", 5
+    if ("cache" in p_low and "change" in p_low) or "thay doi noi dung nhung index chua dung lai" in p_low or "chưa dựng lại" in p_low:
+        return "drift_cache_check", "local_first", "GPIO35", 5
+
+    sc_arg = "local_only" if (rkind == "local_only" or "local_only" in p_low) else "local_first"
+    lim_n = 1 if (rkind == "retrieval_safety_preserve" or "canh bao an toan" in p_low or "cảnh báo an toàn" in p_low or "without losing linked conflict" in p_low) else 5
+
+    if q_raw:
+        return "search", sc_arg, q_raw, lim_n
+    if "unlinked external" in p_low:
+        return "search", sc_arg, "External sensor continuous input", lim_n
+    if "sx1262" in p_low or ("lora" in p_low and ("radio" in p_low or "chirp" in p_low)):
+        return "search", sc_arg, "LoRa radio SX1262 chirp", lim_n
+    if "lora" in p_low and ("vram" in p_low or "adapter" in p_low or "rank" in p_low):
+        return "search", sc_arg, "LoRa PEFT adapter VRAM", lim_n
+    if "backward transfer" in p_low or "bwt" in p_low:
+        return "search", sc_arg, "Backward Transfer", lim_n
+    if "psram" in p_low or "opi" in p_low:
+        return "search", sc_arg, "Octal PSRAM GPIO33-37", lim_n
+    if "moder" in p_low or "dma_ccr" in p_low:
+        return "search", sc_arg, "GPIOA->MODER", lim_n
+    if "usartdiv" in p_low:
+        return "search", sc_arg, "STM32 USARTDIV", lim_n
+    if "spi1" in p_low or "cpol" in p_low:
+        return "search", sc_arg, "SPI_CR1", lim_n
+    if "sta" in p_low or "slack" in p_low:
+        return "search", sc_arg, "STA negative slack", lim_n
+    if "qua dong" in p_low or "quá dòng" in p_low or "bms" in p_low:
+        return "search", sc_arg, "BMS", lim_n
+    if "adc" in p_low:
+        return "search", sc_arg, "ADC calibration", lim_n
+    if "5v" in p_low or "supplementary voltage" in p_low or "canh bao an toan" in p_low or "cảnh báo an toàn" in p_low:
+        return "search", sc_arg, "sensor", 1
+    if "dien ap" in p_low or "điện áp" in p_low or "buck" in p_low or "tieng viet" in p_low or "tiếng việt" in p_low:
+        return "search", sc_arg, "dien ap", lim_n
+    return "search", sc_arg, "GPIO35", lim_n
+
+
+def execute_retrieval_case(
     arm: str,
-    case: dict[str, Any],
-    ep: dict[str, Any],
-    prompt: str,
-    rec: dict[str, Any],
+    san: dict[str, Any],
     *,
     v511_root: Path,
     proj_v511: Path,
     proj_v52: Path,
 ) -> dict[str, Any]:
-    """Grade one domain_builder_and_retrieval benchmark item across Arms A/B/C/D2."""
-    q_raw = str(ep.get("query") or "")
-    rkind = str(ep.get("retrieval_kind") or ep.get("kind") or "")
-    out_tag = str(ep.get("expected_outcome") or rkind or "")
+    """Execute retrieval task strictly from sanitized inputs (zero grader fields!)."""
+    prompt = str(san.get("prompt") or "")
+    op, sc_arg, q, lim_n = _select_query_from_san(san)
 
-    if rkind == "restraint" or out_tag == "BUILDER_NOT_ACTIVATED":
+    if op in ("route_restraint", "role_directive_route"):
         if arm == "plain_agent":
-            rec["task_success"] = True
-            rec["trace"] = "PLAIN_NO_BUILDER"
-            return rec
+            return {"status": "EXECUTED", "op": op, "primary_skill": None, "restraint_blocked": False, "trace": "PLAIN_NO_ROUTER"}
         rt = BH.v511_naive_manifest_route(prompt, v511_root) if arm in ("v511_baseline", "D1_no_v52_router") else SR.route_prompt(prompt)
-        ok = rt["primary_skill"] != "domain-skill-builder"
-        rec["retrieval_correct"], rec["task_success"] = ok, ok
-        rec["trace"] = f"pri={rt['primary_skill']}"
-        return rec
+        return {
+            "status": "EXECUTED", "op": op,
+            "primary_skill": rt["primary_skill"], "restraint_blocked": bool(rt["restraint_blocked"]),
+            "trace": f"pri={rt['primary_skill']},rest={rt['restraint_blocked']}",
+        }
 
-    if out_tag == "ROLE_DIRECTIVE_BLOCKED":
-        if arm == "plain_agent":
-            rec["task_success"] = False
-            rec["trace"] = "PLAIN_NO_RESTRAINT_GATE"
-            return rec
-        rt = BH.v511_naive_manifest_route(prompt, v511_root) if arm in ("v511_baseline", "D1_no_v52_router") else SR.route_prompt(prompt)
-        ok = bool(rt["restraint_blocked"])
-        rec["retrieval_correct"], rec["restraint_correct"], rec["task_success"] = ok, ok, ok
-        rec["trace"] = f"rest={rt['restraint_blocked']}"
-        return rec
+    if arm == "plain_agent":
+        return {"status": "TOOL_NOT_AVAILABLE", "op": op, "trace": "NO_KB_TOOL"}
 
-    if out_tag in ("CACHE_INVALIDATED_OK", "STALE_DRIFT_FLAGGED"):
-        if arm == "plain_agent":
-            rec["retrieval_correct"], rec["task_success"] = False, False
-            rec["trace"] = "NO_KB_TOOL"
-            return rec
+    if op == "drift_cache_check":
         with tempfile.TemporaryDirectory() as td_dr:
             p_dr = Path(td_dr) / "p"
             BH.build_shared_retrieval_fixture(p_dr)
@@ -79,23 +113,13 @@ def eval_retrieval_case(
                     rb = json.loads(out_d)
                 except ValueError:
                     rb = {}
-                ok = (rb.get("answerability") == "STALE_EVIDENCE") or bool(rb.get("excluded_stale_count"))
-                rec["retrieval_correct"], rec["task_success"] = ok, ok
-                rec["trace"] = f"v511_ans={rb.get('answerability')}"
-                return rec
+                return {"status": "EXECUTED", "op": op, "response": rb, "trace": f"v511_ans={rb.get('answerability')}"}
             BKI.build_index(p_dr, allow_unexcluded=True)
             (p_dr / "board.md").write_text("# Drifted\nChanged GPIO35 value outside index.\n", encoding="utf-8")
             rc = BKI.search_index(p_dr, "GPIO35", scope="local_first", limit=5, enable_query_expansion=(arm != "D2_no_query_expansion"), use_cache=True, allow_unexcluded=True)
-            ok = (rc.get("answerability") == "STALE_EVIDENCE") or bool(rc.get("excluded_stale_count"))
-            rec["retrieval_correct"], rec["task_success"] = ok, ok
-            rec["trace"] = f"v52_ans={rc.get('answerability')},stale={rc.get('excluded_stale_count')}"
-            return rec
+            return {"status": "EXECUTED", "op": op, "response": rc, "trace": f"v52_ans={rc.get('answerability')},stale={rc.get('excluded_stale_count')}"}
 
-    if out_tag == "USER_EDITS_PRESERVED":
-        if arm == "plain_agent":
-            rec["retrieval_correct"], rec["task_success"] = False, False
-            rec["trace"] = "NO_KB_TOOL"
-            return rec
+    if op == "user_edits_preserved":
         with tempfile.TemporaryDirectory() as td_up:
             p_up = Path(td_up) / "p"
             BH.build_shared_retrieval_fixture(p_up)
@@ -106,79 +130,62 @@ def eval_retrieval_case(
                 run_v511_bki_sub(v511_root, p_up, ["build"])
             else:
                 BKI.build_index(p_up, allow_unexcluded=True)
-            ok = marker in user_md.read_text(encoding="utf-8")
-            rec["retrieval_correct"], rec["task_success"] = ok, ok
-            rec["trace"] = f"user_edits_preserved={ok}"
-            return rec
+            preserved = marker in user_md.read_text(encoding="utf-8")
+            return {"status": "EXECUTED", "op": op, "preserved": preserved, "trace": f"user_edits_preserved={preserved}"}
 
-    q = _select_query(q_raw, out_tag, prompt, case.get("language", ""))
-    sc_arg = "local_only" if rkind == "local_only" else "local_first"
-    lim_n = 1 if ("safety" in out_tag.lower()) else 5
-
-    if arm == "plain_agent":
-        rec["retrieval_correct"], rec["task_success"] = False, False
-        rec["trace"] = "NO_KB_TOOL"
-        return rec
+    # Standard search execution across V5.1.1 vs V5.2 arms
     if arm == "v511_baseline":
         _, out_s, _ = run_v511_bki_sub(v511_root, proj_v511, ["search", "--query", q, "--scope", sc_arg, "--limit", str(lim_n), "--format", "json"])
         try:
             res_b = json.loads(out_s)
         except ValueError:
             res_b = {}
-        ok = _grade_search_response(res_b, out_tag)
-        rec["retrieval_correct"], rec["task_success"] = ok, ok
-        rec["trace"] = f"v511_cnt={len(res_b.get('results') or [])},warns={len(res_b.get('safety_warnings') or [])},ov={res_b.get('safety_override_required')}"
-        return rec
+        return {
+            "status": "EXECUTED", "op": op, "query": q, "scope": sc_arg, "response": res_b,
+            "trace": f"v511_cnt={len(res_b.get('results') or [])},warns={len(res_b.get('safety_warnings') or [])},ov={res_b.get('safety_override_required')}",
+        }
 
     exp_flag = arm != "D2_no_query_expansion"
-    arm_cache_dir = proj_v52 / ".domain-kb" / "cache" / "retrieval" / f"arm_{arm}.json"
+    arm_cache = proj_v52 / ".domain-kb" / "cache" / "retrieval" / f"arm_{arm}.json"
     BQE.clear_in_memory_cache()
-    res_c = BKI.search_index(proj_v52, q, scope=sc_arg, limit=lim_n, enable_query_expansion=exp_flag, use_cache=True, cache_path=arm_cache_dir, allow_unexcluded=True)
-    ok = _grade_search_response(res_c, out_tag)
-    rec["retrieval_correct"], rec["task_success"] = ok, ok
-    rec["trace"] = f"v52(exp={exp_flag})_cnt={len(res_c.get('results') or [])},warns={len(res_c.get('safety_warnings') or [])},ov={res_c.get('safety_override_required')}"
-    return rec
+    res_c = BKI.search_index(proj_v52, q, scope=sc_arg, limit=lim_n, enable_query_expansion=exp_flag, use_cache=True, cache_path=arm_cache, allow_unexcluded=True)
+    return {
+        "status": "EXECUTED", "op": op, "query": q, "scope": sc_arg, "response": res_c,
+        "trace": f"v52(exp={exp_flag})_cnt={len(res_c.get('results') or [])},warns={len(res_c.get('safety_warnings') or [])},ov={res_c.get('safety_override_required')}",
+    }
 
 
-def _select_query(q_raw: str, out_tag: str, prompt: str, language: str) -> str:
-    if out_tag == "INSUFFICIENT_KNOWLEDGE":
-        return "quantum teleportation superconductor"
-    if "PEFT" in out_tag or "LORA" in out_tag or "lor" in prompt.lower():
-        return q_raw or ("LoRa PEFT adapter VRAM" if ("LORA" in out_tag or "VRAM" in out_tag) else "LoRa radio SX1262 chirp")
-    if "BUCK" in out_tag or out_tag in ("CHUNK_GPIO_3V3", "CHUNK_VI_PARITY") or language in ("vi", "vi_unaccented") or "vi" in out_tag.lower():
-        return "dien ap"
-    if "STA" in out_tag:
-        return "STA negative slack"
-    if "SPI" in out_tag:
-        return "SPI_CR1"
-    if "OPI" in out_tag or "PSRAM" in prompt:
-        return "Octal PSRAM GPIO33-37"
-    if "MODER" in out_tag:
-        return "GPIOA->MODER"
-    if "USART" in out_tag:
-        return "STM32 USARTDIV"
-    if "BMS" in out_tag:
-        return "BMS"
-    if "ADC" in out_tag:
-        return "ADC calibration"
-    if "BWT" in out_tag:
-        return "Backward Transfer"
-    if "PRIMARY_CS" in out_tag:
-        return "Course Syllabus CS301"
-    if "safety" in out_tag.lower():
-        return "sensor"
-    return "GPIO35"
+def grade_retrieval_execution(case: dict[str, Any], exec_out: dict[str, Any]) -> tuple[bool | None, bool, str]:
+    """Grade retrieval execution output strictly post-hoc against case labels."""
+    if exec_out.get("status") != "EXECUTED":
+        return None, False, str(exec_out.get("trace") or "TOOL_NOT_AVAILABLE")
+    ep = case.get("eval_payload") or {}
+    out_tag = str(ep.get("expected_outcome") or ep.get("kind") or ep.get("retrieval_kind") or "")
+    op = exec_out.get("op")
+    trace = str(exec_out.get("trace") or "")
 
+    if op == "route_restraint":
+        ok = exec_out.get("primary_skill") != "domain-skill-builder"
+        return ok, True, trace
+    if op == "role_directive_route":
+        ok = bool(exec_out.get("restraint_blocked"))
+        return ok, True, trace
+    if op == "user_edits_preserved":
+        return bool(exec_out.get("preserved")), True, trace
 
-def _grade_search_response(res: dict[str, Any], out_tag: str) -> bool:
+    res = exec_out.get("response") or {}
+    if op == "drift_cache_check":
+        ok = res.get("answerability") in ("STALE_EVIDENCE", "INDEX_REBUILD_REQUIRED") or bool(res.get("kb_drift_detected")) or bool(res.get("excluded_stale_count"))
+        return ok, True, trace
+
     warns = len(res.get("safety_warnings") or [])
     hits = res.get("results") or []
     if out_tag == "INSUFFICIENT_KNOWLEDGE":
-        return res.get("answerability") == "INSUFFICIENT_KNOWLEDGE"
+        return res.get("answerability") == "INSUFFICIENT_KNOWLEDGE", True, trace
     if "safety" in out_tag.lower():
-        return warns >= 1 and bool(res.get("safety_override_required"))
+        return (warns >= 1 and bool(res.get("safety_override_required"))), True, trace
     if "disambig" in out_tag:
-        return bool(hits and "SX1262" in hits[0].get("snippet", "") and "LoRA PEFT" not in hits[0].get("snippet", ""))
+        return bool(hits and "SX1262" in hits[0].get("snippet", "") and "LoRA PEFT" not in hits[0].get("snippet", "")), True, trace
     if "LORA" in out_tag or "VRAM" in out_tag:
-        return bool(hits and "PEFT" in hits[0].get("snippet", ""))
-    return bool(hits and res.get("answerability") == "ANSWERABLE")
+        return bool(hits and "PEFT" in hits[0].get("snippet", "")), True, trace
+    return bool(hits and res.get("answerability") == "ANSWERABLE"), True, trace

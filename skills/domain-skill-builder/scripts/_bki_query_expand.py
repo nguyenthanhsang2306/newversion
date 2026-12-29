@@ -199,12 +199,21 @@ def snapshot_kb_artifacts(kb_dir: Path) -> dict[str, Any]:
 
 
 def detect_kb_artifact_drift(kb_dir: Path, indexed_artifacts: dict[str, Any] | None) -> list[str]:
-    """Detect markdown content/add/delete/rename or claims.json drift relative to last build_index snapshot."""
-    if not isinstance(indexed_artifacts, dict) or not isinstance(indexed_artifacts.get("markdown"), dict):
-        return []
+    """Fail closed on missing/malformed snapshots or markdown/claims drift relative to build_index snapshot."""
+    if not isinstance(indexed_artifacts, dict):
+        return ["missing_or_malformed_indexed_kb_artifacts"]
+    raw_md = indexed_artifacts.get("markdown")
+    idx_clm = indexed_artifacts.get("claims_json")
+    if not isinstance(raw_md, dict) or not isinstance(idx_clm, str) or not idx_clm.strip():
+        return ["missing_or_malformed_indexed_kb_artifacts"]
+    for k, v in raw_md.items():
+        if not isinstance(k, str) or not k or not isinstance(v, str) or not re.fullmatch(r"[0-9a-f]{64}|missing|unreadable", v.lower()):
+            return ["missing_or_malformed_indexed_kb_artifacts"]
+    if not re.fullmatch(r"[0-9a-f]{64}|missing|unreadable", idx_clm.lower()):
+        return ["missing_or_malformed_indexed_kb_artifacts"]
     live = snapshot_kb_artifacts(kb_dir)
-    idx_md: dict[str, str] = {str(k): str(v) for k, v in indexed_artifacts["markdown"].items()}
-    live_md: dict[str, str] = live["markdown"]
+    idx_md: dict[str, str] = {str(k): str(v).lower() for k, v in raw_md.items()}
+    live_md: dict[str, str] = {str(k): str(v).lower() for k, v in live["markdown"].items()}
     drifts: list[str] = []
     for rel in sorted(set(idx_md) | set(live_md)):
         if rel not in idx_md:
@@ -213,10 +222,106 @@ def detect_kb_artifact_drift(kb_dir: Path, indexed_artifacts: dict[str, Any] | N
             drifts.append(f"markdown_deleted_or_renamed:{rel}")
         elif idx_md[rel] != live_md[rel]:
             drifts.append(f"markdown_modified:{rel}")
-    idx_clm = indexed_artifacts.get("claims_json")
-    if isinstance(idx_clm, str) and idx_clm != live["claims_json"]:
+    if idx_clm.lower() != str(live["claims_json"]).lower():
         drifts.append("claims_json_drifted")
     return drifts
+
+
+def collect_live_safety_target_sids(reg_res: dict[str, Any] | None) -> list[str]:
+    """Return sorted source IDs for live safety/conflict sources AND all targets they reference."""
+    if reg_res is None or not reg_res.get("valid", False):
+        return []
+    smap = reg_res.get("sources_by_id") or {}
+    out: set[str] = set()
+    for sid, src in smap.items():
+        if _ba._is_source_safety_or_conflict(src):
+            out.add(str(sid))
+            for fld in ("conflict_with", "primary_source_ids", "supplementary_source_ids"):
+                for target in (src.get(fld) or ()):
+                    if target:
+                        out.add(str(target))
+    return sorted(out)
+
+
+def recover_cached_safety_candidates(
+    candidates: list[dict[str, Any]],
+    safety_pool: list[dict[str, Any]],
+    *,
+    q_fold: str,
+    match_words: list[str],
+    expanded_words: list[str],
+    phrase_terms: set[str],
+    special_tokens: list[str],
+    enable_query_expansion: bool,
+) -> bool:
+    """Append any query-matching safety/conflict-linked candidates absent from a cached subset."""
+    seen = {str(c.get("chunk_id") or "") for c in candidates}
+    added = False
+    for sc in safety_pool:
+        cid = str(sc.get("chunk_id") or "")
+        if not cid or cid in seen:
+            continue
+        if candidate_matches_query(
+            sc,
+            q_fold=q_fold,
+            match_words=match_words,
+            expanded_words=expanded_words,
+            phrase_terms=phrase_terms,
+            special_tokens=special_tokens,
+            enable_query_expansion=enable_query_expansion,
+        ):
+            candidates.append(sc)
+            seen.add(cid)
+            added = True
+    return added
+
+
+def recover_json_cached_safety(
+    candidates: list[dict[str, Any]],
+    all_chunks: list[dict[str, Any]],
+    reg_res: dict[str, Any] | None,
+    row_to_cand_fn: Any,
+    q: str,
+    **match_kw: Any,
+) -> bool:
+    """Collect safety/linked chunks in JSON fallback and recover any query-matching entries omitted from cache."""
+    target_sids = set(collect_live_safety_target_sids(reg_res))
+    pool = [
+        row_to_cand_fn(c, q, match_mode="meta", lexical_score=0.0)
+        for c in all_chunks
+        if (target_sids & set(c.get("source_ids") or ()))
+        or str(c.get("conflict_status") or "NONE") != "NONE"
+        or bool(c.get("has_safety_warning", False))
+        or c.get("evidence_posture") == "CONFLICTING"
+    ]
+    return recover_cached_safety_candidates(candidates, pool, **match_kw)
+
+
+def collect_sqlite_meta_chunks(
+    conn: Any,
+    meta_rows: Any,
+    extra_cols: str,
+    reg_res: dict[str, Any] | None,
+    row_to_cand_fn: Any,
+    q: str,
+) -> list[dict[str, Any]]:
+    """Collect SQLite conflict/safety metadata chunks + live-safety/linked target chunks."""
+    out = [row_to_cand_fn(r, q, match_mode="meta", lexical_score=0.0) for r in meta_rows]
+    seen = {mc["chunk_id"] for mc in out}
+    for i in range(0, len(sids := collect_live_safety_target_sids(reg_res)), 200):
+        batch = sids[i : i + 200]
+        clauses = " OR ".join("source_ids LIKE ? ESCAPE '\\'" for _ in batch)
+        params = [_ba._escape_like_pattern(sid) for sid in batch]
+        sql = (
+            f"SELECT chunk_id, rel_path, section_title, chunk_type, is_metadata_only, evidence_posture, "
+            f"body, body_ascii, identifiers, epistemic_tags, source_ids, content_sha256{extra_cols} "
+            f"FROM chunks WHERE {clauses} ORDER BY chunk_id ASC"
+        )
+        for lr in conn.execute(sql, params).fetchall():
+            if lr["chunk_id"] not in seen:
+                seen.add(lr["chunk_id"])
+                out.append(row_to_cand_fn(lr, q, match_mode="meta", lexical_score=0.0))
+    return out
 
 
 def compute_kb_live_fingerprint(

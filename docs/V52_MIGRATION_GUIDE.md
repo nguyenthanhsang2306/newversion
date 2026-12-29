@@ -26,7 +26,13 @@ Tài liệu này hướng dẫn nâng cấp an toàn từ **`V5.1.1-Hardened`** 
 
 # Bước 4: Xác nhận hậu kiểm
 .\use-skills.ps1 -Verify -Target "<DuongDanProject>"
+
+# Bước 5 (BẮT BUỘC nếu project đã có .domain-kb/ từ V5.1.1):
+# Rebuild local KB để tạo snapshot checksums `indexed_kb_artifacts` (Markdown + claims.json)
+python -B ".agents\skills\domain-skill-builder\scripts\build_knowledge_index.py" --project-root "<DuongDanProject>" build
 ```
+
+> **Cảnh báo An toàn Di trú KB (`R3-P0-02`):** Các chỉ mục `.domain-kb/` tạo bởi `V5.1.1-Hardened` thiếu snapshot `indexed_kb_artifacts` nên `V5.2.0` sẽ chặn fail-closed (`INDEX_REBUILD_REQUIRED`) ở mọi thao tác search/fetch/cache cho đến khi chạy lại `build_knowledge_index.py build`.
 
 ## 3. Rollback về `V5.1.1-Hardened`
 
