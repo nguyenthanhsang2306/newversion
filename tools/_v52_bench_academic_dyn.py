@@ -159,7 +159,11 @@ def solve_definite_integral(prompt: str, ep: dict[str, Any]) -> dict[str, Any]:
         if fn is not None and a_v is not None and b_v is not None:
             spec = (fn, a_v, b_v, expr_s)
     if spec is None:
-        end_bound = r"(?=\s+(?:using|via|by|with|and|then|verify|check|numerically|analytically|where|for|bằng|với|và|rồi|kiểm|sử\s+dụng|theo)\b|[;,?!\n]|\.(?:\s|$)|$)"
+        # Vietnamese decimal commas belong to the number. In other locales,
+        # leave a comma between digits in the input so the AST rejects it.
+        if re.search(r"\btích\s+phân\b", prompt, re.I):
+            prompt = re.sub(r"(?<=\d),(?=\d)", ".", prompt)
+        end_bound = r"(?=\s+(?:using|via|by|with|and|then|verify|check|numerically|analytically|where|for|bằng|với|và|rồi|kiểm|sử\s+dụng|theo)\b|[;?!\n]|,(?!\s*\d)|\.(?:\s|$)|$)"
         pats = (
             re.compile(rf"(?:definite\s+)?integral\s+of\s+(.+?)\s+from\s+(.+?)\s+to\s+(.+?){end_bound}", re.I),
             re.compile(rf"integrate\s+(.+?)\s+from\s+(.+?)\s+to\s+(.+?){end_bound}", re.I),

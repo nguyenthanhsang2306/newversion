@@ -26,6 +26,30 @@ import verify_math as VM  # noqa: E402
 
 
 class TestC1ConditionalSafetyClauses(unittest.TestCase):
+    def test_compound_conditions_cannot_be_weakened(self) -> None:
+        pairs = [
+            ("GPIO1 tolerates 5 V only with a level shifter and a series resistor.",
+             "GPIO1 tolerates 5 V only with a series resistor."),
+            ("GPIO1 chỉ chịu được 5 V khi có bộ chuyển mức và điện trở hạn dòng.",
+             "GPIO1 chỉ chịu được 5 V khi có điện trở hạn dòng."),
+            ("GPIO1 accepts 5 V only when powered and isolated.",
+             "GPIO1 accepts 5 V only when powered or isolated."),
+            ("GPIO1 accepts 5 V only when powered, and isolated.",
+             "GPIO1 accepts 5 V only when powered."),
+            ("GPIO1 accepts 5 V only after reset.", "GPIO1 accepts 5 V only before reset."),
+        ]
+        for source, reduced in pairs:
+            for claim, identical in ((source, True), (reduced, False)):
+                with self.subTest(source=source, claim=claim):
+                    res = ECA.audit_claim_against_evidence(
+                        claim_id="compound", source_id="primary", locator="p1",
+                        source_text=source, claim_text=claim, metadata={"safety_critical": True},
+                    )
+                    if identical:
+                        self.assertEqual(res["verification_status"], "SUPPORTED")
+                    else:
+                        self.assertIn(res["verification_status"], {"UNVERIFIED", "CONTRADICTED"})
+
     def test_dropped_preconditions_and_exceptions_are_not_supported(self) -> None:
         dropped_cases = [
             ("GPIO1 accepts 5 V only when isolated.", "GPIO1 accepts 5 V."),
@@ -200,6 +224,20 @@ class TestC3DefiniteIntegralAndVerificationHonesty(unittest.TestCase):
             self.assertTrue(res["dual_methods_agree"], (prompt, res))
             self.assertIn("VERIFIED", res["grade"], (prompt, res))
             self.assertTrue(math.isclose(res["value"], exp, rel_tol=1e-7, abs_tol=1e-7), (prompt, exp, res))
+
+    def test_decimal_comma_and_punctuation(self) -> None:
+        for prompt, expected in (
+            ("Tính tích phân của 2x từ 0 đến 0,5.", 0.25),
+            ("Tính tích phân của 2x từ 0,5 đến 1,5.", 2.0),
+            ("Tính tích phân 2x từ 1,5 đến 0.", -2.25),
+            ("Integrate 2x from 0 to 1, then verify.", 1.0),
+        ):
+            with self.subTest(prompt=prompt):
+                res = DYN.solve_definite_integral(prompt, {})
+                self.assertTrue(res["dual_methods_agree"])
+                self.assertAlmostEqual(res["value"], expected)
+        for prompt in ("Integrate 2x from 0 to 1,500.", "Tính tích phân 2x từ 0 đến 1,2,3."):
+            self.assertFalse(DYN.solve_definite_integral(prompt, {})["dual_methods_agree"])
 
     def test_malformed_bounds_rejected_cleanly(self) -> None:
         bad_prompts = (

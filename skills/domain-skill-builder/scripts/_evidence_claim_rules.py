@@ -1,4 +1,4 @@
-"""Bilingual (EN/VI) claim-audit lexicons, comparator semantics, and entity/respectively binding helpers (<14 KB)."""
+"""Bilingual (EN/VI) claim-audit lexicons, comparator semantics, and entity/respectively binding helpers."""
 from __future__ import annotations
 
 import math
@@ -161,7 +161,7 @@ _COND_CONCEPT_MAP: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("concept:voltage_divider", re.compile(r"\b(?:voltage\s+divider|cau\s+phan\s+ap)\b", re.I)),
     ("concept:bms", re.compile(r"\bbms\b", re.I)),
 )
-_COND_BODY_PAT = r"([^.;!\n]*?)(?=,?\s+\b(?:whereas|but)\b|,\s+\b(?:and|va|nhung)\b|[.;!\n]|$)"
+_COND_BODY_PAT = r"([^;!\n]*?)(?=,?\s+\b(?:whereas|but|nhung)\b|[;!\n]|\.(?!\d)|$)"
 _RESTRICTIVE_TRIGGER_RE = re.compile(
     r"\b(?:"
     r"only\s+(?:when|if|with|under|after|before|while|provided(?:\s+that)?|assuming|through|via|behind|during)|"
@@ -186,7 +186,7 @@ _EXCEPTION_TRIGGER_RE = re.compile(
     re.I,
 )
 _PROT_ONLY_WITH_RE = re.compile(
-    rf"\b(?:with|via|through|using)\s+(?:a\s+|an\s+|the\s+)?({_PROT_NOUN_PAT}[^.;!\n]*?)(?=,?\s+\b(?:whereas|but)\b|,\s+\b(?:and|va|nhung)\b|[.;!\n]|$)",
+    rf"\b(?:with|via|through|using)\s+(?:a\s+|an\s+|the\s+)?({_PROT_NOUN_PAT}[^;!\n]*?)(?=,?\s+\b(?:whereas|but|nhung)\b|[;!\n]|\.(?!\d)|$)",
     re.I,
 )
 
@@ -418,7 +418,7 @@ def extract_conditions(text: str) -> list[dict[str, Any]]:
             found.append((m.start(), m.end(), kind, body))
     found.sort(key=lambda x: x[0])
     out: list[dict[str, Any]] = []
-    for _, _, kind, body in found:
+    for start, end, kind, body in found:
         toks, concepts = _cond_tokens_and_concepts(body)
         if not toks and not concepts:
             continue
@@ -427,6 +427,8 @@ def extract_conditions(text: str) -> list[dict[str, Any]]:
         out.append({
             "kind": kind,
             "span": body,
+            # Keep the connective too ("only before" and "only after" differ).
+            "clause": re.sub(r"^requir(?:es?|ing)\b", "require", " ".join(norm[start:end].split())),
             "tokens": toks,
             "concepts": concepts,
             "states": states,
@@ -436,21 +438,12 @@ def extract_conditions(text: str) -> list[dict[str, Any]]:
 
 
 def _conds_equivalent(sc: dict[str, Any], cc: dict[str, Any]) -> bool:
-    if sc["kind"] != cc["kind"]:
-        return False
-    for dom, s_pols in sc["states"].items():
-        c_pols = cc["states"].get(dom)
-        if c_pols and s_pols != c_pols:
-            return False
-    if sc["negated"] != cc["negated"] and not (sc["concepts"] & cc["concepts"] and sc["states"] == cc["states"]):
-        return False
-    for dom, s_pols in sc["states"].items():
-        if cc["states"].get(dom) == s_pols:
-            return True
-    if sc["concepts"] & cc["concepts"]:
-        return True
-    st, ct = sc["tokens"], cc["tokens"]
-    return bool(st and ct and (len(st & ct) / float(len(st))) >= 0.5)
+    """Only identical normalized restrictions justify automatic confirmation.
+
+    A shared state, a matching concept, or a token majority cannot establish
+    that all conjuncts were retained. Leave paraphrases for manual review.
+    """
+    return sc["kind"] == cc["kind"] and sc["clause"] == cc["clause"]
 
 
 def _relevant_source_sentences(claim_text: str, source_text: str, quotes: list[str] | None) -> list[str]:

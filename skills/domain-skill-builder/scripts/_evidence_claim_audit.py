@@ -307,6 +307,10 @@ def audit_claim_against_evidence(
     if cond_outcome == "CONTRADICTED":
         return _rec("CONTRADICTED", cond_method, cond_reason, source_text, cond_status="CONDITION_CONTRADICTED")
 
+    # A lost prerequisite matters even when there is no numeric quantity.
+    if cond_outcome == "DROPPED":
+        return _rec("UNVERIFIED", cond_method, cond_reason, source_text, cond_status="CONDITION_DROPPED")
+
     derived_count = 0
     matched_count = 0
     unmatched_qs: list[str] = []
@@ -394,8 +398,6 @@ def audit_claim_against_evidence(
             else:
                 unmatched_qs.append(cq["raw"])
 
-        if cond_outcome == "DROPPED":
-            return _rec("UNVERIFIED", cond_method, cond_reason, source_text, cond_status="CONDITION_DROPPED")
         if unmatched_qs:
             if _UNSPECIFIED_RE.search(source_text):
                 return _rec("INSUFFICIENT_EVIDENCE", "missing_numerical_evidence", f"Source does not specify numeric claim value(s): {unmatched_qs}", source_text, cond_status=cond_status_ok)
