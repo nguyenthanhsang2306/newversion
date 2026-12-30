@@ -1,6 +1,6 @@
 {
   "schema_version": "5.0.0",
-  "release_version": "V5.1.1-Hardened",
+  "release_version": "V5.2.0",
   "canonical_presets_count": 25,
   "controlled_aliases_count": 14,
   "legacy_v4_1_presets_count": 11,

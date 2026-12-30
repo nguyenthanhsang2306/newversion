@@ -1,6 +1,6 @@
 ---
 name: embedded-bringup
-description: "Use for cross-board physical hardware bring-up, schematic power-rail checks, battery/ESD safety stops, USB-UART/SWD wiring triage, and I2C/SPI/I2S bus probing. Not for ESP-IDF/FreeRTOS SDK firmware (use esp32-firmware) or STM32 HAL/CubeMX code (use stm32-firmware)."
+description: "Use for cross-board physical hardware bring-up, schematic power-rail checks, battery/ESD safety stops, USB-UART/SWD wiring triage, I2C/SPI/I2S bus probing, or read-only hardware evidence/toolchain checks. Not for ESP-IDF/FreeRTOS SDK firmware (use esp32-firmware) or STM32 HAL/CubeMX code (use stm32-firmware)."
 license: MIT-Custom
 ---
 
@@ -53,6 +53,7 @@ when clocks or pins conflict. Never ground a MAX98357A BTL output.
 
 Return a tagged BOM, PCB- and firmware-SHA-pinned pin table, conflict and
 stop-gate decisions, per-block test matrix, sanitized log and missing evidence.
-Classify every claim across six tiers: `Assumption`, `Datasheet verified`, `Static analysis`, `Compiled`, `Simulated`, and `Hardware verified`.
+Use `./scripts/detect_toolchains.py` for read-only environment discovery (never install SDKs or alter PATH unasked) and `./scripts/hardware_evidence.py` for the 7-tier ladder (`DESIGN_ONLY` -> `HARDWARE_VERIFIED`) and physical flash/fuse/Option-Bytes safety stops.
+Classify every claim honestly across all seven tiers (`HARDWARE_NOT_TESTED` when no physical board measurement exists).
 Never claim hardware execution without a physical board. For missing readings state the next safe discriminating measurement.
 Strip Wi-Fi credentials, tokens, device keys and private audio or video.

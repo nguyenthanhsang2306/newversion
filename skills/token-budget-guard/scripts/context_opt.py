@@ -28,6 +28,12 @@ _SCRIPTS_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
+from _ctx_adaptive import (  # noqa: E402
+    CONTEXT_MODES,
+    extract_failure_first_summary,
+    plan_context_mode,
+    read_headings_selective,
+)
 from _ctx_ledger import (  # noqa: E402
     ALLOWED_LEDGER_KEYS,
     BLOCK_SIZE,
@@ -198,6 +204,15 @@ def _compact(cmd: str, res: dict[str, Any], profile: str = "auto") -> str:
                    for path in res[key]]
         return "\n".join([header, *changes])
 
+    if cmd == "plan-context":
+        return f"CONTEXT_MODE={res['context_mode']} ({res['reason']}) headings={res['prefer_heading_aware_read']} failure_first={res['prefer_failure_first_log']}"
+    if cmd == "read-headings":
+        hdr = f"HEADINGS {res['file']} cache_hit={res['cache_hit']} sections={res['returned_sections']}/{res['total_sections']} status={res.get('evidence_status', 'COMPLETE')}"
+        bodies = "\n".join(f"## {s['heading']} (L{s['start_line']}-L{s['end_line']})\n{s['content']}" for s in res["sections"])
+        return hdr + ("\n" + bodies if bodies else "")
+    if cmd == "failure-first":
+        return f"FAILURE_FIRST {res['file']} lines={res['raw_lines']}->{res['kept_lines']} bytes={res['raw_bytes']}->{res['compact_bytes']} (-{res['byte_reduction_pct']}%) status={res.get('evidence_status', 'COMPLETE')}\n{res['content']}"
+
     return (f"{res['mode']} use_context_opt={str(res['use_context_opt']).lower()} "
             f"bytes={res['estimated_direct_bytes']}->{res['estimated_mode_bytes']} "
             f"{res['reason']} ({res['threshold_basis']})")
@@ -245,7 +260,26 @@ def main(argv: list[str] | None = None) -> int:
     p_rec.add_argument("--has-ledger", action="store_true")
     p_rec.add_argument("--research", action="store_true")
     p_rec.add_argument("--repo-files", type=int)
-    for command in (p_rg, p_sym, p_log, p_rd, p_rec):
+
+    p_plan = sub.add_parser("plan-context", allow_abbrev=False)
+    p_plan.add_argument("--prompt", required=True)
+    p_plan.add_argument("--num-files", type=int, default=1)
+    p_plan.add_argument("--total-bytes", type=int, default=0)
+    p_plan.add_argument("--cross-document", action="store_true")
+    p_plan.add_argument("--full-research", action="store_true")
+
+    p_hd = sub.add_parser("read-headings", allow_abbrev=False)
+    p_hd.add_argument("--file", required=True, type=Path)
+    p_hd.add_argument("--query", default="")
+    p_hd.add_argument("--max-lines", type=int, default=80)
+    p_hd.add_argument("--cache", type=Path, default=None)
+    p_hd.add_argument("--env-hash", default="")
+
+    p_ff = sub.add_parser("failure-first", allow_abbrev=False)
+    p_ff.add_argument("--file", required=True, type=Path)
+    p_ff.add_argument("--max-lines", type=int, default=60)
+
+    for command in (p_rg, p_sym, p_log, p_rd, p_rec, p_plan, p_hd, p_ff):
         command.add_argument("--format", choices=["json", "compact"], default="json")
     for command in (p_rg, p_sym):
         command.add_argument(
@@ -254,7 +288,7 @@ def main(argv: list[str] | None = None) -> int:
             help="Explicit opt-in: return unredacted local source (cannot be combined with --redaction-mode). "
                  "Do NOT send raw-source output to untrusted agents or shared logs.",
         )
-    for command in (p_rg, p_sym, p_log, p_hp):
+    for command in (p_rg, p_sym, p_log, p_hp, p_hd, p_ff):
         command.add_argument(
             "--redaction-mode",
             choices=REDACTION_MODES,
@@ -263,7 +297,7 @@ def main(argv: list[str] | None = None) -> int:
                  "strict (default): fail-closed [REDACTED_AMBIGUOUS_CONTENT] after unclosed quotes; "
                  "diagnostic (opt-in): keep diagnostic/assignment continuations readable.",
         )
-    for command in (p_rg, p_sym, p_log, p_rd, p_hp):
+    for command in (p_rg, p_sym, p_log, p_rd, p_hp, p_hd, p_ff):
         command.add_argument(
             "--path-mode",
             choices=PATH_MODES,
@@ -303,6 +337,16 @@ def main(argv: list[str] | None = None) -> int:
         res = recommend_mode(args.file, lines=args.lines, bytes_size=args.bytes_size, task_kind=args.task,
                              repeat_count=args.repeat, needs_verbatim=args.needs_verbatim,
                              has_ledger=args.has_ledger, is_research_or_math=args.research, repo_files=args.repo_files)
+    elif args.cmd == "plan-context":
+        res = plan_context_mode(args.prompt, num_files=args.num_files, total_bytes=args.total_bytes,
+                                cross_document=args.cross_document, full_research=args.full_research)
+    elif args.cmd == "read-headings":
+        res = read_headings_selective(args.file, query=args.query, max_lines=args.max_lines,
+                                      cache_path=args.cache, redaction_mode=redaction_mode,
+                                      path_mode=path_mode, env_hash=args.env_hash)
+    elif args.cmd == "failure-first":
+        res = extract_failure_first_summary(args.file, max_lines=args.max_lines,
+                                            redaction_mode=redaction_mode, path_mode=path_mode)
     else:
         data = json.loads(args.input.read_text(encoding="utf-8"))
         print(handoff_pack(data, out_format=args.format, redaction_mode=redaction_mode, path_mode=path_mode))
@@ -332,6 +376,9 @@ for _exp_name in (
     "repo_delta",
     "handoff_pack",
     "recommend_mode",
+    "plan_context_mode",
+    "read_headings_selective",
+    "extract_failure_first_summary",
     "main",
 ):
     _FACADE_NS[_exp_name] = _bind_facade(_FACADE_NS[_exp_name], _FACADE_NS)

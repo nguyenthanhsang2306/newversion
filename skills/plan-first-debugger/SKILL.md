@@ -54,8 +54,7 @@ Use its Windows cleanup safeguards before any authorized cleanup.
    make the smallest complete correction and rerun it plus affected checks.
    Preserve validation, calibration and error handling.
 
-After three consecutive failed software fixes STOP patching. Escalate to
-architecture review before a fourth attempt. Electrical faults stop at zero.
+After two consecutive failed targeted fix attempts STOP patching (never weaken assertions); escalate before a third attempt, and stop electrical faults at zero.
 
 ## Fresh evidence before any completion claim
 

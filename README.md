@@ -1,6 +1,6 @@
-# Personal AI Skills Library (`V5.1.1-Hardened`)
+# Personal AI Skills Library (`V5.2.0`)
 
-![Version](https://img.shields.io/badge/version-V5.1.1--Hardened-blue)
+![Version](https://img.shields.io/badge/version-V5.2.0-blue)
 ![Skills](https://img.shields.io/badge/skills-34-brightgreen)
 ![Presets](https://img.shields.io/badge/presets-25%20canonical%20%2B%2014%20aliases%20%2B%2011%20legacy-blue)
 ![Policy](https://img.shields.io/badge/policy-EN%20internal%20%7C%20VI%20default-orange)
@@ -12,7 +12,7 @@
 
 ## 2. Phiên bản hiện tại
 
-- **Phiên bản mục tiêu / ứng viên phát hành:** **`V5.1.1-Hardened`** *(bản hợp nhất sạch **34 skills** trên nền `V5.1-Hardened` `d0753a8`: loại bỏ `android-adb-device-ops`, thu gọn `AGENTS.md` còn `1,524 B` với bảng điều tuyến nạp theo nhu cầu `.agents/policies/skill-routing.md`, giữ nguyên toàn bộ từ khóa `V5.1` trên 7 skill nghiên cứu/phần cứng & 7/7 skill Apache-2.0, phục hồi 3 bảng trace V4.1 + cây thư mục 4 stack trong `references/`, tiếp nhận `verify_eval_locks.py`, holdout `V51_ROUTING_HOLDOUT_EVALS.json`, verifier `--zip-only`/`--package-smoke`, CI đa nền tảng & test đã tách `<30 KB/tệp`, sửa nhận diện scope cho Git worktree & dev copy thiếu `.git`, và quét đệ quy `.github` R3-04)*.
+- **Phiên bản mục tiêu / ứng viên phát hành:** **`V5.2.0`** — *Effectiveness & Verification* *(nâng cấp trên nền ổn định **`V5.1.1-Hardened`** `d9561fa`: giữ nguyên đóng băng danh mục `34` skills / `25` canonical presets / `14` aliases / `11` legacy presets, `AGENTS.md` `1,524 B`, `7/7` Apache-2.0 byte-for-byte với `V5.1.1`; bổ sung định tuyến theo ý định `skill_router.py`, kiểm chứng claim & BibTeX 8 trạng thái tách biệt structural vs semantic entailment, kiểm chứng toán kỹ thuật 2 phương pháp `verify_math.py`, thang 7 cấp phần cứng `hardware_evidence.py`, kiểm thử C99 MinGW GCC + mô phỏng 6 Verilog RTL trên ModelSim qua `run_engineering_fixtures.py` (`HARDWARE_NOT_TESTED`), tối ưu ngữ cảnh thích ứng & `failure-first` log (`context_opt.py`), bộ đánh giá 3 tầng `V5.2` (`evals/v52/`) và thí điểm live `flash`)* — chi tiết tại **[docs/V52_BENCHMARK_METHODOLOGY.md](docs/V52_BENCHMARK_METHODOLOGY.md)** và **[docs/V52_MIGRATION_GUIDE.md](docs/V52_MIGRATION_GUIDE.md)**.
 - Các bản sao lưu rollback lịch sử (`newversion-pre-v511-d0753a8.bundle`, `newversion-baseline-V5.0-RC3-Hardened-a71f307.zip/.bundle`) được giữ nguyên vẹn ngoài repository.
 - Ghi chú phát hành: **[RELEASE_NOTES.md](RELEASE_NOTES.md)** · **[CHANGELOG.md](CHANGELOG.md)**.
 

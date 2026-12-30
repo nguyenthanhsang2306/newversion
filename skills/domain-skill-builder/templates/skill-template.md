@@ -11,7 +11,7 @@ Concise one-line mission statement tailored strictly to this project/subject.
 
 - **Owns:** Specific domain workflows, artifact formats, and project-local conventions.
 - **Does NOT own:** Out-of-scope tasks (route to sibling project skill or central library skill if installed).
-- **Local-First & Distinction Stance:** Treat user-provided primary materials as primary authority; never present external knowledge as originating from local files. Distinguish `[PRIMARY MATERIAL]`, `[SUPPLEMENTARY]`, `[DERIVED]`, `[PROJECT POLICY]`, `[ASSUMPTION]`, `[CONFLICT]`, `[UNVERIFIED]` (plus hardware 6-tier ladder `ASSUMPTION`..`HARDWARE VERIFIED` when applicable).
+- **Local-First & Distinction Stance:** Treat user-provided primary materials as primary authority; never present external knowledge as originating from local files. Distinguish `[PRIMARY MATERIAL]`, `[SUPPLEMENTARY]`, `[DERIVED]`, `[PROJECT POLICY]`, `[ASSUMPTION]`, `[CONFLICT]`, `[UNVERIFIED]` (plus 7-tier engineering ladder `DESIGN_ONLY`..`HARDWARE_VERIFIED` + `DATASHEET_VERIFIED` provenance when applicable).
 
 ## Default Response Format (Use Relevant Sections Only)
 

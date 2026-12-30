@@ -59,7 +59,7 @@ Tie findings to file and line, trigger, impact and a regression test.
 Check requirements first, then maintainability. Validate review suggestions
 against the actual code before applying them within scope.
 
-Run applicable tests, build, lint and type checks on the final revision.
-Compare counts, skips, warnings and exits to baseline. Check the diff again.
+Run applicable tests, build, lint and type checks on the final revision (bounded 2-retry targeted build-test-fix trace before escalating).
+Compare counts, skips, warnings and exits to baseline and verify assertions intact (never relax or delete tests to force a pass). Check the diff again.
 Return acceptance cases with evidence, remaining risks, unrun checks and
 the exact revision covered by local and remote results separately.

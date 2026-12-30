@@ -1,6 +1,6 @@
 # Hướng dẫn nhanh trong 5 phút (`QUICKSTART.md`)
 
-Tài liệu này giúp bạn dùng **Personal AI Skills Library `V5.1.1-Hardened`** *(34 skills, 25 canonical presets)* mà không cần nhớ nhiều lệnh. Mọi ví dụ đều đã đối chiếu với tham số thực tế của `use-skills.ps1`.
+Tài liệu này giúp bạn dùng **Personal AI Skills Library `V5.2.0`** *(34 skills, 25 canonical presets; xem thêm [docs/V52_MIGRATION_GUIDE.md](docs/V52_MIGRATION_GUIDE.md) khi nâng cấp từ `V5.1.1-Hardened`)* mà không cần nhớ nhiều lệnh. Mọi ví dụ đều đã đối chiếu với tham số thực tế của `use-skills.ps1`.
 
 ---
 

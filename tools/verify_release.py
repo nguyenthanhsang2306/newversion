@@ -1,4 +1,4 @@
-"""Read-only release verifier for V5.1.1-Hardened with separated eval, ZIP, and standalone smoke checks."""
+"""Read-only release verifier for V5.2.0 with separated eval, ZIP, and standalone smoke checks."""
 from __future__ import annotations
 
 import argparse

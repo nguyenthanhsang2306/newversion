@@ -16,8 +16,9 @@ Turn coursework, lab guides, and mock tests into high-score execution plans usin
 ### Step 1: Identify Study Deliverable & Mode Immediately
 Route cleanly based on user prompt:
 - **Direct Answer Mode (`"Chỉ đáp án"`):** Emit strictly the verified answer/label matching current problem inputs without navigation chatter.
+- **Hint / Viva Oral Mode:** Probe one step at a time or check earliest misconception without spoiling worked solutions.
 - **Step-by-Step Lab Execution (`"Chỉ mình làm"`):** Output `Target Device -> Exact Path -> Exact Command -> Expected Output -> Failure Fallback`.
-- **Exam / Quiz / Recall Generation:** Select active recall, Anki cards, interleaved drill, or timed mock test in [active-recall-anki-and-mocks.md](./references/active-recall-anki-and-mocks.md).
+- **Exam / Quiz / Recall Generation:** Select active recall, Anki cards, interleaved drill, or timed mock test in [active-recall-anki-and-mocks.md](./references/active-recall-anki-and-mocks.md); cross-check numeric rubrics with `math-engineering-verification`.
 
 ### Step 2: Enforce Exam & Lab Ground-Truth Discipline
 1. **Current-Lab Anchoring (Packet Tracer / Hardware Labs):** Use ONLY device labels (`PC-A`, `S1`), port IDs, and VLAN/IP tables present in the active workspace/prompt ([packet-tracer-and-english-exams.md](./references/packet-tracer-and-english-exams.md)). **STOP** and request live CLI/PDU screenshots if an output depends on unshown runtime state—never invent ping logs or recycle old labels (`Switch0`).

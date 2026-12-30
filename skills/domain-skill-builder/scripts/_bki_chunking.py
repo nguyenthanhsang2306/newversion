@@ -395,18 +395,22 @@ def _chunk_markdown(
     return chunks
 
 
-def _collect_kb_chunks(kb_dir: Path, project_root: Path) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+def _collect_kb_chunks_with_snapshot(
+    kb_dir: Path, project_root: Path
+) -> tuple[list[dict[str, Any]], dict[str, Any] | None, dict[str, Any]]:
+    """Collect chunks and hash the EXACT same Markdown bytes atomically to prevent content/hash drift."""
     reg_present = os.path.lexists(kb_dir / "source-registry.json")
     reg_res, claims_res, load_errs = E.load_registry_and_claims(kb_dir, project_root=project_root)
     reg_valid = bool(reg_res is not None and reg_res.get("valid", False) and not load_errs)
     claims_valid = None if claims_res is None else bool(claims_res.get("valid", False))
     valid_sids = set(reg_res["sources_by_id"].keys()) if reg_res is not None else None
     chunks: list[dict[str, Any]] = []
+    md_hashes: dict[str, str] = {}
 
     for cur_root, dirnames, filenames in os.walk(kb_dir, topdown=True, followlinks=False):
         wr = Path(cur_root)
         dirnames[:] = sorted(
-            d for d in dirnames if d not in C.KB_RUNTIME_DIRS and not C.is_reparse_point(wr / d)
+            d for d in dirnames if d not in C.KB_RUNTIME_DIRS and d != "cache" and not C.is_reparse_point(wr / d)
         )
         for fn in sorted(filenames):
             fp = wr / fn
@@ -416,10 +420,12 @@ def _collect_kb_chunks(kb_dir: Path, project_root: Path) -> tuple[list[dict[str,
             if wr == kb_dir and (fn.lower() in _ba._SKIP_MD_NAMES or fn in C.KB_RUNTIME_FILES):
                 continue
             if fp.suffix.lower() == ".md":
+                raw_bytes = fp.read_bytes()
+                md_hashes[rel] = C.sha256_bytes(raw_bytes).lower()
                 chunks.extend(
                     _chunk_markdown(
                         rel,
-                        fp.read_text(encoding="utf-8", errors="replace"),
+                        raw_bytes.decode("utf-8", errors="replace"),
                         valid_source_ids=valid_sids,
                         reg_res=reg_res,
                         reg_present=reg_present,
@@ -509,4 +515,16 @@ def _collect_kb_chunks(kb_dir: Path, project_root: Path) -> tuple[list[dict[str,
                         }
                     )
     chunks.sort(key=lambda c: (c["rel_path"], c["chunk_id"]))
+    claims_p = kb_dir / "claims.json"
+    if not os.path.lexists(claims_p):
+        claims_sha = "MISSING"
+    elif C.is_reparse_point(claims_p) or not claims_p.is_file():
+        claims_sha = "UNREADABLE"
+    else:
+        claims_sha = C.sha256_bytes(claims_p.read_bytes()).lower()
+    return chunks, reg_res, {"markdown": md_hashes, "claims_json": claims_sha}
+
+
+def _collect_kb_chunks(kb_dir: Path, project_root: Path) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+    chunks, reg_res, _ = _collect_kb_chunks_with_snapshot(kb_dir, project_root)
     return chunks, reg_res

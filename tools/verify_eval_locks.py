@@ -14,114 +14,19 @@ _TOOLS_DIR = str(Path(__file__).resolve().parent)
 if _TOOLS_DIR not in sys.path:
     sys.path.insert(0, _TOOLS_DIR)
 
+import _eval_locks_v52 as _v52_locks  # noqa: E402
 from sync_office_common import _assert_no_reparse_ancestors, _is_reparse_point, _lexical_abs  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# Immutable historical baseline SHA-256 locks (never auto-updated by update_release_metadata.py).
-HISTORICAL_EVAL_BASELINE_SHA256: dict[str, str] = {
-    "eval_91_prompts_unified.json": "06de48690220932c284f397ec0884d91ad6ee9da97ee89ac32f6a4c54f9c8ccb",
-    "rc3_holdout_prompts.json": "6d6a01f89756cd1fbab6093304ed93e6b2b27397b1a5eec4c695dee493d7bedc",
-    "V5_48_prompts.jsonl": "0767f5f08b8f2172d6a2f3fc7de022781c531e9b6bacd9606cffc6cff98d9c6a",
-    "RC3_SUPPLEMENTARY_EVALS.json": "337d40b0c739a72ed46f1c934921b6f4a1133530bede1f53783d19fa4b591dbc",
-    "RC3_LANGUAGE_POLICY_EVALS.json": "1c93a8eb9a965cef9197755b2d486ef5bd479f2baeda2397c4477205aead03fa",
-    "DOMAIN_BUILDER_DISCOVERY_EVALS.json": "b1409a1af0c6afa6721657ff2222b9cbc00ba0e84174b02023cee82da0dc7d98",
-    "DOMAIN_BUILDER_RESEARCH_MODES_EVALS.json": "44fb47ba1886aa544cc1079816b87c868b4d9f04850edd9274dc9464eea88b69",
-    "V5_ROUTING_AND_ANDROID_EVALS.json": "f591d3b7f4242c03470843017cefd1cc7425c5d8bc92a88fd825a76ecb5a3444",
-}
-
-# Frozen holdout baseline SHA-256 lock (independent from aggregate CHECKSUMS.sha256).
-REQUIRED_HOLDOUT_EVAL_SHA256: dict[str, str] = {
-    "V51_ROUTING_HOLDOUT_EVALS.json": "eea872f8ac57fa7af26cf0218e28bf6fca28365097cc8406caae55cbffa87611",
-}
-
-LEGACY_NO_SIDECAR_EVALS: frozenset[str] = frozenset(
-    {
-        "eval_91_prompts_unified.json",
-        "rc3_holdout_prompts.json",
-        "V5_48_prompts.jsonl",
-    }
-)
-
-# Narrowly scoped retired-skill exemptions for immutable historical datasets only.
-RETIRED_SKILLS: frozenset[str] = frozenset({"android-adb-device-ops"})
-RETIRED_EVAL_PRIMARY_CASE_IDS: dict[str, frozenset[str]] = {
-    "V5_ROUTING_AND_ANDROID_EVALS.json": frozenset({"RND-19", "RND-20", "RND-21", "RND-22", "RND-25"}),
-    "V51_ROUTING_HOLDOUT_EVALS.json": frozenset(
-        {"HLD-08", "HLD-18", "HLD-19", "HLD-20", "HLD-21", "HLD-22", "HLD-23", "HLD-24", "HLD-25"}
-    ),
-}
-RETIRED_EVAL_NEGATIVE_CASE_IDS: dict[str, frozenset[str]] = {
-    "V5_ROUTING_AND_ANDROID_EVALS.json": frozenset({"RND-23", "RND-24", "RND-28"}),
-    "V51_ROUTING_HOLDOUT_EVALS.json": frozenset({"HLD-04", "HLD-26", "HLD-27", "HLD-28"}),
-}
-EXPECTED_EVAL_DATASET_INVENTORY: dict[str, dict[str, Any]] = {
-    "DOMAIN_BUILDER_DISCOVERY_EVALS.json": {
-        "count": 64,
-        "id_set": frozenset(f"DB-{i:02d}" for i in range(1, 65)),
-        "skill_fields": ("expected_primary", "expected_supporting"),
-    },
-    "DOMAIN_BUILDER_RESEARCH_MODES_EVALS.json": {
-        "count": 40,
-        "id_set": frozenset(f"RM-{i:02d}" for i in range(1, 41)),
-        "skill_fields": (),
-    },
-    "eval_91_prompts_unified.json": {
-        "count": 92,
-        "id_set": frozenset(
-            [f"H{i:02d}" for i in range(1, 7)]
-            + [f"N{i:02d}" for i in range(1, 6)]
-            + [f"R{i:02d}" for i in range(1, 5)]
-            + [f"E{i:02d}" for i in range(1, 5)]
-            + [f"A{i:02d}" for i in range(1, 4)]
-            + [f"D{i:02d}" for i in range(1, 3)]
-            + [f"G{i:02d}" for i in range(1, 4)]
-            + [f"C{i:02d}" for i in range(1, 13)]
-            + [f"V5-{i:02d}" for i in range(1, 54)]
-        ),
-        "skill_fields": (
-            "expected_primary_v4_1",
-            "expected_primary_v5_0",
-            "expected_supporting_v5_0",
-            "allowed_supporting_when_primary_null",
-        ),
-    },
-    "rc3_holdout_prompts.json": {
-        "count": 30,
-        "id_set": frozenset(
-            [f"VH-{i:02d}" for i in range(1, 9)]
-            + [f"EN-{i:02d}" for i in range(1, 9)]
-            + [f"MD-{i:02d}" for i in range(1, 9)]
-            + [f"NG-{i:02d}" for i in range(1, 7)]
-        ),
-        "skill_fields": ("expected_primary", "expected_supporting"),
-    },
-    "RC3_LANGUAGE_POLICY_EVALS.json": {
-        "count": 36,
-        "id_set": frozenset(f"LANG-{i:02d}" for i in range(1, 37)),
-        "skill_fields": ("expected_primary",),
-    },
-    "RC3_SUPPLEMENTARY_EVALS.json": {
-        "count": 24,
-        "id_set": frozenset(f"SUP-{i:02d}" for i in range(1, 25)),
-        "skill_fields": ("expected_primary", "expected_supporting"),
-    },
-    "V5_48_prompts.jsonl": {
-        "count": 53,
-        "id_set": frozenset(f"V5-{i:02d}" for i in range(1, 54)),
-        "skill_fields": ("expected_primary_skill", "expected_supporting_skills"),
-    },
-    "V5_ROUTING_AND_ANDROID_EVALS.json": {
-        "count": 28,
-        "id_set": frozenset(f"RND-{i:02d}" for i in range(1, 29)),
-        "skill_fields": ("expected_primary", "negative_skills"),
-    },
-    "V51_ROUTING_HOLDOUT_EVALS.json": {
-        "count": 28,
-        "id_set": frozenset(f"HLD-{i:02d}" for i in range(1, 29)),
-        "skill_fields": ("expected_primary", "negative_skills"),
-    },
-}
+HISTORICAL_EVAL_BASELINE_SHA256 = _v52_locks.HISTORICAL_EVAL_BASELINE_SHA256
+REQUIRED_HOLDOUT_EVAL_SHA256 = _v52_locks.REQUIRED_HOLDOUT_EVAL_SHA256
+REQUIRED_V52_EVAL_SHA256 = _v52_locks.REQUIRED_V52_EVAL_SHA256
+LEGACY_NO_SIDECAR_EVALS = _v52_locks.LEGACY_NO_SIDECAR_EVALS
+RETIRED_SKILLS = _v52_locks.RETIRED_SKILLS
+RETIRED_EVAL_PRIMARY_CASE_IDS = _v52_locks.RETIRED_EVAL_PRIMARY_CASE_IDS
+RETIRED_EVAL_NEGATIVE_CASE_IDS = _v52_locks.RETIRED_EVAL_NEGATIVE_CASE_IDS
+EXPECTED_EVAL_DATASET_INVENTORY = _v52_locks.EXPECTED_EVAL_DATASET_INVENTORY
 
 _LOCK_LINE_RE = re.compile(r"^([a-fA-F0-9]{64})  ([^\s/\\]+)$")
 
@@ -354,7 +259,7 @@ def _load_manifest_skill_names(root_abs: Path, errors: list[str]) -> set[str] | 
     return names
 
 
-def check_eval_schemas(root: Path) -> dict[str, Any]:
+def check_eval_schemas(root: Path, *, require_v52: bool | None = None) -> dict[str, Any]:
     root_abs = _lexical_abs(root)
     evals_dir = root_abs / "evals"
     errors: list[str] = []
@@ -563,6 +468,11 @@ def check_eval_schemas(root: Path) -> dict[str, Any]:
         if overlap:
             errors.append(f"{target_name}: {len(overlap)} prompt(s) overlap historical sets")
 
+    v52_res = _v52_locks.check_v52_eval_schemas(
+        root_abs, skill_names=skill_names, is_reparse_fn=_is_reparse_point, require_v52=require_v52
+    )
+    errors.extend(v52_res["errors"])
+    checked += int(v52_res["checked_datasets"])
     return {
         "passed": len(errors) == 0,
         "status": "PASS" if not errors else "FAIL",
@@ -571,11 +481,23 @@ def check_eval_schemas(root: Path) -> dict[str, Any]:
     }
 
 
+def check_v52_eval_locks(root: Path, *, require_v52: bool | None = None) -> dict[str, Any]:
+    """Verify SHA-256 locks and sidecars for V5.2 evaluation suite under evals/v52/ (fail-closed when required)."""
+    root_abs = _lexical_abs(root)
+    return _v52_locks.check_v52_eval_locks(
+        root_abs,
+        is_reparse_fn=_is_reparse_point,
+        assert_ancestors_fn=_assert_no_reparse_ancestors,
+        require_v52=require_v52,
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Verify independent eval SHA-256 locks and schemas.")
     parser.add_argument("--root", type=Path, default=ROOT, help="Repository root.")
     parser.add_argument("--check-locks", action="store_true", help="Check baseline hashes and .sha256 sidecars.")
     parser.add_argument("--check-schemas", action="store_true", help="Check eval JSON/JSONL schemas and disjointness.")
+    parser.add_argument("--require-v52", action="store_true", default=None, help="Fail closed if evals/v52 is absent.")
     parser.add_argument("--json", action="store_true", help="Print JSON output.")
     args = parser.parse_args(argv)
 
@@ -588,10 +510,17 @@ def main(argv: list[str] | None = None) -> int:
         res_locks = check_eval_locks(root_abs)
         report["eval_lock_integrity"] = res_locks
         passed = passed and bool(res_locks["passed"])
+        res_v52 = check_v52_eval_locks(root_abs, require_v52=args.require_v52)
+        report["v52_eval_lock_integrity"] = res_v52
+        passed = passed and bool(res_v52["passed"])
     if run_schemas:
-        res_schemas = check_eval_schemas(root_abs)
+        res_schemas = check_eval_schemas(root_abs, require_v52=args.require_v52)
         report["eval_schema_validation"] = res_schemas
         passed = passed and bool(res_schemas["passed"])
+        if args.require_v52 and not run_locks:
+            res_v52 = check_v52_eval_locks(root_abs, require_v52=True)
+            report["v52_eval_lock_integrity"] = res_v52
+            passed = passed and bool(res_v52["passed"])
     report["passed"] = passed
     report["status"] = "PASS" if passed else "FAIL"
 
@@ -602,6 +531,11 @@ def main(argv: list[str] | None = None) -> int:
             rl = report["eval_lock_integrity"]
             print(f"[{rl['status']}] eval_lock_integrity: datasets={rl['checked_datasets']} locks={rl['checked_locks']} historical={rl['historical_verified']}")
             for e in rl["errors"]:
+                print(f"ERROR: {e}", file=sys.stderr)
+        if "v52_eval_lock_integrity" in report:
+            rv = report["v52_eval_lock_integrity"]
+            print(f"[{rv['status']}] v52_eval_lock_integrity: files={rv['checked_files']}")
+            for e in rv["errors"]:
                 print(f"ERROR: {e}", file=sys.stderr)
         if "eval_schema_validation" in report:
             rs = report["eval_schema_validation"]

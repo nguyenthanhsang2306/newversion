@@ -1,4 +1,4 @@
-# Language Policy & Token Efficiency (`V5.1.1-Hardened`)
+# Language Policy & Token Efficiency (`V5.2.0`)
 
 ## 1. Architecture: Single Source, Compact Always-On, On-Demand Routing
 

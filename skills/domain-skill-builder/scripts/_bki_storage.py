@@ -15,6 +15,7 @@ if _SCRIPTS_DIR not in sys.path:
 
 import _bki_authority as _ba  # noqa: E402
 import _bki_chunking as _bc  # noqa: E402
+import _bki_query_expand as _bqe  # noqa: E402
 import _common as C  # noqa: E402
 import _evidence as E  # noqa: E402
 import git_privacy as GP  # noqa: E402
@@ -79,6 +80,7 @@ def _build_sqlite(
     local_foundation_present: bool = False,
     index_json_sha256: str = "",
     indexed_source_hashes: dict[str, dict[str, Any]] | None = None,
+    indexed_kb_artifacts: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     C.safe_resolve_within(project_root, db_path, allow_missing=True, refuse_hardlink=True)
     tmp_db = db_path.parent / f".kb.sqlite.{uuid.uuid4().hex[:8]}.tmp"
@@ -157,6 +159,11 @@ def _build_sqlite(
                 conn.execute(
                     "INSERT INTO kb_meta(key, value) VALUES ('indexed_source_hashes', ?)",
                     (json.dumps(indexed_source_hashes, ensure_ascii=False, sort_keys=True),),
+                )
+            if indexed_kb_artifacts is not None:
+                conn.execute(
+                    "INSERT INTO kb_meta(key, value) VALUES ('indexed_kb_artifacts', ?)",
+                    (json.dumps(indexed_kb_artifacts, ensure_ascii=False, sort_keys=True),),
                 )
             conn.executemany(
                 """
@@ -292,7 +299,15 @@ def build_index(
         delay=0.05,
         err_msg="Concurrent transaction lock held (.domain-kb/.tx.lock)",
     ), _index_lock(kb_dir, project_root):
-        chunks, reg_res = _bc._collect_kb_chunks(kb_dir, project_root)
+        chunks: list[dict[str, Any]] = []
+        reg_res: dict[str, Any] | None = None
+        indexed_kb_artifacts: dict[str, Any] = {}
+        for _attempt in range(3):
+            chunks, reg_res, indexed_kb_artifacts = _bc._collect_kb_chunks_with_snapshot(kb_dir, project_root)
+            if not _bqe.detect_kb_artifact_drift(kb_dir, indexed_kb_artifacts):
+                break
+        else:
+            raise RuntimeError("INDEX_BUILD_CONCURRENT_DRIFT: KB markdown or claims.json changed during build")
         fts_ok = _ba.fts5_available()
         use_fts5 = (not force_fallback) and fts_ok
         backend = "sqlite-fts5" if use_fts5 else "json-fallback"
@@ -323,6 +338,8 @@ def build_index(
                     "authority_scope": str(src.get("authority_scope") or "UNSCOPED"),
                     "safety_critical": bool(E.is_safety_override_source(src)),
                 }
+        if _bqe.detect_kb_artifact_drift(kb_dir, indexed_kb_artifacts):
+            raise RuntimeError("INDEX_BUILD_CONCURRENT_DRIFT: KB markdown or claims.json changed before index publish")
         index_payload = {
             "schema_version": _ba.INDEX_SCHEMA_VERSION,
             "index_generation_id": index_gen_id,
@@ -334,6 +351,7 @@ def build_index(
             "warnings": build_warnings,
             "chunk_count": len(chunks),
             "indexed_source_hashes": indexed_source_hashes,
+            "indexed_kb_artifacts": indexed_kb_artifacts,
             "chunks": chunks,
         }
         idx_bytes = (json.dumps(index_payload, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
@@ -351,6 +369,7 @@ def build_index(
                 local_foundation_present=local_foundation_present,
                 index_json_sha256=idx_sha,
                 indexed_source_hashes=indexed_source_hashes,
+                indexed_kb_artifacts=indexed_kb_artifacts,
             )
         else:
             _remove_stale_sqlite(project_root, kb_dir)

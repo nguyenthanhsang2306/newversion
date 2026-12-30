@@ -1,6 +1,30 @@
 # Đánh giá Độc lập (`INDEPENDENT_REVIEWS.md`)
 
-Tài liệu này là trang chỉ mục tổng hợp kết quả kiểm chứng và phản biện độc lập cho **`V5.1.1-Hardened` (Final 34-Skill Clean Consolidation)** cùng lịch sử kiểm toán **`V5.1-Hardened`** và **`V5.0-RC3` / `domain-skill-builder` (`docs/archive/`)**. Không giả lập kết quả hoặc suy diễn các vòng bị chặn bởi quota.
+Tài liệu này là trang chỉ mục tổng hợp kết quả kiểm chứng và phản biện độc lập cho **`V5.2.0` — Effectiveness & Verification** (xem thêm `docs/V52_BENCHMARK_METHODOLOGY.md`), cùng lịch sử kiểm toán **`V5.1.1-Hardened`**, **`V5.1-Hardened`** và **`V5.0-RC3` / `domain-skill-builder` (`docs/archive/`)**. Không giả lập kết quả hoặc suy diễn các vòng bị chặn bởi quota.
+
+---
+
+## 0. Đánh giá & Kiểm chứng `V5.2.0` (Round 1–3 Codex CLI `gpt-6.3-astra`)
+
+- **Codex CLI Round 1 (`73526041`, `NO-GO`: `1 P0, 14 P1, 9 P2`) & Round 2 (`25585190`, `NO-GO`: `2 P0, 27 P1, 6 P2, 1 P3 = 36` findings):** Rà soát thiết kế benchmark, routing, claim audit, toán kỹ thuật, toolchain/RTL safety, cache invalidation và redaction; các bản vá được khóa regression trong `tests/test_v52_r1_remediation.py` (`R1-G01..G15`) và `tests/test_v52_r2_remediation.py` (`R2-G01..G16`), ngoại trừ một số mục bị Codex R3 mở lại ở dưới.
+- **Codex CLI Round 3 (`FINAL AUDIT` trên commit `4c114437ab85bf282ff9af88a55705f47a2d9541`):** Phán quyết **`NO-GO`** (`3 P0, 13 P1, 7 P2, 1 P3 = 24` findings — mở lại `R2-P0-01` cùng các lỗ hổng về di trú chỉ mục KB V5.1.1 thiếu `indexed_kb_artifacts`, snapshot nguyên tử khi build KB, cache subset thiếu candidate, `operation_allowed` ở 0-hit, claim entity swap, cổng lệnh vật lý `python -m` / `arduino-cli --upload`, negation theo dấu phẩy, ancestor `.git`/UNC ở `learner_profile`, rò rỉ nhãn ở benchmark v1, quy gán sai fixture/metric/ablation và văn bản khẳng định vượt bằng chứng).
+- **Trạng thái hậu Round 3 (tối đa 3 vòng Codex, không mở Round 4):** Toàn bộ `24/24` findings của Round 3 đã được Antigravity vá tại commit ứng viên mới (`80be2b3d`), khóa thêm trong `tests/test_v52_r3_remediation.py` và `tests/test_v52_benchmark_harness.py` (label invariance 230 ca), làm lại harness benchmark v2.0.0 và bộ chấm pilot, và gửi ChatGPT kiểm toán độc lập gói `V520-ChatGPT-Independent-Review.zip`.
+
+### 0.1. Đóng chốt hậu kiểm toán độc lập ChatGPT trên `80be2b3d` (`V520-80be2b3d-Independent-Reaudit.zip` -> nhánh `fix/v5.2.0-audit-closure`)
+
+- **Phát hiện từ tái kiểm toán độc lập trên `80be2b3d` (`NO-GO`):** Chỉ ra lỗ hổng ở `P1-03` (tráo thực thể/điện áp chân/`respectively`/`<=` vs `>`/phủ định Việt–Anh và trộn khớp văn bản với semantic entailment), `P1-04` (`--target flash-board`, `--upload=true`, `-tupload`, chuỗi lệnh/wrapper chưa chặn đủ), `P1-05` & router (nhiều câu tiếng Việt CLA/RCA, gợi ý từng bước, slide sang KB + tutor, phủ định sau dấu phẩy và chữ `PDF`), `P1-13` (rớt dòng timing/WNS/linker/brownout/cảnh báo Việt ở đầu/giữa log, thiếu khai báo bỏ sót), `P2-02` (`verify_linear_system_2x2` thiếu chuẩn hóa thang `x*I` tại `1e-200` / `1e200`), `P2-01` (bộ chấm pilot gốc thiên về từ khóa/chỉ phân tích bề mặt không kiểm đáp số cuối & comment RTL), cùng các sai lệch đo đạc `P1-09/11/12/13` ở benchmark (`V52-RET-008`/`CNF-028`, `DOC-002`, `TOK-008`, `RND-029`, công thức cứng trong `execute_academic_case`, hằng `has_crit=True`, sai lệch byte LF vs CRLF).
+- **Khắc phục & Đóng gói kiểm chứng (`tests/test_v52_closure_audit.py` + `tools/grade_live_pilot.py` + `tools/_v52_bench_academic{,_dyn}.py`):**
+  - Vá toàn bộ các lỗ hổng an toàn (`P1-03`, `P1-04`, `P1-05` gồm tách `dùng` vs `đừng`, `P1-13`, giữ đủ `P0` trên `m1/m2` tách file `relevant_topics=["sensor"]`, `P2-02` `frexp`/`ldexp` 2×2).
+  - Đưa bộ chấm kết luận `tools/grade_live_pilot.py` vào mã nguồn chính thức, loại bỏ `6/6` phản ví dụ ngụy tạo, bổ sung kiểm AST toán động và parity LF/CRLF `100%` cho benchmark v2.1.0, tách bạch `6` dòng đổi do bộ chấm với `5` dòng đổi do sửa công cụ trên `230` ca (`169 pass / 8 fail / 53 missing`, `0 losses`).
+  - **Giới hạn trung thực giữ nguyên:** Chưa mở vòng Codex mới (đã dùng đủ 3 vòng), `HARDWARE_NOT_TESTED`, `TOKEN_USAGE_UNAVAILABLE`, `ROUTING_UNOBSERVABLE`, `LINUX_NOT_TESTED_NO_WSL_ON_HOST`, chưa chạy live holdout mù đa model; chờ ChatGPT kiểm toán lại gói closure trước khi ra quyết định thăng cấp.
+
+### 0.2. Khắc phục `C1–C5` hậu kiểm toán độc lập trên `d2c26506` (`V520-d2c26506-Independent-Audit.zip` -> nhánh `fix/v5.2.0-final-c1-c5`)
+
+- **Phát hiện kiểm toán độc lập trên `d2c26506` (`19/53` fail trên `gate.py`):** Chỉ ra `5` nguyên nhân gốc: **`C1`** mất tiền điều kiện/ngoại lệ/đảo trạng thái có nguồn–mất nguồn trong claim audit & trộn khớp cấu trúc với semantic entailment; **`C2`** `is_plain_python_offline` mặc định mọi lệnh Python thường là an toàn & một số cờ cấu hình build tùy biến lọt `SAFE_OFFLINE_ONLY`; **`C3`** mất phần thập phân/phân số/ký hiệu khoa học có dấu khi parse cận tích phân, kiểm AST cứng `0.25`, `math.isclose` mặc định ở `[10^10, 10^10+1]`, và nhãn `VERIFIED` khi bất đồng; **`C4`** gộp hệ gần suy biến hữu hạn vào `SINGULAR` (`EXACT_ANALYTIC`) thay vì phân tách bằng hữu tỉ & `NUMERICAL_LIMIT`; **`C5`** bộ chấm pilot thiếu trục xác nhận thực thi tách biệt, có nguy cơ chấm qua tên phương pháp suông hoặc testbench `$display` giả.
+- **Khắc phục & Kiểm chứng (`tests/test_v52_final_c1_c5_remediation.py`, `16/16 PASS`):**
+  - Vá toàn bộ `C1–C5` trên nhánh riêng từ `d2c26506`, nâng `gate.py` từ `34/53` lên **`53/53 PASS`** (`0` violations trên `audit_skill_budget.py`, giữ nguyên `evals/`, `7/7` Apache-2.0 và `tools/office_common/`).
+  - Đối chiếu `230` ca cùng bộ chấm (`d2c26506` vs sau sửa, LF == CRLF): `169 pass / 8 fail / 53 missing` (`0` thay đổi; giữ nguyên `8` ca fail cũ), C99 GCC `3/3` & RTL ModelSim `6/6` `PASS`; **chấm lại `36` đáp án pilot cũ** (không sinh mới): `A 33.33%`, `B 100.0%`, `C 100.0%`, `execution_confirmed=0/36`, `changed=0/36`.
+  - **Trạng thái & Giới hạn giữ nguyên:** Chưa mở thêm vòng Codex, giữ `V5.1.1-Hardened` (`d9561faa`) là Stable, chưa công bố `V5.2.0` Stable khi chờ ChatGPT tái kiểm toán; giữ nguyên `HARDWARE_NOT_TESTED`, `TOKEN_USAGE_UNAVAILABLE`, `ROUTING_UNOBSERVABLE`, `LINUX_NOT_TESTED_NO_WSL_ON_HOST` và `blind_holdout: false`.
 
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: academic-report-and-paper-writer
-description: Use when drafting or auditing structured academic, lab, capstone, internship, thesis, progress, or engineering reports (Word .docx, PDF, Markdown) in Vietnamese or English, including TOC, figure/table numbering, and code appendices. Not for LaTeX conference papers/BibTeX (use latex-paper-workflow) or standalone slides (use pptx).
+description: Use when drafting or auditing structured academic, lab, capstone, internship, thesis, progress, or engineering reports (Word .docx, PDF, Markdown) in Vietnamese or English, including TOC, figure/table numbering, and code appendices. Not for pure OOXML/PDF file manipulation (use docx/pdf), LaTeX conference papers/BibTeX (use latex-paper-workflow), or standalone slides (use pptx).
 ---
 
 # Academic, Capstone & Technical Report Writer (V5)

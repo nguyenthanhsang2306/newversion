@@ -1088,7 +1088,7 @@ class TestP203LegacyV51AndroidUpgrade(unittest.TestCase):
             led_a = json.loads((proj_a / ".agents" / "installed-skills.json").read_text(encoding="utf-8"))
             by_name = {r["skill_name"]: r for r in led_a["managed_skills"]}
             self.assertIn("android-adb-device-ops", by_name)
-            self.assertEqual(by_name["token-budget-guard"]["release_version"], "V5.1.1-Hardened")
+            self.assertEqual(by_name["token-budget-guard"]["release_version"], "V5.2.0")
 
             # Real V5.1 installer: android-only (-Skill android-adb-device-ops)
             proj_b = root / "real_v51_android_only"
